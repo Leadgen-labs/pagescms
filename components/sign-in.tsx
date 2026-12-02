@@ -13,6 +13,8 @@ import { OtpVerificationForm } from "@/components/otp-verification-form";
 import { toast } from "@/components/localized-toast";
 import { Loader } from "lucide-react";
 
+const brandName = "mobilut";
+
 export function SignIn({ termsUrls }: { termsUrls: Record<"cs" | "en", string | null> }) {
   const ui = useUi();
   const { language, t } = useLanguage();
@@ -124,7 +126,24 @@ export function SignIn({ termsUrls }: { termsUrls: Record<"cs" | "en", string | 
   return (
     <div className="min-h-screen p-4 md:p-6 flex justify-center items-center">
       <div className="sm:max-w-[340px] w-full">
-        <div className="mb-6 flex justify-center"><LanguageSwitcher/></div>
+        <div className="mb-6 flex flex-col items-center gap-6">
+          <LanguageSwitcher />
+          <span className="inline-flex items-center gap-2 text-[1.45rem] font-extrabold tracking-[-0.03em]">
+            <svg width="22" height="30" viewBox="0 0 22 30" aria-hidden="true">
+              <rect x="1.5" y="1.5" width="19" height="27" rx="5" className="fill-[#121311] dark:fill-[#c8f169]" />
+              <rect x="8" y="4.5" width="6" height="1.6" rx="0.8" className="fill-white dark:fill-[#121311]" />
+              <path
+                d="M6.5 15.5l3 3 6-6.5"
+                fill="none"
+                strokeWidth="2.6"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                className="stroke-[#c8f169] dark:stroke-[#121311]"
+              />
+            </svg>
+            <span>{brandName}</span>
+          </span>
+        </div>
         {step === "otp" ? (
           <div className="space-y-6">
             <OtpVerificationForm
