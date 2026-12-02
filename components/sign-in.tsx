@@ -97,30 +97,17 @@ export function SignIn({ termsUrls }: { termsUrls: Record<"cs" | "en", string | 
   };
 
   const termsUrl = termsUrls[language];
-  const legalLinks = (
-    <div className="flex flex-wrap gap-x-4 gap-y-2 text-sm text-muted-foreground">
-      {termsUrl && (
-        <a
-          className="underline"
-          href={termsUrl}
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          {t("Podmínky služby", "Terms of service")}
-        </a>
-      )}
+  const termsLink = termsUrl && (
+    <p className="text-sm text-muted-foreground">
       <a
         className="underline"
-        href={t(
-          "https://mobilut.com/ochrana-osobnich-udaju/",
-          "https://mobilut.com/en/privacy-policy/",
-        )}
+        href={termsUrl}
         target="_blank"
         rel="noopener noreferrer"
       >
-        {t("Ochrana osobních údajů", "Privacy policy")}
+        {t("Podmínky služby", "Terms of service")}
       </a>
-    </div>
+    </p>
   );
 
   return (
@@ -163,7 +150,7 @@ export function SignIn({ termsUrls }: { termsUrls: Record<"cs" | "en", string | 
                 await handleOtpSignIn();
               }}
             />
-            {legalLinks}
+            {termsLink}
           </div>
         ) : (
           <div className="space-y-6">
@@ -187,13 +174,13 @@ export function SignIn({ termsUrls }: { termsUrls: Record<"cs" | "en", string | 
                 onChange={(event) => setEmail(event.target.value)}
               />
               <Button type="submit" className="w-full" disabled={isSubmitting}>
-                {t("Pokračovat e-mailem", "Continue with email")}
+                {t("Přihlásit", "Sign in")}
                 {submittingMethod === "email" && (
                   <Loader className="size-4 animate-spin" />
                 )}
               </Button>
             </form>
-            {legalLinks}
+            {termsLink}
           </div>
         )}
       </div>
