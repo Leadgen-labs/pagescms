@@ -147,7 +147,7 @@ export function SignIn({ termsUrls }: { termsUrls: Record<"cs" | "en", string | 
         ) : (
           <div className="space-y-6">
             <h1 className="text-lg font-medium tracking-tight text-center">
-              {t("Přihlášení do administrace", "Sign in to Mobilut")}
+              {t("Přihlášení do administrace", "Sign in to the dashboard")}
             </h1>
             <form
               className="space-y-2"
