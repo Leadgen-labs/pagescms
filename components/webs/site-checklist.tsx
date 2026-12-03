@@ -21,6 +21,7 @@ export type SiteOverviewData = {
   leads: { last7: number; last30: number; failed30: number };
   /** Jen v přehledu pro správce. */
   aiSpendMonthUsd?: number;
+  portfolioBilling?: { name: string; amountCzk: number; interval: "month"; collection: "disabled" };
   checks: SiteCheck[];
 };
 

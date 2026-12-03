@@ -6,6 +6,7 @@ import { useConfig } from "@/contexts/config-context";
 import { useLanguage } from "@/contexts/language-context";
 import { LanguageSwitcher } from "@/components/webs/language-switcher";
 import { ManagementGuide } from "@/components/webs/management-guide";
+import { MobilutLaunch } from "@/components/webs/mobilut-launch";
 import { Button } from "@/components/ui/button";
 import { formatDate, requestLabel, SiteChecklist, SiteLinks, statusLabel, type SiteOverviewData } from "@/components/webs/site-checklist";
 
@@ -45,6 +46,14 @@ export function SiteOverview() {
     </div>
     {error && <div role="alert" className="rounded-xl border border-destructive/40 bg-destructive/5 p-4 text-sm"><p className="font-medium">{t("Přehled se nepodařilo načíst.", "Could not load the overview.")}</p><p className="mt-1 text-muted-foreground">{t(error, "Please refresh and try again. If the problem continues, contact your administrator.")}</p><p className="mt-2 text-muted-foreground">{t("Návod níže i úpravy obsahu v menu můžete používat dál.", "You can still use the guide below and edit content from the menu.")}</p></div>}
     {busy && !site && <p role="status" className="rounded-xl border p-5 text-sm text-muted-foreground">{t("Načítáme stav webu a poptávky…", "Loading website status and enquiries…")}</p>}
+    {site?.portfolioBilling ? <section className="space-y-1 rounded-xl border p-5 sm:p-6">
+      <h2 className="text-lg font-semibold">{t(`Portfolio ${site.portfolioBilling.name}`, `${site.portfolioBilling.name} portfolio`)}</h2>
+      <p className="text-sm">{t(
+        `${site.portfolioBilling.amountCzk} Kč měsíčně za celé portfolio`,
+        `CZK ${site.portfolioBilling.amountCzk} per month for the whole portfolio`,
+      )}</p>
+      <p className="text-sm text-muted-foreground">{t("Inkaso je vypnuté. Weby zůstávají v provozu.", "Collection is disabled. Websites stay online.")}</p>
+    </section> : site && <MobilutLaunch key={base} base={base}/>}
     {site && <div className="grid gap-4 md:grid-cols-2">
       <section className="rounded-xl border p-5"><h2 className="mb-3 font-semibold">{t("Co je hotové", "Website checklist")}</h2><SiteChecklist language={language} checks={site.checks}/>
         {site.openRequest && <p className="mt-4 text-sm">{t("Rozpracovaná úprava:", "Change in progress:")} <strong>{(language === "en" ? englishStates : requestLabel)[site.openRequest.state] ?? site.openRequest.state}</strong>{site.openRequest.previewUrl && <> · <a className="underline" href={site.openRequest.previewUrl} target="_blank" rel="noopener noreferrer">{t("náhled", "preview")}</a></>}</p>}
