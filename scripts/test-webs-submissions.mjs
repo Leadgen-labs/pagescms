@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {createHmac} from 'node:crypto';
 import ts from 'typescript';
+import {NextResponse} from "next/server.js";
+import {z} from "zod";
 
 // Installed as scripts/test-webs-submissions.mjs in the CMS repository.
 function compile(file,deps){
@@ -18,15 +20,19 @@ function harness({reply=()=>Response.json({items:[]}),denied=false,signedIn=true
  const errors={createHttpError:(message,status)=>Object.assign(Error(message),{status}),toErrorResponse:e=>Response.json({status:'error',message:e.message},{status:e.status??500})};
  const env={BASE_URL:'https://cms.mobilut.com',WEBS_BOT_URL:'https://mcp.mobilut.com',WEBS_BOT_SECRET:'test-secret'};
  const helper=compile('lib/webs/bot.ts',{'server-only':{},'node:crypto':{createHmac},'@/lib/api-error':errors,env,fetch:async(url,options)=>{calls.push({url,options});return reply();}});
- const route=compile('app/api/[owner]/[repo]/[branch]/webs-submissions/route.ts',{
+ const booking=compile("lib/webs/booking.ts",{"server-only":{},zod:{z}});
+ const deps={
   '@/lib/base-url':compile('lib/base-url.ts',{env}),
   '@/lib/webs/bot':helper,'@/lib/api-error':errors,env,
   '@/lib/session-server':{requireApiUserSession:async()=>signedIn?{user:{id:'1',email:'test@example.com'}}:{response:new Response(null,{status:401})}},
   '@/lib/token':{getToken:async()=>{if(denied)throw errors.createHttpError('No access',403);return {token:'test'};}},
   '@/lib/webs/submissions-access':{canManageSubmissions:async()=>manager},
- });
- const request=(op='list',origin='https://cms.mobilut.com')=>route.POST(new Request('http://localhost:3000/api/leadgen-labs/webs-obsah-leadgenia/main/webs-submissions',{method:'POST',headers:{origin,'content-type':'application/json'},body:JSON.stringify({op,args:{limit:25},email:'forged@example.com',cmsRole:'manager'})}),{params:Promise.resolve({owner:'leadgen-labs',repo:'webs-obsah-leadgenia',branch:'main'})});
- return {calls,env,request};
+  'next/server':{NextResponse},'@/lib/webs/booking':booking,
+ };
+ const route=compile('app/api/[owner]/[repo]/[branch]/webs-submissions/route.ts',deps);
+ const callback=compile("app/api/webs-booking/google/callback/route.ts",deps).GET;
+ const request=(op='list',origin='https://cms.mobilut.com',args={limit:25})=>route.POST(new Request('http://localhost:3000/api/leadgen-labs/webs-obsah-leadgenia/main/webs-submissions',{method:'POST',headers:{origin,'content-type':'application/json'},body:JSON.stringify({op,args,email:'forged@example.com',cmsRole:'manager'})}),{params:Promise.resolve({owner:'leadgen-labs',repo:'webs-obsah-leadgenia',branch:'main'})});
+ return {calls,env,request,callback};
 }
 
 test('submissions use the trusted Worker with a signed authenticated identity',async()=>{
@@ -43,6 +49,32 @@ test('submissions use the trusted Worker with a signed authenticated identity',a
 test('browser-supplied manager claims are ignored without a verified CMS role',async()=>{
  const {calls,request}=harness({manager:false});await request();
  assert.equal(JSON.parse(calls[0].options.body).cmsRole,undefined);
+});
+
+test("Only a CMS manager can begin and finish calendar OAuth; the verifier stays server-side", async () => {
+ const state="cms-"+"a".repeat(43), verifier="b".repeat(43);
+ const authorizationUrl="https://accounts.google.com/o/oauth2/v2/auth?state="+state;
+ const reply=()=>Response.json({authorizationUrl,state,verifier,status:"connected"});
+ const denied=harness({manager:false,reply});
+ assert.equal((await denied.request("booking-google-start")).status,403);
+ assert.equal(denied.calls.length,0);
+ const allowed=harness({reply});
+ const start=await allowed.request("booking-google-start",undefined,{resource:"person"});
+ assert.deepEqual(await start.json(),{authorizationUrl});
+ const cookie=start.headers.get("set-cookie");
+ assert.match(cookie,/HttpOnly; Secure|Secure; HttpOnly/);
+ assert.match(cookie,/SameSite=lax/i);
+ const raw=decodeURIComponent(cookie.split(";")[0].split("=")[1]);
+ const url=new URL("https://cms.mobilut.com/api/webs-booking/google/callback?state="+state+"&code=only-once");
+ const req={nextUrl:url,cookies:{get:()=>({value:raw})}};
+ assert.equal((await denied.callback(req)).status,303);
+ assert.equal(denied.calls.length,0);
+ const returned=await allowed.callback(req);
+ assert.equal(returned.headers.get("location"),"https://cms.mobilut.com/leadgen-labs/webs-obsah-leadgenia/main/submissions?bookingGoogle=connected");
+ const submitted=JSON.parse(allowed.calls.at(-1).options.body);
+ assert.deepEqual(submitted.args,{resource:"person",state,verifier,code:"only-once"});
+ assert.equal(submitted.cmsRole,"manager");
+ assert.equal(submitted.email,"test@example.com");
 });
 
 test('CMS invitations and superadmins authorize managers; GitHub read access does not',async()=>{
