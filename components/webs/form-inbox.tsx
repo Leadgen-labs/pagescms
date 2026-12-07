@@ -7,6 +7,7 @@ import {useCallback,useEffect,useState} from 'react';
 import {useConfig} from '@/contexts/config-context';
 import {Button} from '@/components/ui/button';
 import {Input} from '@/components/ui/input';
+import {BookingCalendars} from "@/components/webs/booking-calendars";
 
 type Form={form:string;name:string;count:number;anonymize_days:number;storage_mode:'metadata'|'selected'|'full';storedFields:string[];providerFields:string[];definition:{fields:Record<string,{label:string;privacy:string}>}};
 type Item={id:string;form:string;processing_status:string;work_status:string;created_at:string;anonymized_at:string|null};
@@ -44,6 +45,7 @@ export function FormInbox(){
  const action=async(fn:()=>Promise<void>)=>{setBusy(true);setError('');setNotice('');try{await fn();}catch(e){setError((e as Error).message);}finally{setBusy(false);}};
  return <section className="mx-auto max-w-6xl space-y-6">
   <div className="flex flex-wrap items-center justify-between gap-4"><div><h1 className="text-2xl font-semibold"><UiText text={"Formuláře a poptávky"} /></h1><p className="mt-1 text-sm text-muted-foreground"><UiText text={"Evidence odeslání, výsledky partnerů a stav vyřízení."} /></p></div><Button variant="outline" disabled={busy} onClick={()=>void load()}><UiText text={"Obnovit"} /></Button></div>
+  <BookingCalendars />
   {error&&<div role="alert" className="rounded-lg border border-red-300 p-4 text-red-700"><ErrorText text={String(error)}/></div>}
   {notice&&<p role="status" className="rounded-lg border p-4">{notice}</p>}
   {denied&&<div className="rounded-lg border p-4"><p className="mb-3"><UiText text={"Správce webu může přístup zapnout pro svůj účet. Ostatním kontaktům ho pak přidělí v nastavení níže."} /></p><Button disabled={busy} onClick={()=>void action(async()=>{await api('enable');setError('');await loadForms();await load();})}><UiText text={"Zapnout přístup pro můj účet"} /></Button></div>}
