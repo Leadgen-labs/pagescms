@@ -108,16 +108,17 @@ export function ArticleList({
     setQuery("");
     setPage(0);
   };
-  const newArticle = t("Nový článek", "New article");
+  const isPage = name.startsWith("redakcni-stranky-");
+  const newArticle = isPage ? t("Nová stránka", "New page") : t("Nový článek", "New article");
   const refresh = t("Obnovit seznam", "Refresh list");
-  const search = t("Hledat články", "Search articles");
-  const sortLabel = t("Řazení článků", "Sort articles");
+  const search = isPage ? t("Hledat stránky", "Search pages") : t("Hledat články", "Search articles");
+  const sortLabel = t("Řazení", "Sort order");
 
   return (
     <section className="mx-auto max-w-6xl space-y-4" aria-labelledby="articles-heading">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="min-w-0">
-          <h1 id="articles-heading" className="text-3xl font-semibold tracking-tight sm:text-4xl">{t("Články", "Articles")}</h1>
+          <h1 id="articles-heading" className="text-3xl font-semibold tracking-tight sm:text-4xl">{isPage ? t("Stránky", "Pages") : t("Články", "Articles")}</h1>
           {!loading && !error && (
             <p className="mt-1 text-sm text-muted-foreground">{t(`Celkem ${counts.all} · Koncepty ${counts.draft}`, `${counts.all} total · ${counts.draft} drafts`)}</p>
           )}
@@ -144,7 +145,7 @@ export function ArticleList({
           </div>
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
-              <Button type="button" variant="outline" className="h-10 border-dashed" aria-label={t("Stav článku", "Article status")}>
+              <Button type="button" variant="outline" className="h-10 border-dashed" aria-label={t("Stav publikace", "Publication status")}>
                 <ListFilter aria-hidden />
                 {filter === "all" ? t("Stav", "Status") : filterLabels[filter]}
               </Button>
@@ -201,7 +202,7 @@ export function ArticleList({
 
           {loading ? (
             <div className="divide-y" role="status">
-              <span className="sr-only">{t("Načítáme články…", "Loading articles…")}</span>
+              <span className="sr-only">{t("Načítá se seznam…", "Loading list…")}</span>
               {[0, 1, 2, 3, 4].map((index) => (
                 <div key={index} className="flex h-16 items-center gap-3 px-4" aria-hidden>
                   <Skeleton className="size-8 shrink-0" />
@@ -264,7 +265,7 @@ export function ArticleList({
                         {row.sha && (
                           <FileOptions type="collection" name={name} path={row.path} sha={row.sha}
                             canDelete={canDelete} canRename={canRename} onDelete={onDelete} onRename={onRename}>
-                            <Button type="button" variant="ghost" size="icon" className="size-11" aria-label={t(`Akce pro článek ${row.title}`, `Actions for ${row.title}`)}>
+                            <Button type="button" variant="ghost" size="icon" className="size-11" aria-label={t(`Akce pro ${row.title}`, `Actions for ${row.title}`)}>
                               <Ellipsis aria-hidden />
                             </Button>
                           </FileOptions>
@@ -278,7 +279,7 @@ export function ArticleList({
           ) : !error && (
             <div className="flex flex-col items-center gap-2 p-8 text-center sm:p-12">
               <FileText aria-hidden className="mb-1 size-6 text-muted-foreground" />
-              <h2 className="font-semibold">{hasFilters ? t("Žádné odpovídající články", "No matching articles") : t("Zatím žádné články", "No articles yet")}</h2>
+              <h2 className="font-semibold">{hasFilters ? t("Žádné výsledky", "No results") : isPage ? t("Zatím žádné stránky", "No pages yet") : t("Zatím žádné články", "No articles yet")}</h2>
             </div>
           )}
 
@@ -288,7 +289,7 @@ export function ArticleList({
                 {t(`${firstRow + 1}–${firstRow + shown.length} z ${rows.length}`, `${firstRow + 1}–${firstRow + shown.length} of ${rows.length}`)}
               </p>
               {pageCount > 1 && (
-                <nav className="flex items-center gap-1" aria-label={t("Stránkování článků", "Article pagination")}>
+                <nav className="flex items-center gap-1" aria-label={t("Stránkování seznamu", "List pagination")}>
                   <Button type="button" variant="outline" size="icon" className="size-10" disabled={currentPage === 0}
                     aria-label={t("Předchozí stránka", "Previous page")} onClick={() => setPage(currentPage - 1)}>
                     <ChevronLeft aria-hidden />

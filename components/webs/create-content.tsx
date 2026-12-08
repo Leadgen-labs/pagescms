@@ -1,15 +1,17 @@
 "use client";
 
 import { UiText } from "@/components/ui-text";
-import { ui, useUi } from "@/components/use-ui";
+import { useUi } from "@/components/use-ui";
 import { useState } from "react";
 import Link from "next/link";
+import { FilePlus2, FileText, MessageSquare, Plus } from "lucide-react";
 import { useConfig } from "@/contexts/config-context";
+import { editorialCollectionInfo } from "@/lib/editorial-article";
 import { resolveContentOperations } from "@/lib/operations";
 import { publicProjectPath } from "@/lib/project-url";
-import { Button, buttonVariants } from "@/components/ui/button";
+import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
@@ -20,18 +22,38 @@ export function CreateContent() {
   const [open, setOpen] = useState(false);
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
-  if (!config?.repo.startsWith("webs-obsah-")) return null;
-  const articles = (config.object.content ?? []).filter((item: {type: string; name: string}) => item.type === "collection" && item.name.startsWith("blog-") && resolveContentOperations({schema: item}).create);
-  const newArticle = (name: string) => publicProjectPath(`/${config.owner}/${config.repo}/${encodeURIComponent(config.branch)}/collection/${encodeURIComponent(name)}/new`);
+  if (!config?.repo.toLowerCase().startsWith("webs-obsah-") || config.branch !== "main") return null;
+  const content: { type: string; name: string }[] = config.object.content ?? [];
+  const collections = content.flatMap(item => {
+    const editorial = editorialCollectionInfo(item.name);
+    return item.type === "collection" && editorial && resolveContentOperations({schema: item}).create ? [{ name: item.name, ...editorial }] : [];
+  });
+  const newEntry = (name: string) => publicProjectPath(`/${config.owner}/${config.repo}/${encodeURIComponent(config.branch)}/collection/${encodeURIComponent(name)}/new`);
+  const hasPageCollections = content.some(item => item.type === "collection" && editorialCollectionInfo(item.name)?.page);
+  const pageCount = collections.filter(item => item.page).length;
   return (
-    <div className="grid gap-2">
-      {articles.length === 1 ? <Link className={buttonVariants()} href={newArticle(articles[0].name)}><UiText text={"Nový článek"}/></Link> : articles.length > 1 ? (
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild><Button><UiText text={"Nový článek"}/></Button></DropdownMenuTrigger>
-          <DropdownMenuContent>{articles.map((item: {name: string; label?: string}) => <DropdownMenuItem key={item.name} asChild><Link href={newArticle(item.name)}>{item.label ?? item.name}</Link></DropdownMenuItem>)}</DropdownMenuContent>
-        </DropdownMenu>
-      ) : null}
-      <Button variant="outline" onClick={() => setOpen(true)}><UiText text={"Nová stránka"}/></Button>
+    <>
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <Button type="button" variant="outline" size="sm" className="shrink-0 max-sm:size-9 max-sm:p-0" aria-label={ui("Create content")}>
+            <Plus aria-hidden="true" /><span className="hidden sm:inline"><UiText text="Create" /></span>
+          </Button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end">
+          {collections.map((item) => <DropdownMenuItem key={item.name} asChild>
+            <Link href={newEntry(item.name)}>
+              {item.page ? <FilePlus2 aria-hidden="true" /> : <FileText aria-hidden="true" />}
+              <UiText text={item.page ? "Nová stránka" : "Nový článek"} />
+              {(item.page ? pageCount : collections.length - pageCount) > 1 && <span className="text-muted-foreground">{item.locale.toUpperCase()}</span>}
+            </Link>
+          </DropdownMenuItem>)}
+          {!hasPageCollections && <DropdownMenuItem onSelect={() => setOpen(true)}><FilePlus2 aria-hidden="true" /><UiText text="Nová stránka" /></DropdownMenuItem>}
+          <DropdownMenuSeparator />
+          <DropdownMenuItem onSelect={() => window.dispatchEvent(new CustomEvent("webs-open-chat", { detail: { annotations: true } }))}>
+            <MessageSquare aria-hidden="true" /><UiText text="Annotate a preview" />
+          </DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent>
           <DialogHeader>
@@ -48,6 +70,6 @@ export function CreateContent() {
           </div>
         </DialogContent>
       </Dialog>
-    </div>
+    </>
   );
 }

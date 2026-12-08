@@ -33,7 +33,7 @@ type Item =
   | { kind: "client"; key: string; text: string; at: string }
   | ({ kind: "bot"; key: string; used?: boolean } & BotMessage)
   | { kind: "note"; key: string; text: string; at: string };
-type OpenRequest = { id: string; kind: string; state_label: string; channel: string; preview_url?: string };
+type OpenRequest = { id: string; kind: string; state_label: string; channel: string; preview_url?: string; annotation_url?: string };
 type ChatResponse = { site: { slug: string; name: string }; messages: BotMessage[]; requests: OpenRequest[]; note?: string };
 
 const now = () => new Date().toISOString();
@@ -62,6 +62,7 @@ export function BotChat({ inline = false }: { inline?: boolean }) {
 
   const [available, setAvailable] = useState<boolean | null>(null);
   const [open, setOpen] = useState(false);
+  const [annotations, setAnnotations] = useState(false);
   const [items, setItems] = useState<Item[]>([]);
   const [requests, setRequests] = useState<OpenRequest[]>([]);
   const [unread, setUnread] = useState(0);
@@ -174,8 +175,9 @@ export function BotChat({ inline = false }: { inline?: boolean }) {
 
   useEffect(() => {
     const openDraft = (event: Event) => {
-      const detail = (event as CustomEvent<{text?: string}>).detail;
+      const detail = (event as CustomEvent<{text?: string; annotations?: boolean}>).detail;
       if (typeof detail?.text === "string") setText(detail.text);
+      setAnnotations(detail?.annotations === true);
       setOpen(true);
     };
     window.addEventListener("webs-open-chat", openDraft);
@@ -183,12 +185,13 @@ export function BotChat({ inline = false }: { inline?: boolean }) {
   }, []);
 
   if (!enabledRepo || (!available && !open)) return null;
+  const annotatableRequests = requests.filter(request => request.annotation_url);
 
   return (
     <>
       <Button
         type="button"
-        onClick={() => setOpen(true)}
+        onClick={() => { setAnnotations(false); setOpen(true); }}
         variant={inline ? "outline" : "default"}
         className={inline ? "m-3 h-11 self-end sm:m-6" : "fixed bottom-4 right-4 z-40 h-11 rounded-full px-4 shadow-lg"}
         aria-label={unread ? t(`Chat s botem, ${unread} nových zpráv`, `Chat with the bot, ${unread} new messages`) : t("Chat s botem", "Chat with the bot")}
@@ -199,6 +202,25 @@ export function BotChat({ inline = false }: { inline?: boolean }) {
       </Button>
       <Sheet open={open} onOpenChange={setOpen}>
         <SheetContent side="right" className="flex w-full flex-col gap-0 p-0 sm:max-w-md">
+          {annotations ? <>
+            <SheetHeader className="border-b p-4">
+              <SheetTitle>{t("Anotace k náhledům", "Preview annotations")}</SheetTitle>
+              <SheetDescription>{t("Vyberte náhled, který chcete připomínkovat.", "Choose a preview to annotate.")}</SheetDescription>
+            </SheetHeader>
+            <div className="space-y-2 overflow-auto p-4" aria-live="polite">
+              {error ? <p role="alert" className="text-sm text-destructive">{error}</p> : available === null ? (
+                <p className="text-sm text-muted-foreground">{t("Načítají se náhledy…", "Loading previews…")}</p>
+              ) : !annotatableRequests.length ? (
+                <p className="text-sm text-muted-foreground">{t("Pro tento web teď není připravený náhled k anotování.", "No preview is ready for annotations on this website.")}</p>
+              ) : annotatableRequests.map((request, index) => (
+                <Button key={request.id} asChild variant="outline" className="w-full justify-between">
+                  <a href={request.annotation_url} target="_blank" rel="noreferrer">
+                    {request.kind} {annotatableRequests.length > 1 ? `(${index + 1})` : ""}<ExternalLink aria-hidden="true" />
+                  </a>
+                </Button>
+              ))}
+            </div>
+          </> : <>
           <SheetHeader className="border-b p-4">
             <SheetTitle><UiText text={"Chat s botem"} /></SheetTitle>
             <SheetDescription>
@@ -305,6 +327,7 @@ export function BotChat({ inline = false }: { inline?: boolean }) {
                 <UiText text={"Odeslat"} /> </Button>
             </div>
           </form>
+          </>}
         </SheetContent>
       </Sheet>
     </>

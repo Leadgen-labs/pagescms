@@ -15,8 +15,9 @@ import { createHttpError, toErrorResponse } from "@/lib/api-error";
 import mergeWith from "lodash.mergewith";
 import { buildCommitTokens, resolveCommitIdentity, resolveCommitMessage } from "@/lib/commit-message";
 import { requireApiUserSession } from "@/lib/session-server";
-import { editorialArticlePath, editorialCollection } from "@/lib/editorial-article";
+import { editorialEntryPath, editorialCollection } from "@/lib/editorial-article";
 import { articleRevision } from "@/lib/editorial-revision";
+import { requiresVisualPageDraft } from "@/lib/webs/visual-page";
 
 /**
  * Create, update and delete individual files in a GitHub repository.
@@ -41,6 +42,9 @@ export async function POST(
     if (!token) throw new Error("Token not found");
 
     const normalizedPath = normalizePath(params.path);
+    if (requiresVisualPageDraft(params.owner, params.repo, params.branch, normalizedPath)) {
+      throw createHttpError("Tato stránka se ukládá přes koncept. Otevřete editor stránky znovu.", 409);
+    }
 
     const config = await getConfig(params.owner, params.repo, params.branch, {
       getToken: async () => token,
@@ -64,7 +68,7 @@ export async function POST(
         if (!data.sha && !isContentOperationAllowed("create", { schema })) {
           throw createHttpError(`Creating entries isn't allowed for "${data.name}".`, 403);
         }
-        if (!data.sha && editorialCollection(params.repo, params.branch, data.name) && !editorialArticlePath(normalizedPath, data.name)) {
+        if (!data.sha && editorialCollection(params.repo, params.branch, data.name) && !editorialEntryPath(normalizedPath, data.name)) {
           throw createHttpError("Articles must be saved directly in the language folder.", 400);
         }
         schemaCommitTemplates = schema?.commit?.templates;
@@ -490,6 +494,9 @@ export async function DELETE(
     if (!config) throw new Error(`Configuration not found for ${params.owner}/${params.repo}/${params.branch}.`);
 
     const normalizedPath = normalizePath(params.path);
+    if (requiresVisualPageDraft(params.owner, params.repo, params.branch, normalizedPath)) {
+      throw createHttpError("Stránku zapojenou do vizuálního editoru nelze smazat.", 409);
+    }
     let schema;
     let schemaCommitTemplates: Record<string, string> | undefined;
     let schemaCommitIdentity: "app" | "user" | undefined;

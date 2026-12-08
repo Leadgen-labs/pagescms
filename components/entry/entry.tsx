@@ -11,7 +11,7 @@ import { useConfig } from "@/contexts/config-context";
 import { parseAndValidateConfig } from "@/lib/config";
 import { resolveContentOperations } from "@/lib/operations";
 import { requireApiSuccess } from "@/lib/api-client";
-import { editorialCollection, pragueDateTime } from "@/lib/editorial-article";
+import { editorialCollection, editorialCollectionInfo, pragueDateTime } from "@/lib/editorial-article";
 import { publicProjectPath } from "@/lib/project-url";
 import { projectName } from "@/lib/project-name";
 import { useLanguage } from "@/contexts/language-context";
@@ -33,6 +33,9 @@ import {
 import type { ApiSuccess, EntryData, EntryHistoryItem, FileSaveData } from "@/types/api";
 import type { Field } from "@/types/field";
 import { EntryForm } from "./entry-form";
+import { isNarrowEntry } from "./entry-settings";
+import { VisualPageEntry } from "@/components/webs/visual-page-entry";
+import { isVisualPage } from "@/lib/webs/visual-page";
 import { ArticlePreview, ArticleStatus, PublishArticleDialog, type ArticleAction } from "./article-workflow";
 import { useArticleReceipt } from "./use-article-receipt";
 import { EntryHistoryDropdown } from "./entry-history";
@@ -90,21 +93,32 @@ type GroupTrailItem = {
   label?: string | null;
 };
 
-export function Entry({
-  name = "",
-  path: initialPath,
-  parent,
-  title,
-  headerMeta,
-  onSave,
-}: {
+type EntryProps = {
   name?: string;
   path?: string;
   parent?: string;
   title?: string;
   headerMeta?: ReactNode;
   onSave?: (data: Record<string, unknown>) => void;
-}) {
+};
+
+export function Entry(props: EntryProps) {
+  const { config } = useConfig();
+  const fallback = <StandardEntry {...props} />;
+  if (!config || !props.path || !isVisualPage(config.owner, config.repo, config.branch, normalizePath(props.path))) return fallback;
+  const path = normalizePath(props.path);
+  const endpoint = `/api/${config.owner}/${config.repo}/${encodeURIComponent(config.branch)}/webs-visual-page`;
+  return <VisualPageEntry key={endpoint + path} endpoint={endpoint} path={path} title={props.title} fallback={fallback} />;
+}
+
+function StandardEntry({
+  name = "",
+  path: initialPath,
+  parent,
+  title,
+  headerMeta,
+  onSave,
+}: EntryProps) {
   const ui = useUi();
   const { t } = useLanguage();
   const [path, setPath] = useState<string | undefined>(initialPath);
@@ -126,10 +140,13 @@ export function Entry({
   const draftButton = useRef<HTMLButtonElement>(null);
   const previewButton = useRef<HTMLButtonElement>(null);
   const publishButton = useRef<HTMLButtonElement>(null);
+  const settingsButton = useRef<HTMLAnchorElement>(null);
   const withdrawButton = useRef<HTMLButtonElement>(null);
   const [articleError, setArticleError] = useState<string | null>(null);
   const [articlePreview, setArticlePreview] = useState<Record<string, unknown> | null>(null);
   const [articleDialog, setArticleDialog] = useState<"publish" | "withdraw" | null>(null);
+  const [privateSelection, setPrivateSelection] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const [leaveArticlePath, setLeaveArticlePath] = useState<string | null>(null);
   const { mutate } = useSWRConfig();
 
@@ -143,6 +160,9 @@ export function Entry({
     return getSchemaByName(config?.object, name)
   }, [config, name]);
   const schemaType = schema?.type;
+  const editorial = editorialCollectionInfo(name);
+  const isPage = editorial?.page === true;
+  const contentExtension = isPage ? ".json" : ".md";
   const isArticle = schemaType === "collection" && schema?.fields?.some((field: Field) => field.name === "body" && field.type === "rich-text")
     && editorialCollection(config.repo, config.branch, name, path)
     && (!parent || normalizePath(parent) === schema.path);
@@ -150,6 +170,7 @@ export function Entry({
   const collectionPath = `${projectPath}/collection/${encodeURIComponent(name)}`;
   const siteName = isArticle ? projectName(config.repo, config.object) : "";
   const savedArticleStatus = entry?.contentObject?.status;
+  const isPrivateEntry = entry?.contentObject?.visibility === "private";
   const scheduledDate = typeof entry?.contentObject?.published_at === "string" ? entry.contentObject.published_at : "";
   const isPublishedArticle = savedArticleStatus === "published";
   const futurePublication = scheduledDate > pragueDateTime();
@@ -158,9 +179,9 @@ export function Entry({
   const revision = isArticle && entry?.path === path ? entry?.revision : undefined;
   const articleApiUrl = isArticle ? `/api${projectPath}/webs-article` : null;
   const publication = useArticleReceipt(articleApiUrl, path, revision);
-  const confirmedUrl = publication.receipt?.publicUrl || publication.receipt?.previewUrl;
+  const confirmedUrl = isPrivateEntry ? null : publication.receipt?.publicUrl || publication.receipt?.previewUrl;
   const articleAddress = confirmedUrl && URL.canParse(confirmedUrl) ? new URL(confirmedUrl).pathname
-    : path ? getFileName(path).replace(/\.md$/i, "") : undefined;
+    : path ? getFileName(path).replace(/\.(md|json)$/i, "") : undefined;
   const operations = useMemo(
     () =>
       resolveContentOperations({
@@ -371,7 +392,7 @@ export function Entry({
         let savePath = path;
         const trimmedFilename = filenameValue.trim();
         const normalizedFilename = isArticle && !path && trimmedFilename
-          ? trimmedFilename.replace(/\.md$/i, "") + ".md"
+          ? trimmedFilename.replace(/\.(md|json)$/i, "") + contentExtension
           : normalizePath(trimmedFilename).split("/").pop() || "";
 
         if (!isArticle && showFilenameField && !normalizedFilename) {
@@ -386,8 +407,8 @@ export function Entry({
           const generatedFilename = showFilenameField && (!isArticle || normalizedFilename)
             ? normalizedFilename
             : generateFilename(schema.filename, schema, articleValues);
-          if (isArticle && !/^[a-z0-9]+(?:-[a-z0-9]+)*\.md$/.test(generatedFilename)) {
-            throw new Error(t("Do adresy článku zadejte malá písmena bez diakritiky, čísla a pomlčky.", "Use lowercase letters, numbers and hyphens in the article address."));
+          if (isArticle && (!generatedFilename.endsWith(contentExtension) || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(generatedFilename.slice(0, -contentExtension.length)))) {
+            throw new Error(t("Do adresy zadejte malá písmena bez diakritiky, čísla a pomlčky.", "Use lowercase letters, numbers and hyphens in the address."));
           }
           savePath = joinPathSegments([basePath, generatedFilename]);
         } else if (filenameChanged && !canRename && schemaType === "collection") {
@@ -848,22 +869,25 @@ export function Entry({
   const articleHeader = useMemo(() => (
     <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-4 gap-y-2">
       <div className="flex min-w-0 flex-1 basis-full items-center gap-2 sm:basis-auto">
-        <Button asChild variant="ghost" size="icon-sm" className="shrink-0" aria-label={t("Zpět na články", "Back to articles")}>
+        <Button asChild variant="ghost" size="icon-sm" className="shrink-0" aria-label={t("Zpět na seznam", "Back to list")}>
           <Link href={publicProjectPath(collectionPath)}><ArrowLeft aria-hidden="true" /></Link>
         </Button>
         <div className="flex min-w-0 items-center gap-2 text-sm leading-tight">
           <span className="sr-only">{siteName}</span>
-          <span className="shrink-0 text-muted-foreground">{t("Články", "Articles")}</span>
+          <span className="shrink-0 text-muted-foreground">{isPage ? t("Stránky", "Pages") : t("Články", "Articles")}</span>
           <span aria-hidden="true" className="text-muted-foreground">/</span>
           <h1 className="truncate font-semibold">
-            {path ? String(entry?.contentObject?.title || getFileName(path)) : t("Nový článek", "New article")}
+            {path ? String(entry?.contentObject?.title || getFileName(path)) : isPage ? t("Nová stránka", "New page") : t("Nový článek", "New article")}
           </h1>
         </div>
       </div>
       {!error && !isCreationBlocked && (
         <div className="flex min-w-0 flex-wrap items-center gap-1.5 max-[359px]:gap-1">
-          <Button asChild variant="ghost" size="icon" className="xl:hidden" aria-label={t("Detaily článku", "Article details")}>
-            <a href="#article-details"><Settings2 aria-hidden="true" /></a>
+          <Button asChild variant="ghost" size="icon" aria-label={t("Nastavení článku", "Article settings")}>
+            <a href="#article-details" ref={settingsButton} onClick={(event) => {
+              if (isNarrowEntry()) { event.preventDefault(); setSettingsOpen(true); }
+              else document.getElementById("article-details")?.focus();
+            }}><Settings2 aria-hidden="true" /></a>
           </Button>
           <Button ref={previewButton} type="button" onClick={() => requestArticleAction("preview")}
             variant="outline" className="px-2.5 max-[359px]:px-2" disabled={isBusy} aria-label={t("Náhled článku", "Article preview")}>
@@ -878,11 +902,11 @@ export function Entry({
             </Button>
           )}
           <Button ref={publishButton} type="button" className="px-2.5"
-            aria-label={isScheduledArticle ? t("Upravit plán", "Edit schedule")
+            aria-label={privateSelection ? t("Uložit soukromě", "Save privately") : isScheduledArticle ? t("Upravit plán", "Edit schedule")
               : isPublishedArticle ? t("Zveřejnit změny", "Publish changes") : t("Zveřejnit", "Publish")}
             disabled={isBusy || Boolean(path && isPublishedArticle && !isScheduledArticle && !articleDirty)}
             onClick={() => setArticleDialog("publish")}>
-            {isScheduledArticle ? t("Upravit plán", "Edit schedule") : (
+            {privateSelection ? t("Uložit soukromě", "Save privately") : isScheduledArticle ? t("Upravit plán", "Edit schedule") : (
               <>
                 <span className="hidden min-[360px]:inline">{isPublishedArticle ? t("Zveřejnit změny", "Publish changes") : t("Zveřejnit", "Publish")}</span>
                 <span className="min-[360px]:hidden">{t("Zveřejnit", "Publish")}</span>
@@ -902,8 +926,8 @@ export function Entry({
         </div>
       )}
     </div>
-  ), [articleDirty, canDelete, canRename, collectionPath, entry, error, handleDelete, handleRename, historyData,
-    isBusy, isCreationBlocked, isLoading, isPublishedArticle, isScheduledArticle, name, path, requestArticleAction, sha, siteName, t]);
+  ), [articleDirty, canDelete, canRename, collectionPath, entry, error, handleDelete, handleRename, historyData, isPage,
+    isBusy, isCreationBlocked, isLoading, isPublishedArticle, isScheduledArticle, name, path, privateSelection, requestArticleAction, sha, siteName, t]);
 
   useRepoHeader({ header: isArticle ? articleHeader : headerNode });
 
@@ -1071,10 +1095,24 @@ export function Entry({
         }}
         article={isArticle ? {
           busy: isSaving,
+          locale: editorial?.locale ?? "cs",
+          page: isPage,
+          onVisibilityChange: setPrivateSelection,
+          settingsOpen,
+          onSettingsOpenChange: setSettingsOpen,
+          returnSettingsFocus: () => { if (!articleDialog) settingsButton.current?.focus(); },
           address: articleAddress,
           onPreview: (values) => { setArticleError(null); setArticlePreview(values); },
           onPublishAttempt: () => setArticleDialog(null),
           onPreparationError: (error) => setArticleError(error instanceof Error ? error.message : t("Článek se nepodařilo připravit.", "Could not prepare the article.")),
+          publication: <div className="space-y-2 border-b pb-3">
+            <p className="text-sm font-medium">{t("Publikace", "Publication")}</p>
+            <p className="text-sm text-muted-foreground">
+              {isPrivateEntry ? t("Jen v administraci", "CMS only") : isScheduledArticle ? t("Naplánováno", "Scheduled") : isPublishedArticle ? t("Veřejné", "Public") : t("Koncept", "Draft")}
+            </p>
+            <Button type="button" size="sm" variant="outline" disabled={isBusy}
+              onClick={() => { setSettingsOpen(false); setArticleDialog("publish"); }}>{t("Nastavit vydání", "Set publication")}</Button>
+          </div>,
           withdrawAction: isPublishedArticle && (
             <Button ref={withdrawButton} type="button" variant="ghost" className="h-auto min-h-10 w-full justify-start whitespace-normal text-destructive"
               disabled={isBusy} onClick={() => setArticleDialog("withdraw")}>
@@ -1088,7 +1126,7 @@ export function Entry({
 
   return (
     <div className="@container/article mx-auto min-w-0 max-w-[1160px] space-y-4">
-      <ArticleStatus receipt={publication.receipt} revision={revision} configuredStatus={savedArticleStatus}
+      <ArticleStatus receipt={publication.receipt} revision={revision} configuredStatus={savedArticleStatus} privateEntry={isPrivateEntry}
         changed={articleDirty} busy={isSaving} failed={publication.failed} checking={publication.checking} onRetry={publication.retry}
       />
       {articleError && (
@@ -1100,11 +1138,13 @@ export function Entry({
       )}
       {editorForm}
       <ArticlePreview values={articlePreview} bodyField={entryFields.find((field: Field) => field.name === "body")}
+        locale={editorial?.locale ?? "cs"} page={isPage}
         imageField={entryFields.find((field: Field) => field.name === "image")}
         onClose={() => setArticlePreview(null)} returnFocus={() => previewButton.current?.focus()} />
       {articleDialog && (
         <PublishArticleDialog open onOpenChange={(open) => { if (!open) setArticleDialog(null); }}
-          canSchedule={!isPublishedArticle || isScheduledArticle} published={isPublishedArticle && !isScheduledArticle}
+          canSchedule={!privateSelection && (!isPublishedArticle || isScheduledArticle)} published={isPublishedArticle && !isScheduledArticle}
+          privateEntry={privateSelection}
           existingDate={futurePublication ? scheduledDate : ""} withdraw={articleDialog === "withdraw"} scheduled={isScheduledArticle}
           onConfirm={(date) => requestArticleAction(articleDialog, date)}
           returnFocus={() => (articleDialog === "withdraw" ? withdrawButton : publishButton).current?.focus()}

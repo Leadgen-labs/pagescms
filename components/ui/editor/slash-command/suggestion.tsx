@@ -25,6 +25,7 @@ export type ImagePickerResult = ImagePickerUrlResult | ImagePickerFileResult;
 export type ImagePickerContext = {
   editor: Editor;
   range: { from: number; to: number };
+  getInsertionPosition?: () => number | undefined;
 };
 
 export type ImagePickerHandler = (

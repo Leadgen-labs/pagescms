@@ -183,3 +183,70 @@
     @apply bg-background text-foreground;
   }
 }
+.article-block-actions {
+  display: flex;
+  align-items: center;
+  gap: .375rem;
+  margin-block: .4rem;
+  color: var(--muted-foreground);
+  font: 500 .875rem var(--font-sans), sans-serif;
+}
+.article-block-actions::after {
+  content: "";
+  flex: 1;
+  border-top: 1px solid var(--border);
+}
+.article-block-actions :is(select, button) {
+  min-width: 2rem;
+  min-height: 2rem;
+  cursor: pointer;
+  border: 1px solid var(--border);
+  border-radius: .375rem;
+  background: var(--background);
+}
+.article-block-actions select {
+  width: 2rem;
+  appearance: none;
+  text-align: center;
+  font-size: 1.125rem;
+}
+.article-block-actions :is(select, button):focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+.editorial-manuscript[data-site-appearance] {
+  background: var(--article-site-background, var(--card));
+}
+.editorial-manuscript[data-site-appearance] .article-writing-column {
+  max-width: var(--article-site-width, 42rem);
+}
+.editorial-manuscript[data-site-appearance] .editorial-title textarea {
+  font-family: var(--article-site-title-font-family);
+  font-size: var(--article-site-title-font-size);
+  font-weight: var(--article-site-title-font-weight);
+  line-height: var(--article-site-title-line-height);
+  letter-spacing: var(--article-site-title-letter-spacing);
+  color: var(--article-site-title-color);
+}
+.editorial-manuscript[data-site-appearance] .editorial-lead textarea {
+  font-family: var(--article-site-lead-font-family, var(--article-site-body-font-family));
+  font-size: var(--article-site-lead-font-size, var(--article-site-body-font-size));
+  line-height: var(--article-site-lead-line-height, var(--article-site-body-line-height));
+  color: var(--article-site-lead-color, var(--article-site-body-color));
+}
+.editorial-manuscript[data-site-appearance] .editorial-prose {
+  font-family: var(--article-site-body-font-family);
+  font-size: var(--article-site-body-font-size);
+  line-height: var(--article-site-body-line-height);
+  color: var(--article-site-body-color);
+}
+.editorial-manuscript[data-site-appearance] .editorial-prose h2 {
+  font-family: var(--article-site-heading-font-family);
+  font-size: var(--article-site-heading-font-size);
+  font-weight: var(--article-site-heading-font-weight);
+  line-height: var(--article-site-heading-line-height);
+  color: var(--article-site-heading-color);
+}
+.editorial-manuscript[data-site-appearance] .editorial-prose a {
+  color: var(--article-site-link-color);
+}

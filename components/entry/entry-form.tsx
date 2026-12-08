@@ -4,6 +4,8 @@ import { ui, useUi } from "@/components/use-ui";
 import { UiText } from "@/components/ui-text";
 import { useLanguage } from "@/contexts/language-context";
 import type { ArticleAction } from "./article-workflow";
+import { ArticleWritingSurface } from "./article-writing-surface";
+import { EntrySettings } from "./entry-settings";
 import {
   memo,
   useState,
@@ -1029,6 +1031,13 @@ const SingleField = ({
                     onKeyDown={(event) => { if (event.key === "Enter" && !event.nativeEvent.isComposing) event.preventDefault(); }}
                     onChange={(event) => rhfManagedFieldProps.onChange(event.target.value.replace(/[\r\n]+/g, " "))} />;
                 }
+                if (compactHelp && field.name === "visibility" && field.type === "select") {
+                  return <select {...rhfManagedFieldProps} value={rhfManagedFieldProps.value === "private" ? "private" : "public"}
+                    disabled={field.readonly ?? undefined} className="min-h-9 w-full rounded-md border border-input bg-background px-2 text-sm">
+                    <option value="public">{t("Veřejný web", "Public website")}</option>
+                    <option value="private">{t("Jen v administraci", "CMS only")}</option>
+                  </select>;
+                }
                 if (field.type === "rich-text") {
                   return (
                     <FieldComponent
@@ -1071,10 +1080,17 @@ const EntryForm = ({
   onChangeRegistered?: () => void;
   article?: {
     busy: boolean;
+    locale: string;
     address?: string;
     onPreview: (values: Record<string, unknown>) => void;
     onPublishAttempt: () => void;
     onPreparationError: (error: unknown) => void;
+    publication?: React.ReactNode;
+    page?: boolean;
+    onVisibilityChange?: (privateEntry: boolean) => void;
+    settingsOpen?: boolean;
+    onSettingsOpenChange?: (open: boolean) => void;
+    returnSettingsFocus?: () => void;
     withdrawAction?: React.ReactNode;
   };
 }) => {
@@ -1095,6 +1111,9 @@ const EntryForm = ({
     defaultValues,
     reValidateMode: "onSubmit",
   });
+  const visibility = form.watch("visibility");
+  const reportVisibility = article?.onVisibilityChange;
+  useEffect(() => { reportVisibility?.(visibility === "private"); }, [reportVisibility, visibility]);
 
   useEffect(() => {
     form.reset(defaultValues);
@@ -1222,7 +1241,7 @@ const EntryForm = ({
   const namedFields = (names: string[]) => names.flatMap((name) => fields.filter((field) => field.name === name));
   const filename = filePath && (
     <div className="min-w-0 space-y-2">
-      <Label htmlFor="entry-filename">{article ? t("Adresa článku", "Article address") : <UiText text={"Filename"} />}</Label>
+      <Label htmlFor="entry-filename">{article ? t("Adresa", "Address") : <UiText text={"Filename"} />}</Label>
       {filePath}
     </div>
   );
@@ -1233,7 +1252,7 @@ const EntryForm = ({
     { names: ["sources"], icon: Link2, label: t("Zdroje", "Sources") },
   ];
   const writingNames = ["title", "description", "body"];
-  const groupedNames = new Set([...writingNames, "status", "published_at", ...sections.flatMap((section) => section.names)]);
+  const groupedNames = new Set([...writingNames, "status", "published_at", "visibility", ...sections.flatMap((section) => section.names)]);
 
   return (
     <Form {...form}>
@@ -1246,9 +1265,7 @@ const EntryForm = ({
       >
         {article ? (
           <>
-            <section className="editorial-manuscript min-w-0 rounded-xl border bg-card px-4 pb-7 pt-5 text-card-foreground shadow-xs sm:px-8 sm:pb-12 sm:pt-8" aria-labelledby="article-writing-title">
-              <h2 id="article-writing-title" className="sr-only">{t("Obsah článku", "Article content")}</h2>
-              <div className="mx-auto max-w-[42rem] space-y-6">
+            <ArticleWritingSurface locale={article.locale}>
                 <div className="editorial-title">
                   {render(namedFields(["title"]))}
                 </div>
@@ -1256,17 +1273,20 @@ const EntryForm = ({
                   {render(namedFields(["description"]))}
                 </div>
                 <div className="border-t pt-5">{render(namedFields(["body"]))}</div>
-              </div>
-            </section>
+            </ArticleWritingSurface>
+            <EntrySettings open={article.settingsOpen ?? false} onOpenChange={article.onSettingsOpenChange ?? (() => {})} returnFocus={article.returnSettingsFocus}>
             <aside id="article-details" tabIndex={-1} className="min-w-0 scroll-mt-32 divide-y overflow-clip rounded-xl border bg-card text-card-foreground focus-visible:outline-2 focus-visible:outline-ring @min-[980px]/article:sticky @min-[980px]/article:top-20 @min-[980px]/article:max-h-[calc(100dvh-6rem)] @min-[980px]/article:overflow-y-auto" aria-labelledby="article-details-title">
               <div className="min-w-0 space-y-4 p-3.5 sm:p-4">
                 <h2 id="article-details-title" className="flex items-center gap-2 text-sm font-semibold">
-                  <Settings2 aria-hidden="true" className="size-4 text-primary" />{t("Detaily článku", "Article details")}
+                  <Settings2 aria-hidden="true" className="size-4 text-primary" />{t("Nastavení", "Settings")}
                 </h2>
+                {article.publication}
+                {render(namedFields(["visibility"]))}
+                {article.page && filename && <p className="text-xs text-muted-foreground">{t("Adresa začíná /stranka/.", "The address starts with /stranka/.")}</p>}
                 {filename}
                 {!filename && article.address && (
                   <div className="space-y-1">
-                    <p className="text-sm font-medium">{t("Adresa článku", "Article address")}</p>
+                    <p className="text-sm font-medium">{t("Adresa", "Address")}</p>
                     <code className="block text-xs wrap-anywhere text-primary">{article.address}</code>
                   </div>
                 )}
@@ -1290,6 +1310,7 @@ const EntryForm = ({
               })}
               {article.withdrawAction && <div className="p-2">{article.withdrawAction}</div>}
             </aside>
+            </EntrySettings>
           </>
         ) : (
           <>

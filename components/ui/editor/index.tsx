@@ -43,6 +43,8 @@ import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import SlashCommands from "./slash-command/commands";
 import { requestImageAndInsert } from "./slash-command/suggestion";
+import { ArticleBlocks } from "./article-blocks";
+import { ArticleRecommendation } from "./article-recommendation";
 import type {
   ImagePickerContext,
   ImagePickerFileResult,
@@ -293,6 +295,8 @@ export function Editor({
     editorClassName,
   );
   const editorLabel = articleToolbar ? ui("Article body") : undefined;
+  const articleBlockOptions = useRef({ onRequestImage, enableImages, imageFallback, insertArticleImage });
+  articleBlockOptions.current = { onRequestImage, enableImages, imageFallback, insertArticleImage };
 
   const editor = useEditor({
     extensions: [
@@ -331,6 +335,21 @@ export function Editor({
         includeChildren: true,
       }),
       Markdown,
+      ArticleRecommendation,
+      ...(articleToolbar ? [ArticleBlocks.configure({
+        labels: () => ({
+          add: currentUi("Add article block"),
+          up: currentUi("Move block up"),
+          down: currentUi("Move block down"),
+          choices: {
+            text: currentUi("Text"), heading: currentUi("Heading 2"),
+            bullet: currentUi("Bulleted list"), ordered: currentUi("Numbered list"), quote: currentUi("Quote"),
+            ...(articleBlockOptions.current.enableImages ? { image: currentUi("Image") } : {}),
+            table: currentUi("Table"), recommendation: currentUi("Recommendation"),
+          },
+        }),
+        image: position => { void articleBlockOptions.current.insertArticleImage(position); },
+      })] : []),
       SlashCommands.configure({
         onRequestImage: enableImages ? (onRequestImage ?? null) : null,
         onInsertLocalImageFile: ({ file, alt, title }) => {
@@ -665,6 +684,7 @@ export function Editor({
     file: File,
     source: "paste" | "drop" | "slash",
     initialAttrs?: { alt?: string; title?: string },
+    position?: number,
   ): Promise<void> => {
     if (!file.type.startsWith("image/")) return;
     const uploadId = createUploadId();
@@ -675,10 +695,7 @@ export function Editor({
     expectedBlobByUploadIdRef.current.set(uploadId, blobUrl);
     updatePendingUploads(1);
 
-    editor
-      .chain()
-      .focus()
-      .insertContent({
+    const node = {
         type: "image",
         attrs: {
           src: blobUrl,
@@ -688,8 +705,10 @@ export function Editor({
           uploading: true,
           uploadError: null,
         },
-      })
-      .run();
+    };
+    const insert = editor.chain().focus();
+    if (position === undefined) insert.insertContent(node).run();
+    else insert.insertContentAt(position, node).run();
 
     try {
       let resolved: ImageUploadResult | null = null;
@@ -748,6 +767,21 @@ export function Editor({
       cleanupUpload(uploadId, { revokeBlob: false });
     }
   };
+
+  async function insertArticleImage(position: () => number | undefined) {
+    if (!editor?.isEditable) return;
+    const from = position();
+    if (from === undefined) return;
+    const options = articleBlockOptions.current;
+    const src = !options.onRequestImage && options.imageFallback === "prompt-url" ? window.prompt(ui("Image URL"))?.trim() : undefined;
+    const picked = options.onRequestImage
+      ? await options.onRequestImage({ editor, range: { from, to: from }, getInsertionPosition: position })
+      : src ? { kind: "url" as const, src, alt: undefined, title: undefined } : null;
+    const target = position();
+    if (!picked || !editor.isEditable || target === undefined) return;
+    if (picked.kind === "file") await insertLocalImageFile(picked.file, "slash", picked, target);
+    else editor.chain().insertContentAt(target, { type: "image", attrs: { src: picked.src, alt: picked.alt, title: picked.title } }).focus().run();
+  }
 
   const insertImagesFromFiles = async (files: File[], source: "paste" | "drop"): Promise<void> => {
     for (const file of files) {

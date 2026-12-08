@@ -1,15 +1,27 @@
 const articlePathPattern = /^blog\/([a-z]{2}(?:-[a-z]{2})?)\/[^/\\\p{Cc}]+\.md$/u;
+const editorialPagePathPattern = /^stranky\/redakcni\/([a-z]{2}(?:-[a-z]{2})?)\/[a-z0-9]+(?:-[a-z0-9]+)*\.json$/;
+
+export function editorialCollectionInfo(name: string) {
+  const match = /^(blog|redakcni-stranky)-([a-z]{2}(?:-[a-z]{2})?)$/.exec(name);
+  if (!match) return null;
+  return { page: match[1] === "redakcni-stranky", locale: match[2] };
+}
 
 export function editorialCollection(repo: string, branch: string, name: string, path?: string) {
   return repo.toLowerCase().startsWith("webs-obsah-")
     && branch === "main"
-    && /^blog-[a-z]{2}(?:-[a-z]{2})?$/.test(name)
-    && (!path || editorialArticlePath(path, name));
+    && Boolean(editorialCollectionInfo(name))
+    && (!path || editorialEntryPath(path, name));
 }
 
 export function editorialArticlePath(path: string, name?: string) {
   const locale = path.match(articlePathPattern)?.[1];
   return Boolean(locale && (!name || name === `blog-${locale}`));
+}
+
+export function editorialEntryPath(path: string, name?: string) {
+  const locale = path.match(editorialPagePathPattern)?.[1];
+  return locale ? !name || name === `redakcni-stranky-${locale}` : editorialArticlePath(path, name);
 }
 
 export const articleRevisionPattern = /^[0-9a-f]{32}$/;

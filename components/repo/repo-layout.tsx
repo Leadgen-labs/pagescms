@@ -1,7 +1,7 @@
 "use client";
 
 import { UiText } from "@/components/ui-text";
-import { ui, useUi } from "@/components/use-ui";
+import { useUi } from "@/components/use-ui";
 import { useEffect } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -21,9 +21,10 @@ import {
   useRepoHeaderState,
 } from "@/components/repo/repo-header-context";
 import { BotChat } from "@/components/webs/bot-chat";
+import { CreateContent } from "@/components/webs/create-content";
 import { cn } from "@/lib/utils";
 
-function RepoHeader({ editorial }: { editorial: boolean }) {
+function RepoHeader({ editorial, contentWorkspace }: { editorial: boolean; contentWorkspace: boolean }) {
   const { header } = useRepoHeaderState();
   const hasHeaderContent =
     header !== null &&
@@ -34,11 +35,12 @@ function RepoHeader({ editorial }: { editorial: boolean }) {
   return (
     <header className={cn(
       "sticky top-0 z-30 flex min-h-14 shrink-0 items-center border-b bg-background px-3 md:px-6",
-      !hasHeaderContent && "md:hidden",
+      !hasHeaderContent && !contentWorkspace && "md:hidden",
       editorial && "min-h-16 py-2.5",
     )}>
       <SidebarTrigger className="mr-2 shrink-0 md:hidden" />
       {hasHeaderContent && <div className="min-w-0 flex-1 self-center">{header}</div>}
+      {contentWorkspace && <div className="ml-auto shrink-0 pl-2"><CreateContent /></div>}
     </header>
   );
 }
@@ -50,7 +52,7 @@ export function RepoLayout({ children }: { children: React.ReactNode }) {
   const pathname = internalProjectPath(usePathname());
   const contentWorkspace = config?.repo.toLowerCase().startsWith("webs-obsah-") === true
     && config.branch === "main";
-  const editorial = contentWorkspace && /\/collection\/blog-[a-z]{2}(?:-[a-z]{2})?(?:\/|$)/.test(pathname);
+  const editorial = contentWorkspace && /\/collection\/(?:blog|redakcni-stranky)-[a-z]{2}(?:-[a-z]{2})?(?:\/|$)/.test(pathname);
   const review = config?.repo.startsWith("webs-obsah-")
     ? ["kontrola-importu", "kontrola-presmerovani"].find((name) => {
         const path = `/${config.owner}/${config.repo}/${encodeURIComponent(config.branch)}/collection/${name}`;
@@ -69,7 +71,7 @@ export function RepoLayout({ children }: { children: React.ReactNode }) {
       <RepoHeaderProvider>
         <RepoSidebar editorial={contentWorkspace} />
         <SidebarInset className="min-h-screen">
-          <RepoHeader editorial={editorial} />
+          <RepoHeader editorial={editorial} contentWorkspace={contentWorkspace} />
           <div className={cn("min-w-0 flex-1 p-4 md:p-6", editorial && "bg-[var(--editorial-work)] px-3 sm:px-6")}>
             {review && config && (
               <div className="mb-4 flex flex-wrap items-center gap-2 rounded-lg border bg-muted/40 px-4 py-3 text-sm">

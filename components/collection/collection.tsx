@@ -117,7 +117,7 @@ const CollectionHeaderActions = memo(function CollectionHeaderActions({
   onSearchChange: (value: string) => void;
 }) {
   const ui = useUi();
-  const createLabel = name.startsWith("blog-") ? ui("Nový článek") : name.startsWith("kategorie-") ? ui("Nová kategorie") : ui("Přidat záznam");
+  const createLabel = name.startsWith("blog-") ? ui("Nový článek") : name.startsWith("redakcni-stranky-") ? ui("Nová stránka") : name.startsWith("kategorie-") ? ui("Nová kategorie") : ui("Přidat záznam");
   const [searchInput, setSearchInput] = useState("");
 
   useEffect(() => {

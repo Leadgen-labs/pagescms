@@ -743,7 +743,13 @@ const EditComponent = forwardRef(
             attrs: { src },
           }));
 
-          pending.context.editor.chain().focus().insertContent(content).run();
+          const { editor, getInsertionPosition } = pending.context;
+          if (editor.isEditable && getInsertionPosition) {
+            const position = getInsertionPosition();
+            if (position !== undefined) editor.chain().insertContentAt(position, content).focus().run();
+          } else if (editor.isEditable) {
+            editor.chain().focus().insertContent(content).run();
+          }
           resolvePendingImageSelection(null);
         } finally {
           imageSubmitInFlightRef.current = false;

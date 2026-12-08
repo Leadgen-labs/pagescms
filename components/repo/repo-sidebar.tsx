@@ -23,7 +23,6 @@ import { hasGithubIdentity } from "@/lib/authz-shared";
 import { isCacheEnabled, isConfigEnabled } from "@/lib/config";
 import { getRootActions } from "@/lib/actions";
 import { getVisits } from "@/lib/tracker";
-import { CreateContent } from "@/components/webs/create-content";
 import { WebsiteSwitcher } from "@/components/webs/website-switcher";
 import { RepoActionButtons } from "@/components/repo/repo-action-buttons";
 import { RepoBranches } from "@/components/repo/repo-branches";
@@ -617,7 +616,7 @@ export function RepoSidebar({ editorial = false }: { editorial?: boolean }) {
   };
 
   const editorialNavigation = editorial ? [
-    ...contentNavigation.filter((node) => node.type === "collection" && node.name.startsWith("blog-")),
+    ...contentNavigation.filter((node) => node.type === "collection" && /^(blog|redakcni-stranky)-/.test(node.name)),
     ...contentNavigation.filter((node) => node.type === "group" && node.name === "stranky"),
   ] : [];
   const groups = [
@@ -656,7 +655,6 @@ export function RepoSidebar({ editorial = false }: { editorial?: boolean }) {
         </SidebarMenu>
       </SidebarHeader>
       <SidebarContent>
-        {config?.repo.startsWith("webs-obsah-") && !editorial && <SidebarGroup><CreateContent /></SidebarGroup>}
         {config?.repo.startsWith("webs-obsah-") && !editorial && (
           <SidebarGroup>
             <SidebarGroupContent>

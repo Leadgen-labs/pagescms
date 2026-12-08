@@ -9,7 +9,8 @@ import { createHttpError, toErrorResponse } from "@/lib/api-error";
 import { getBranchHeadSha, setBranchHeadSha } from "@/lib/github-cache-file";
 import { buildCommitTokens, resolveCommitIdentity, resolveCommitMessage } from "@/lib/commit-message";
 import { requireApiUserSession } from "@/lib/session-server";
-import { editorialArticlePath, editorialCollection } from "@/lib/editorial-article";
+import { editorialCollection, editorialEntryPath } from "@/lib/editorial-article";
+import { requiresVisualPageDraft } from "@/lib/webs/visual-page";
 
 /**
  * Renames a file in a GitHub repository.
@@ -49,6 +50,9 @@ export async function POST(
 
     const normalizedPath = normalizePath(params.path);
     const normalizedNewPath = normalizePath(data.newPath);
+    if ([normalizedPath, normalizedNewPath].some(path => requiresVisualPageDraft(params.owner, params.repo, params.branch, path))) {
+      throw createHttpError("Stránku zapojenou do vizuálního editoru nelze přejmenovat.", 409);
+    }
     if (normalizedPath === normalizedNewPath) throw new Error(`New path "${data.newPath}" is the same as the old path.`);
 
     let schema;
@@ -71,7 +75,7 @@ export async function POST(
         
         if (!normalizedPath.startsWith(schema.path)) throw new Error(`Invalid path "${params.path}" for ${data.type} "${data.name}".`);
         if (!normalizedNewPath.startsWith(schema.path)) throw new Error(`Invalid path "${data.newPath}" for ${data.type} "${data.name}".`);
-        if (editorialCollection(params.repo, params.branch, data.name, normalizedPath) && !editorialArticlePath(normalizedNewPath, data.name)) {
+        if (editorialCollection(params.repo, params.branch, data.name, normalizedPath) && !editorialEntryPath(normalizedNewPath, data.name)) {
           throw createHttpError("Articles must be saved directly in the language folder.", 400);
         }
 

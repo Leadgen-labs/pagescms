@@ -21,7 +21,7 @@ export async function callWebsBot<T = any>(path: string, payload: Record<string,
     || (bot === "https://mcp.mobilut.com" ? "https://webs-bot.crimson-bonus-69e4.workers.dev" : "");
   const urls = path === "/cms/overview" || path === "/cms/article"
     ? [...new Set([bot, fallback].filter(Boolean))]
-    : [path === "/cms/submissions" ? fallback || bot : bot];
+    : [path === "/cms/submissions" || path === "/cms/visual-page" ? fallback || bot : bot];
   for (const [index, url] of urls.entries()) {
     let res: Response;
     try {
