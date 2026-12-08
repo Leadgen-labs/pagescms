@@ -33,7 +33,7 @@ type Item =
   | { kind: "client"; key: string; text: string; at: string }
   | ({ kind: "bot"; key: string; used?: boolean } & BotMessage)
   | { kind: "note"; key: string; text: string; at: string };
-type OpenRequest = { id: string; kind: string; state_label: string; channel: string; preview_url?: string; annotation_url?: string };
+type OpenRequest = { id: string; kind: string; state_label: string; channel: string; preview_url?: string; annotation_url?: string; annotation_path?: string };
 type ChatResponse = { site: { slug: string; name: string }; messages: BotMessage[]; requests: OpenRequest[]; note?: string };
 
 const now = () => new Date().toISOString();
@@ -63,6 +63,7 @@ export function BotChat({ inline = false }: { inline?: boolean }) {
   const [available, setAvailable] = useState<boolean | null>(null);
   const [open, setOpen] = useState(false);
   const [annotations, setAnnotations] = useState(false);
+  const [annotationPath, setAnnotationPath] = useState<string>();
   const [items, setItems] = useState<Item[]>([]);
   const [requests, setRequests] = useState<OpenRequest[]>([]);
   const [unread, setUnread] = useState(0);
@@ -175,9 +176,10 @@ export function BotChat({ inline = false }: { inline?: boolean }) {
 
   useEffect(() => {
     const openDraft = (event: Event) => {
-      const detail = (event as CustomEvent<{text?: string; annotations?: boolean}>).detail;
+      const detail = (event as CustomEvent<{text?: string; annotations?: boolean; path?: string}>).detail;
       if (typeof detail?.text === "string") setText(detail.text);
       setAnnotations(detail?.annotations === true);
+      setAnnotationPath(detail?.annotations ? detail.path : undefined);
       setOpen(true);
     };
     window.addEventListener("webs-open-chat", openDraft);
@@ -186,6 +188,8 @@ export function BotChat({ inline = false }: { inline?: boolean }) {
 
   if (!enabledRepo || (!available && !open)) return null;
   const annotatableRequests = requests.filter(request => request.annotation_url);
+  const pageRequests = annotationPath ? annotatableRequests.filter(request => request.annotation_path === annotationPath) : [];
+  const annotationRequests = pageRequests.length ? pageRequests : annotatableRequests;
 
   return (
     <>
@@ -212,10 +216,10 @@ export function BotChat({ inline = false }: { inline?: boolean }) {
                 <p className="text-sm text-muted-foreground">{t("Načítají se náhledy…", "Loading previews…")}</p>
               ) : !annotatableRequests.length ? (
                 <p className="text-sm text-muted-foreground">{t("Pro tento web teď není připravený náhled k anotování.", "No preview is ready for annotations on this website.")}</p>
-              ) : annotatableRequests.map((request, index) => (
+              ) : annotationRequests.map((request, index) => (
                 <Button key={request.id} asChild variant="outline" className="w-full justify-between">
                   <a href={request.annotation_url} target="_blank" rel="noreferrer">
-                    {request.kind} {annotatableRequests.length > 1 ? `(${index + 1})` : ""}<ExternalLink aria-hidden="true" />
+                    {request.kind} {annotationRequests.length > 1 ? `(${index + 1})` : ""}<ExternalLink aria-hidden="true" />
                   </a>
                 </Button>
               ))}

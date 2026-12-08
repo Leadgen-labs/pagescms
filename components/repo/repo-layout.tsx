@@ -5,6 +5,8 @@ import { useUi } from "@/components/use-ui";
 import { useEffect } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import useSWR from "swr";
+import { ArrowUpRight, MessageSquare } from "lucide-react";
 import { internalProjectPath, publicProjectPath } from "@/lib/project-url";
 import { RepoSidebar } from "@/components/repo/repo-sidebar";
 import {
@@ -22,10 +24,30 @@ import {
 } from "@/components/repo/repo-header-context";
 import { BotChat } from "@/components/webs/bot-chat";
 import { CreateContent } from "@/components/webs/create-content";
+import { Button } from "@/components/ui/button";
+import { getSchemaByName } from "@/lib/schema";
+import { openAnnotations, staticPageUrl, websiteUrl, type SiteNavigation } from "@/lib/webs/site-navigation";
+import { isVisualPage, visualPagePath } from "@/lib/webs/visual-page";
 import { cn } from "@/lib/utils";
 
-function RepoHeader({ editorial, contentWorkspace }: { editorial: boolean; contentWorkspace: boolean }) {
-  const { header } = useRepoHeaderState();
+async function loadNavigation(endpoint: string): Promise<SiteNavigation> {
+  const response = await fetch(endpoint, { method: "POST", cache: "no-store" });
+  if (!response.ok) throw new Error("Website navigation unavailable");
+  const data = await response.json();
+  if (!websiteUrl(data?.url) || typeof data?.defaultLocale !== "string" || !Array.isArray(data?.routes)) {
+    throw new Error("Invalid website navigation");
+  }
+  return data;
+}
+
+function RepoHeader({ editorial, contentWorkspace, fixedPageUrl }: {
+  editorial: boolean;
+  contentWorkspace: boolean;
+  fixedPageUrl: string | null;
+}) {
+  const ui = useUi();
+  const { header, pageUrl } = useRepoHeaderState();
+  const page = websiteUrl(pageUrl ?? fixedPageUrl);
   const hasHeaderContent =
     header !== null &&
     header !== undefined &&
@@ -40,18 +62,40 @@ function RepoHeader({ editorial, contentWorkspace }: { editorial: boolean; conte
     )}>
       <SidebarTrigger className="mr-2 shrink-0 md:hidden" />
       {hasHeaderContent && <div className="min-w-0 flex-1 self-center">{header}</div>}
-      {contentWorkspace && <div className="ml-auto shrink-0 pl-2"><CreateContent /></div>}
+      {contentWorkspace && <div className="ml-auto flex shrink-0 items-center gap-1 pl-2">
+        {page && <>
+          <Button asChild size="sm" variant="ghost" className="max-lg:size-8 max-lg:p-0">
+            <a href={page.href} target="_blank" rel="noreferrer" aria-label={ui("View page")} title={ui("View page")}>
+              <ArrowUpRight aria-hidden="true" /><span className="hidden lg:inline"><UiText text="View page" /></span>
+            </a>
+          </Button>
+          <Button type="button" size="sm" variant="ghost" className="max-lg:size-8 max-lg:p-0" onClick={() => openAnnotations(page.pathname)}
+            aria-label={ui("Annotations")} title={ui("Annotations")}>
+            <MessageSquare aria-hidden="true" /><span className="hidden lg:inline"><UiText text="Annotations" /></span>
+          </Button>
+        </>}
+        <CreateContent />
+      </div>}
     </header>
   );
 }
 
-export function RepoLayout({ children }: { children: React.ReactNode }) {
+export function RepoLayout({ children, visualPageEditor = false }: { children: React.ReactNode; visualPageEditor?: boolean }) {
   const ui = useUi();
   const { config } = useConfig();
   const { owner, repo } = useRepo();
   const pathname = internalProjectPath(usePathname());
   const contentWorkspace = config?.repo.toLowerCase().startsWith("webs-obsah-") === true
     && config.branch === "main";
+  const base = config ? `/${config.owner}/${config.repo}/${encodeURIComponent(config.branch)}` : "";
+  const { data: navigation } = useSWR(contentWorkspace ? `/api${base}/webs-overview?view=navigation` : null, loadNavigation, { revalidateOnFocus: false });
+  const file = pathname.match(/\/file\/([a-z0-9_-]+)\/?$/i)?.[1];
+  const schema = file ? getSchemaByName(config?.object, file) : null;
+  const fixedPageUrl = staticPageUrl(navigation, schema?.type === "file" ? schema.path : undefined);
+  const pilot = visualPageEditor && config && isVisualPage(config.owner, config.repo, config.branch, visualPagePath)
+    ? config.object.content?.find((item: { type: string; path?: string }) => item.type === "file" && item.path === visualPagePath)
+    : undefined;
+  const visualEditorUrl = pilot ? publicProjectPath(`${base}/file/${encodeURIComponent(pilot.name)}`) : null;
   const editorial = contentWorkspace && /\/collection\/(?:blog|redakcni-stranky)-[a-z]{2}(?:-[a-z]{2})?(?:\/|$)/.test(pathname);
   const review = config?.repo.startsWith("webs-obsah-")
     ? ["kontrola-importu", "kontrola-presmerovani"].find((name) => {
@@ -69,9 +113,9 @@ export function RepoLayout({ children }: { children: React.ReactNode }) {
   return (
     <SidebarProvider data-editorial={editorial || undefined}>
       <RepoHeaderProvider>
-        <RepoSidebar editorial={contentWorkspace} />
+        <RepoSidebar editorial={contentWorkspace} siteUrl={websiteUrl(navigation?.url)?.href} visualEditorUrl={visualEditorUrl} />
         <SidebarInset className="min-h-screen">
-          <RepoHeader editorial={editorial} contentWorkspace={contentWorkspace} />
+          <RepoHeader editorial={editorial} contentWorkspace={contentWorkspace} fixedPageUrl={fixedPageUrl} />
           <div className={cn("min-w-0 flex-1 p-4 md:p-6", editorial && "bg-[var(--editorial-work)] px-3 sm:px-6")}>
             {review && config && (
               <div className="mb-4 flex flex-wrap items-center gap-2 rounded-lg border bg-muted/40 px-4 py-3 text-sm">

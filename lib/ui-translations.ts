@@ -315,6 +315,8 @@ export const uiTranslations: Record<string, string> = {
   "Create": "Vytvořit",
   "Create content": "Vytvořit obsah",
   "Annotate a preview": "Anotovat náhled",
+  "Annotations": "Anotace",
+  "View page": "Zobrazit stránku",
   "GitHub session expired": "Přihlášení ke GitHubu vypršelo",
   "Your GitHub session has expired. You'll need to sign in again.": "Přihlášení ke GitHubu vypršelo. Přihlaste se prosím znovu.",
   "Sign in another way": "Přihlásit se jinak",

@@ -5,6 +5,7 @@ import ts from 'typescript';
 import fs from 'node:fs';
 const require = createRequire(import.meta.url);
 const { internalProjectPath, publicProjectPath } = require('../lib/project-url.ts');
+const { staticPageUrl } = require('../lib/webs/site-navigation.ts');
 const { NextRequest } = require('next/server');
 const source = ts.transpileModule(fs.readFileSync(new URL('../proxy.ts', import.meta.url), 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS } }).outputText;
 const compiledModule = { exports: {} };
@@ -12,6 +13,16 @@ new Function('require', 'module', 'exports', source)(name => name === '@/lib/pro
 const { proxy } = compiledModule.exports;
 const base = '/leadgen-labs-cz/webs-obsah-kesek/main';
 const legacyBase = '/leadgen-labs/webs-obsah-kesek/main';
+
+test('static page links use deployed website paths and skip shared content and missing routes', () => {
+  const site = { url: 'https://example.test/', defaultLocale: 'cs', routes: ['/', '/en/services/'] };
+  assert.equal(staticPageUrl(site, 'stranky/cs/index.json'), 'https://example.test/');
+  assert.equal(staticPageUrl(site, 'stranky/en/services/index.json'), 'https://example.test/en/services/');
+  assert.equal(staticPageUrl(site, 'stranky/cs/spolecne.json'), null);
+  assert.equal(staticPageUrl(site, 'stranky/en/missing.json'), null);
+  assert.equal(staticPageUrl(site, 'stranky/cs/../index.json'), null);
+  assert.equal(staticPageUrl({ ...site, url: 'https://user@example.test/' }, 'stranky/cs/index.json'), null);
+});
 
 test('short overview, access section, nested entries and other projects round-trip', () => {
   for (const [short, internal] of [['/kesek',base+'/prehled'],['/kesek/pristupy',base+'/collaborators'],['/kesek/collection/blog/cs/clanek.md',base+'/collection/blog/cs/clanek.md'],['/kesek/media/default',base+'/media/default'],['/demo/submissions','/leadgen-labs-cz/webs-obsah-demo/main/submissions'],['/nevolame','/leadgen-labs-cz/webs-obsah-nevolame/main/prehled']]) {

@@ -57,6 +57,7 @@ import {
   useSidebar,
 } from "@/components/ui/sidebar";
 import { cn } from "@/lib/utils";
+import { openAnnotations } from "@/lib/webs/site-navigation";
 import {
   Dialog,
   DialogContent,
@@ -77,7 +78,9 @@ import {
   LayoutDashboard,
   ListVideo,
   LogOut,
+  MessageSquare,
   Moon,
+  PencilLine,
   Settings,
   Sun,
   Users,
@@ -282,7 +285,11 @@ function RepoHeader() {
     </div>
   );
 }
-export function RepoSidebar({ editorial = false }: { editorial?: boolean }) {
+export function RepoSidebar({ editorial = false, siteUrl, visualEditorUrl }: {
+  editorial?: boolean;
+  siteUrl?: string;
+  visualEditorUrl?: string | null;
+}) {
   const ui = useUi();
   const { t } = useLanguage();
   const pathname = internalProjectPath(usePathname());
@@ -587,8 +594,8 @@ export function RepoSidebar({ editorial = false }: { editorial?: boolean }) {
     );
   };
 
-  const renderFlatGroup = (label: string, items: NavItem[]) => {
-    if (items.length === 0) return null;
+  const renderFlatGroup = (label: string, items: NavItem[], actions?: React.ReactNode) => {
+    if (items.length === 0 && !actions) return null;
 
     return (
       <SidebarGroup>
@@ -609,6 +616,7 @@ export function RepoSidebar({ editorial = false }: { editorial?: boolean }) {
                 </SidebarMenuItem>
               );
             })}
+            {actions}
           </SidebarMenu>
         </SidebarGroupContent>
       </SidebarGroup>
@@ -620,7 +628,27 @@ export function RepoSidebar({ editorial = false }: { editorial?: boolean }) {
     ...contentNavigation.filter((node) => node.type === "group" && node.name === "stranky"),
   ] : [];
   const groups = [
-    editorial && renderFlatGroup(t("Web", "Website"), adminItems.filter((item) => item.key === "prehled")),
+    editorial && renderFlatGroup(t("Web", "Website"), adminItems.filter(item => item.key === "prehled"), <>
+            {siteUrl && <SidebarMenuItem>
+              <SidebarMenuButton asChild>
+                <a href={siteUrl} target="_blank" rel="noreferrer" onClick={handleNavigation}>
+                  <ArrowUpRight aria-hidden="true" /><span>{t("Zobrazit web", "View website")}</span>
+                </a>
+              </SidebarMenuButton>
+            </SidebarMenuItem>}
+            <SidebarMenuItem>
+              <SidebarMenuButton type="button" onClick={() => { handleNavigation(); openAnnotations(); }}>
+                <MessageSquare aria-hidden="true" /><span>{t("Anotace", "Annotations")}</span>
+              </SidebarMenuButton>
+            </SidebarMenuItem>
+            {visualEditorUrl && <SidebarMenuItem>
+              <SidebarMenuButton asChild isActive={publicProjectPath(pathname) === visualEditorUrl}>
+                <Link href={visualEditorUrl} onClick={handleNavigation}>
+                  <PencilLine aria-hidden="true" /><span>{t("Vizuální úpravy", "Visual editor")}</span>
+                </Link>
+              </SidebarMenuButton>
+            </SidebarMenuItem>}
+    </>),
     renderNavigationGroup(t("Obsah", "Content"), editorial ? editorialNavigation : contentNavigation),
     renderNavigationGroup(t("Soubory", "Files"), mediaNavigation),
     editorial && renderFlatGroup(t("Poptávky", "Enquiries"), adminItems.filter((item) => item.key === "submissions")),

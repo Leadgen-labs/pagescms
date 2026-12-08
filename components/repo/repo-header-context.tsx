@@ -5,6 +5,7 @@ import type { ReactNode } from "react";
 
 type RepoHeaderSlots = {
   header: ReactNode | null;
+  pageUrl?: string | null;
 };
 
 type RepoHeaderContextValue = {
@@ -23,7 +24,7 @@ export function RepoHeaderProvider({ children }: { children: ReactNode }) {
   const setSlots = useCallback((next: Partial<RepoHeaderSlots>) => {
     setSlotsState((prev) => {
       const merged = { ...prev, ...next };
-      if (prev.header === merged.header) {
+      if (prev.header === merged.header && prev.pageUrl === merged.pageUrl) {
         return prev;
       }
       return merged;
@@ -68,8 +69,9 @@ export function useRepoHeader(slots: Partial<RepoHeaderSlots>) {
   useEffect(() => {
     setSlots({
       header: slots.header ?? null,
+      pageUrl: slots.pageUrl ?? null,
     });
-  }, [slots.header, setSlots]);
+  }, [slots.header, slots.pageUrl, setSlots]);
 
   useEffect(() => {
     return () => {
@@ -91,8 +93,9 @@ export function useOptionalRepoHeader(
 
     setSlots({
       header: slots.header ?? null,
+      pageUrl: slots.pageUrl ?? null,
     });
-  }, [enabled, setSlots, slots.header]);
+  }, [enabled, setSlots, slots.header, slots.pageUrl]);
 
   useEffect(() => {
     if (!clearSlots || !enabled) return;

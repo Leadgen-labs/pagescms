@@ -1,8 +1,10 @@
 import { isContentRepoOwner } from "./content-repositories";
 
+export const visualPagePath = "stranky/cs/index.json";
+
 export function isVisualPage(owner: string, repo: string, branch: string, path: string) {
   return isContentRepoOwner(owner) && repo.toLowerCase() === "webs-obsah-demo"
-    && branch === "main" && path === "stranky/cs/index.json";
+    && branch === "main" && path === visualPagePath;
 }
 
 export function requiresVisualPageDraft(owner: string, repo: string, branch: string, path: string) {

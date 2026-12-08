@@ -929,7 +929,7 @@ function StandardEntry({
   ), [articleDirty, canDelete, canRename, collectionPath, entry, error, handleDelete, handleRename, historyData, isPage,
     isBusy, isCreationBlocked, isLoading, isPublishedArticle, isScheduledArticle, name, path, privateSelection, requestArticleAction, sha, siteName, t]);
 
-  useRepoHeader({ header: isArticle ? articleHeader : headerNode });
+  useRepoHeader({ header: isArticle ? articleHeader : headerNode, pageUrl: isPrivateEntry ? null : publication.receipt?.publicUrl });
 
   const loadingSkeleton = useMemo(() => (
     <div className="w-full max-w-screen-md mx-auto grid items-start gap-6">

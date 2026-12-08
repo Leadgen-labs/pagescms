@@ -7,6 +7,7 @@ import Link from "next/link";
 import { FilePlus2, FileText, MessageSquare, Plus } from "lucide-react";
 import { useConfig } from "@/contexts/config-context";
 import { editorialCollectionInfo } from "@/lib/editorial-article";
+import { openAnnotations } from "@/lib/webs/site-navigation";
 import { resolveContentOperations } from "@/lib/operations";
 import { publicProjectPath } from "@/lib/project-url";
 import { Button } from "@/components/ui/button";
@@ -49,7 +50,7 @@ export function CreateContent() {
           </DropdownMenuItem>)}
           {!hasPageCollections && <DropdownMenuItem onSelect={() => setOpen(true)}><FilePlus2 aria-hidden="true" /><UiText text="Nová stránka" /></DropdownMenuItem>}
           <DropdownMenuSeparator />
-          <DropdownMenuItem onSelect={() => window.dispatchEvent(new CustomEvent("webs-open-chat", { detail: { annotations: true } }))}>
+          <DropdownMenuItem onSelect={() => openAnnotations()}>
             <MessageSquare aria-hidden="true" /><UiText text="Annotate a preview" />
           </DropdownMenuItem>
         </DropdownMenuContent>
