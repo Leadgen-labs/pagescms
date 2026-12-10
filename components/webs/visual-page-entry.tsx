@@ -11,7 +11,7 @@ import { MediaDialog, type MediaDialogHandle } from "@/components/media/media-di
 import { useConfig } from "@/contexts/config-context";
 import { useLanguage } from "@/contexts/language-context";
 import { VisualPageCanvas } from "./visual-page-canvas";
-import { allBlocks, blockFields, blockSlot, blockType, branchBlocks, changeSlot, cloneBlock, createBlock, editableFields, hasContent, hasSlot, isChildBlock, isRichBlock, layoutFits, photosIn, serialize, slotBlocks, spacingOptions, textValue, updateTextValue, type Block, type Insertable, type PageDocument, type Photo, type Spacing, type VisualSlot } from "./visual-page-model";
+import { allBlocks, blockFields, blockSlot, blockType, branchBlocks, changeSlot, cloneBlock, createBlock, editableFields, hasContent, hasSlot, isChildBlock, isEmptyParagraph, isRichBlock, layoutFits, photosIn, serialize, slotBlocks, spacingOptions, textValue, updateTextValue, withoutEmptyParagraphs, type Block, type Insertable, type PageDocument, type Photo, type RichDocument, type Spacing, type VisualSlot } from "./visual-page-model";
 import { columnCount, reshapeColumns, type ColumnLayout } from "@/components/ui/editor/article-columns";
 import { columnChoices } from "@/components/ui/editor/article-blocks";
 import { blockPickerCss } from "@/components/ui/editor/block-picker";
@@ -187,24 +187,59 @@ export function VisualPageEntry({ endpoint, path, title, fallback }: {
     return true;
   }
 
-  function insert(type: Insertable, after: string | null, slot: VisualSlot, layout?: ColumnLayout) {
+  function insert(type: Insertable, after: string | null, slot: VisualSlot, layout?: ColumnLayout, replaceEmpty = false) {
     if (!current.current || locked || busy || !hasSlot(current.current, slot)
       || (after !== null && !slotBlocks(current.current, slot).some(block => block.id === after))) return;
     const all = allBlocks(current.current);
-    if (all.length >= 36 || ((type === "photo" || type === "gallery") && all.flatMap(photosIn).length >= 8)) return;
+    if (replaceEmpty && !all.some(block => block.id === after && isEmptyParagraph(block))) return;
+    if (all.length - Number(replaceEmpty) >= 36 || ((type === "photo" || type === "gallery") && all.flatMap(photosIn).length >= 8)) {
+      setProblem(t("Byl dosažen limit bloků nebo fotek.", "The block or photo limit has been reached."));
+      return;
+    }
     const block = createBlock(type, layout);
     const next = changeSlot(current.current, slot, blocks => {
       const index = after === null ? 0 : blocks.findIndex(item => item.id === after) + 1;
-      return [...blocks.slice(0, index), block, ...blocks.slice(index)];
+      return [...blocks.slice(0, index - Number(replaceEmpty)), block, ...blocks.slice(index)];
     });
     if (!layoutFits(next.blocks)) {
       setProblem(t("Sem už nelze vložit další úroveň vnoření.", "Another level of nesting cannot be added here."));
       return;
     }
     change(() => next);
+    setProblem("");
     setOutlinedColumn(undefined);
     setSelected(block.id);
     if (["paragraph", "heading", "subheading", "list", "orderedList", "table", "button"].includes(type)) setReveal({ id: block.id, edit: true });
+    else if (replaceEmpty) setReveal({ id: block.id, edit: type === "text" || type === "cta", tool: type !== "text" && type !== "cta" });
+  }
+
+  function splitText(id: string, before: RichDocument | string, after: RichDocument) {
+    const page = current.current;
+    if (!page || locked || busy) return false;
+    const slot = blockSlot(page, id);
+    const block = slotBlocks(page, slot).find(item => item.id === id);
+    if (!block) return false;
+    if (allBlocks(page).length >= 36) {
+      setProblem(t("Byl dosažen limit bloků.", "The block limit has been reached."));
+      return true;
+    }
+    const next = { id: crypto.randomUUID(), type: "paragraph", body: after } as const;
+    let replacement: Block[];
+    if (typeof before === "string" && (block.type === "heading" || block.type === "subheading")) {
+      const tail = after.content?.[0]?.content?.[0]?.text ?? "";
+      if (before) replacement = [{ ...block, heading: before }, next];
+      else if (tail) replacement = [{ ...next, body: { type: "doc", content: [{ type: "paragraph" }] } }, { ...block, heading: tail }];
+      else replacement = [next];
+    } else if (typeof before !== "string" && isRichBlock(block)) {
+      if (isEmptyParagraph(block)) return true;
+      replacement = [{ ...block, body: before }, next];
+    } else return false;
+    change(doc => changeSlot(doc, slot, list => list.flatMap(item => item.id === id ? replacement : [item])));
+    setProblem("");
+    setOutlinedColumn(undefined);
+    setSelected(next.id);
+    setReveal({ id: next.id, edit: true });
+    return true;
   }
 
   function duplicate(block: Block) {
@@ -283,9 +318,9 @@ export function VisualPageEntry({ endpoint, path, title, fallback }: {
     } finally { setBusy(false); }
   }
 
-  async function save() {
+  async function save(omitEmptyParagraphs = false) {
     if (!data || !current.current) throw new Error(t("Editor teď není dostupný.", "The editor is unavailable."));
-    const document = current.current;
+    const document = omitEmptyParagraphs ? withoutEmptyParagraphs(current.current) : current.current;
     const result = await request({ op: "save", baseSha: data.baseSha, version: draft?.version ?? 0,
       draftId: draft?.id, document, rebase: stale });
     const saved = { id: result.id as string, version: result.version as number };
@@ -519,7 +554,8 @@ export function VisualPageEntry({ endpoint, path, title, fallback }: {
     {problem && <Button variant="outline" onClick={() => action(() => refresh())}>{t("Zkusit znovu", "Try again")}</Button>}
   </div>;
 
-  const changed = serialize(document) !== serialize(data.current);
+  const cleanDocument = withoutEmptyParagraphs(document);
+  const changed = serialize(cleanDocument) !== serialize(withoutEmptyParagraphs(data.current));
   const status = proposal ? t(...(states[proposal.state] ?? states.unknown))
     : draft?.state === "submitting" ? t("Odesílá se návrh", "Submitting the proposal") : draft ? t("Koncept uložený", "Draft saved") : "";
   const scope = blockSlot(document, selected);
@@ -582,8 +618,8 @@ export function VisualPageEntry({ endpoint, path, title, fallback }: {
             onClick={() => action(async () => { await save(); })}>
             {stale ? t("Uložit vůči aktuální verzi", "Save against the latest version") : t("Uložit koncept", "Save draft")}
           </Button>
-          <Button disabled={busy || !changed || stale || !hasContent(document)} onClick={() => action(async () => {
-            const saved = dirty || !draft ? await save() : draft;
+          <Button disabled={busy || !changed || stale || !hasContent(cleanDocument)} onClick={() => action(async () => {
+            const saved = dirty || !draft || serialize(cleanDocument) !== serialize(document) ? await save(true) : draft;
             await request({ op: "submit", version: saved.version, draftId: saved.id });
             await refresh();
           })}>{t("Odeslat ke schválení", "Submit for approval")}</Button>
@@ -678,12 +714,13 @@ export function VisualPageEntry({ endpoint, path, title, fallback }: {
         before: t("Před cílový blok", "Before target"), after: t("Za cílový blok", "After target"),
       }} />}
     <div className={mode === "split" ? "grid min-w-0 items-start gap-5 xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]" : "min-w-0"}>
-    {showCanvas && data.html && <VisualPageCanvas html={data.html} document={document} resetKey={resetKey} images={images} selected={selected}
+    {showCanvas && data.html && <VisualPageCanvas html={data.html} document={mode === "preview" ? cleanDocument : document} resetKey={resetKey} images={images} selected={selected}
       reveal={reveal} mediaEnabled={libraryAvailable}
       mobile={mobile} disabled={busy || locked || mode === "preview"} onSelect={id => { setOutlinedColumn(undefined); setSelected(id); }}
       onText={editText}
       onRich={(id, body) => editBlock(id, { body }, id + ":body")}
       onInsert={insert}
+      onSplitText={splitText}
       onDrop={move} onUndo={undo}
       onListItem={addListItem}
       onContextAction={applyContextAction}

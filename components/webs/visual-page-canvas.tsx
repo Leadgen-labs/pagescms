@@ -25,7 +25,8 @@ export type VisualPageCanvasProps = {
   onSelect: (id: string) => void;
   onText: (id: string, key: string, value: string) => void;
   onRich: (id: string, body: RichDocument) => void;
-  onInsert: (type: Insertable, after: string | null, slot: VisualSlot, layout?: ColumnLayout) => void;
+  onInsert: (type: Insertable, after: string | null, slot: VisualSlot, layout?: ColumnLayout, replaceEmpty?: boolean) => void;
+  onSplitText: (id: string, before: RichDocument | string, after: RichDocument) => boolean;
   onDrop: (id: string, after: string | null, slot: VisualSlot) => void;
   onUndo: (redo: boolean) => void;
   onListItem: (id: string, index: number) => void;
@@ -111,6 +112,20 @@ export function richContent(value: JSONContent): RichDocument {
       }) } : {}),
     })),
   };
+}
+
+function nonemptyDocument(value: JSONContent): RichDocument {
+  const body = richContent(value);
+  return body.content?.length ? body : { type: "doc", content: [{ type: "paragraph" }] };
+}
+
+function plainParagraph(text: string): RichDocument {
+  return nonemptyDocument({ content: [{ type: "paragraph", content: text ? [{ type: "text", text }] : [] }] });
+}
+
+function plainEnter(event: KeyboardEvent) {
+  return event.key === "Enter" && !event.isComposing && event.keyCode !== 229 &&
+    !event.shiftKey && !event.ctrlKey && !event.metaKey && !event.altKey;
 }
 
 export function connectVisualPage(scope: Document | ShadowRoot, get: () => VisualPageCanvasProps, t: (cs: string, en: string) => string) {
@@ -289,14 +304,44 @@ export function connectVisualPage(scope: Document | ShadowRoot, get: () => Visua
       const element = node.querySelector<HTMLElement>("[data-visual-rich]");
       if (!element) return;
       element.replaceChildren();
-      const editor = new Editor({
+      function slash() {
+        const state = get();
+        if (state.disabled || block.type !== "paragraph" || !editor.state.selection.empty ||
+          editor.state.doc.childCount !== 1 || editor.state.doc.firstChild?.content.size !== 0) return false;
+        const slot = blockSlot(state.document, block.id);
+        openVisualInserter(editor.view.dom, state.document, block.id, slot, t,
+          (type, id, slot, layout) => get().onInsert(type, id, slot, layout, true), {
+            literal: () => { editor.commands.insertContent("/"); },
+            restoreFocus: () => { editor.commands.focus(undefined, { scrollIntoView: false }); },
+          });
+        return true;
+      }
+      function split() {
+        if (get().disabled) return false;
+        const { doc, selection } = editor.state;
+        return get().onSplitText(block.id, nonemptyDocument(doc.cut(0, selection.from).toJSON()),
+          nonemptyDocument(doc.cut(selection.to).toJSON()));
+      }
+      const editor: Editor = new Editor({
         element, extensions: [visualStarterKit, Placeholder.configure({ placeholder: block.type === "paragraph"
-          ? t("Sem napište odstavec…", "Write a paragraph here…")
+          ? t("Text nebo / pro blok", "Text or / for a block")
           : t("Sem napište text pod nadpis…", "Write the text below the heading…"), showOnlyCurrent: false })],
         content: block.body, injectCSS: false,
         editable: !get().disabled,
-        editorProps: { attributes: { role: "textbox", "aria-label": block.type === "paragraph" ? t("Text odstavce", "Paragraph text")
-          : t("Obsah textového bloku", "Text block content"), "aria-multiline": "true" } },
+        editorProps: {
+          attributes: { role: "textbox", "aria-label": block.type === "paragraph" ? t("Text odstavce", "Paragraph text")
+            : t("Obsah textového bloku", "Text block content"), "aria-multiline": "true",
+            ...(block.type === "paragraph" ? { "aria-haspopup": "dialog" } : {}) },
+          handleKeyDown: (_, event) => plainEnter(event) ? split() :
+            event.key === "/" && !event.altKey && !event.ctrlKey && !event.metaKey && !event.isComposing && event.keyCode !== 229 && slash(),
+          handleDOMEvents: { beforeinput: (_, event) => {
+            if (!event.cancelable || event.isComposing) return false;
+            const handled = event.inputType === "insertParagraph" ? split() :
+              event.inputType === "insertText" && event.data === "/" && slash();
+            if (handled) event.preventDefault();
+            return handled;
+          } },
+        },
         onFocus: () => get().onSelect(block.id),
         onUpdate: ({ editor }) => get().onRich(block.id, richContent(editor.getJSON())),
       });
@@ -359,8 +404,27 @@ export function connectVisualPage(scope: Document | ShadowRoot, get: () => Visua
         if (!field.multiline && event.key === "Enter" && !event.isComposing) {
           event.preventDefault();
           if (block.type === "list") get().onListItem(block.id, Number(field.key.split(".")[1]));
+          if (plainEnter(event) && field.key === "heading") splitHeading();
         }
       });
+      function splitHeading() {
+        if (get().disabled || (block.type !== "heading" && block.type !== "subheading")) return false;
+        const selection = doc.getSelection();
+        const range = selection?.rangeCount ? selection.getRangeAt(0) : undefined;
+        if (!range || !element.contains(range.startContainer) || !element.contains(range.endContainer)) return false;
+        const before = doc.createRange();
+        before.selectNodeContents(element);
+        before.setEnd(range.startContainer, range.startOffset);
+        const after = doc.createRange();
+        after.selectNodeContents(element);
+        after.setStart(range.endContainer, range.endOffset);
+        return get().onSplitText(block.id, before.toString(), plainParagraph(after.toString()));
+      }
+      if (block.type === "heading" || block.type === "subheading") {
+        element.addEventListener("beforeinput", event => {
+          if (event.cancelable && !event.isComposing && event.inputType === "insertParagraph" && splitHeading()) event.preventDefault();
+        });
+      }
       element.addEventListener("paste", event => {
         if (get().disabled) return;
         event.preventDefault();

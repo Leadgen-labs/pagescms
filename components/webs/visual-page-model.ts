@@ -124,6 +124,21 @@ export function isRichBlock(block: Block): block is Extract<ChildBlock, { body: 
   return block.type === "text" || block.type === "paragraph";
 }
 
+export function isEmptyParagraph(block: Block) {
+  return block.type === "paragraph" && !block.body.content?.some(paragraph =>
+    paragraph.content?.some(node => node.text?.trim()));
+}
+
+// Empty writing placeholders belong in a draft, not in the live page or its clean preview.
+export function withoutEmptyParagraphs(document: PageDocument): PageDocument {
+  const keep = (blocks: Block[]): Block[] => blocks.filter(block => !isEmptyParagraph(block)).map(block => {
+    if (block.type === "columns") return { ...block, columns: block.columns.map(list => keep(list).filter(isChildBlock)) };
+    if (block.type === "group") return { ...block, blocks: keep(block.blocks).filter(isChildBlock) };
+    return block;
+  });
+  return { ...document, blocks: keep(document.blocks) };
+}
+
 export function changeSlot(document: PageDocument, slot: VisualSlot, update: (blocks: Block[]) => Block[]): PageDocument {
   if (!slot) return { ...document, blocks: update(document.blocks) };
   const recurse = (block: Block): Block => {

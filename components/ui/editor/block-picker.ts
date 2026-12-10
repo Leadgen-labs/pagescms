@@ -73,40 +73,42 @@ export type BlockPickerField = { title: string; field: { label: string; value: s
   validate?: (value: string) => string | undefined; commit: (value: string) => void } };
 
 let count = 0;
-const openPickers = new WeakMap<Document, () => void>();
+const openPickers = new WeakMap<Document, { anchor: HTMLElement; close: () => void }>();
 const normalized = (value: string) => value.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLowerCase();
 
-export function toggleBlockPicker(anchor: HTMLButtonElement, first: BlockPickerStage) {
+export function toggleBlockPicker(anchor: HTMLElement, first: BlockPickerStage, restoreFocus = () => anchor.focus({ preventScroll: true })) {
   const doc = anchor.ownerDocument;
   const root = anchor.getRootNode();
   const win = doc.defaultView!;
-  const wasOpen = anchor.getAttribute("aria-expanded") === "true";
-  openPickers.get(doc)?.();
+  const previous = openPickers.get(doc);
+  const wasOpen = previous?.anchor === anchor;
+  previous?.close();
   if (wasOpen) return;
-  if (anchor.disabled || !anchor.isConnected) return;
+  const unavailable = () => anchor.matches(":disabled,[contenteditable=false]") || !anchor.isConnected;
+  if (unavailable()) return;
   const panel = doc.createElement("div");
   panel.className = "cms-block-picker";
   panel.id = "cms-block-picker-" + ++count;
   panel.setAttribute("popover", "manual");
   panel.setAttribute("role", "dialog");
   anchor.setAttribute("aria-controls", panel.id);
-  anchor.setAttribute("aria-expanded", "true");
+  if (anchor.tagName === "BUTTON") anchor.setAttribute("aria-expanded", "true");
   const lifecycle = new AbortController();
   const signal = lifecycle.signal;
   const observer = new MutationObserver(() => {
-    if (!anchor.isConnected || anchor.disabled || !anchor.getClientRects().length) close();
+    if (unavailable() || !anchor.getClientRects().length) close();
   });
   let visibilityFrame = 0;
   function close(focus = false) {
     if (signal.aborted) return;
-    anchor.setAttribute("aria-expanded", "false");
+    if (anchor.tagName === "BUTTON") anchor.setAttribute("aria-expanded", "false");
     anchor.removeAttribute("aria-controls");
     lifecycle.abort();
     observer.disconnect();
     win.cancelAnimationFrame(visibilityFrame);
     panel.remove();
     openPickers.delete(doc);
-    if (focus && anchor.isConnected) anchor.focus({ preventScroll: true });
+    if (focus && !unavailable()) restoreFocus();
   }
   function place() {
     const box = anchor.getBoundingClientRect();
@@ -227,7 +229,7 @@ export function toggleBlockPicker(anchor: HTMLButtonElement, first: BlockPickerS
   }
   ((root as ShadowRoot).host ? root as ShadowRoot : doc.body).append(panel);
   panel.showPopover();
-  openPickers.set(doc, close);
+  openPickers.set(doc, { anchor, close });
   doc.addEventListener("pointerdown", event => {
     const path = event.composedPath();
     if (!path.includes(panel) && !path.includes(anchor)) close();
@@ -238,6 +240,11 @@ export function toggleBlockPicker(anchor: HTMLButtonElement, first: BlockPickerS
   }, { capture: true, signal });
   panel.addEventListener("keydown", event => {
     if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); close(true); }
+    if (event.key === "Enter" && !event.isComposing && (event.target as HTMLInputElement).type === "search") {
+      event.preventDefault();
+      panel.querySelector<HTMLButtonElement>(".cms-block-picker__choices button:not(:disabled)")?.click();
+      return;
+    }
     if (event.key === "Tab") {
       const controls = Array.from(panel.querySelectorAll<HTMLElement>("input, button:not(:disabled)"));
       const index = controls.indexOf(event.target as HTMLElement);
@@ -259,12 +266,12 @@ export function toggleBlockPicker(anchor: HTMLButtonElement, first: BlockPickerS
   doc.addEventListener("scroll", place, { capture: true, signal });
   win.addEventListener("resize", place, { signal });
   win.visualViewport?.addEventListener("resize", place, { signal });
-  observer.observe(root, { subtree: true, childList: true, attributes: true, attributeFilter: ["hidden", "disabled"] });
+  observer.observe(root, { subtree: true, childList: true, attributes: true, attributeFilter: ["hidden", "disabled", "contenteditable"] });
   render(first);
   // Let a newly mounted mobile keyboard settle before measuring again.
   visibilityFrame = win.requestAnimationFrame(() => { if (!signal.aborted) place(); });
 }
 
 export function closeBlockPicker(doc: Document) {
-  openPickers.get(doc)?.();
+  openPickers.get(doc)?.close();
 }
