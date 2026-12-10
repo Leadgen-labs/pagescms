@@ -16,7 +16,7 @@ function load(file, dependencies = {}) {
   return exports;
 }
 
-function harness({ admin = false, invited = false, missing = false, personalOwner = false } = {}) {
+function harness({ admin = false, invited = false, missing = false, personalOwner = false, githubPush } = {}) {
   const requests = [];
   const { getToken, listAdminContentRepos } = load("lib/token.ts", {
     react: { cache: (callback) => callback },
@@ -33,6 +33,7 @@ function harness({ admin = false, invited = false, missing = false, personalOwne
     },
     "@/lib/crypto": { decrypt: async () => "test-token" },
     "@/lib/utils/octokit": { createOctokitInstance: () => ({
+      rest: { repos: { get: async () => ({ data: { permissions: { pull: true, push: githubPush } } }) } },
       paginate: async (_route, _params, map) => map({ data: [
         { owner: { login: "Leadgen-labs-cz" }, name: "webs-obsah-demo", default_branch: "main" },
         { owner: { login: "Leadgen-labs-cz" }, name: "private-code" },
@@ -45,14 +46,14 @@ function harness({ admin = false, invited = false, missing = false, personalOwne
     } } },
     "@/db/schema": { githubInstallationTokenTable: { installationId: "installationId" } },
     "drizzle-orm": { eq: () => true },
-    "@/lib/github-account": { getGithubAccount: async () => null },
+    "@/lib/github-account": { getGithubAccount: async () => githubPush === undefined ? null : { accessToken: "user-token" } },
     "@/lib/api-error": { createHttpError: (message, status) => Object.assign(new Error(message), { status }) },
     "@/lib/collaborator-access": { collaboratorMatchesUserForRepo: () => true },
     "@/lib/admin": { hasAdminAccess: () => admin },
     "@/lib/webs/content-repositories": load("lib/webs/content-repositories.ts"),
   });
   const user = { id: "user", email: "user@example.test" };
-  return { requests, getToken: (owner, repo) => getToken(user, owner, repo), list: (owner) => listAdminContentRepos(user, owner) };
+  return { requests, getToken: (owner, repo, write) => getToken(user, owner, repo, write), list: (owner) => listAdminContentRepos(user, owner) };
 }
 
 test("superadmin without GitHub or invitations opens content in both organizations", async () => {
@@ -71,6 +72,19 @@ test("ordinary users and unrelated repositories still require existing access", 
   await assert.rejects(client.getToken("Leadgen-labs", "webs-obsah-demo"), { status: 403 });
   assert.deepEqual(admin.requests.concat(client.requests), []);
   assert.equal((await harness({ invited: true }).getToken("Leadgen-labs", "webs-obsah-demo")).source, "installation");
+});
+
+test("GitHub read access does not imply write access, but a scoped CMS invitation still grants editing", async () => {
+  const owner = "leadgen-labs-cz", repo = "webs-obsah-demo";
+  const reader = harness({ githubPush: false });
+  assert.deepEqual(await reader.getToken(owner, repo), { token: "user-token", source: "user" });
+  await assert.rejects(reader.getToken(owner, repo, true), { status: 403 });
+  assert.deepEqual(reader.requests, []);
+  const editor = harness({ githubPush: true });
+  assert.deepEqual(await editor.getToken(owner, repo, true), { token: "user-token", source: "user" });
+  const invited = harness({ githubPush: false, invited: true });
+  assert.deepEqual(await invited.getToken(owner, repo, true), { token: "test-token", source: "installation" });
+  assert.deepEqual(invited.requests[0].params, { owner, repo });
 });
 
 test("listing uses the app only for superadmins and returns matching content repositories", async () => {

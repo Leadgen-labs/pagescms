@@ -141,6 +141,8 @@ export async function GET(
       throw createHttpError("Invalid action run id.", 400);
     }
 
+    // Completed runs are cached in our database, but still belong to this repository.
+    const { token } = await getToken(user, params.owner, params.repo);
     const [row] = await db.select().from(actionRunTable).where(and(
       eq(actionRunTable.id, runId),
       eq(actionRunTable.owner, params.owner),
@@ -155,7 +157,6 @@ export async function GET(
     let syncedRow = row;
 
     if (row.status !== "completed") {
-      const { token } = await getToken(user, params.owner, params.repo, true);
       const octokit = createOctokitInstance(token);
       if (!row.workflowRunId) {
         const workflowRun = await findWorkflowRun(
