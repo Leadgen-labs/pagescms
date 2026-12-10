@@ -2,12 +2,12 @@
 
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import type { Editor } from "@tiptap/core";
-import { ArrowDown, ArrowUp, Bold, Columns2, Copy, Heading, Image, Images, Italic, Link2, List, ListOrdered, ListTree, Minus, Monitor, PanelTop, Pilcrow, Plus, Redo2, Smartphone, Table, Trash2, Undo2 } from "lucide-react";
+import { ArrowDown, ArrowUp, Columns2, Copy, Heading, Image, Images, List, ListOrdered, ListTree, Minus, Monitor, PanelTop, Pilcrow, Plus, Redo2, Smartphone, Table, Trash2, Undo2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { MediaDialog } from "@/components/media/media-dialog";
+import { MediaDialog, type MediaDialogHandle } from "@/components/media/media-dialog";
 import { useConfig } from "@/contexts/config-context";
 import { useLanguage } from "@/contexts/language-context";
 import { VisualPageCanvas } from "./visual-page-canvas";
@@ -18,6 +18,7 @@ import { blockPickerCss } from "@/components/ui/editor/block-picker";
 import { BlockOutline, type OutlineItem, type OutlineSide } from "@/components/ui/editor/block-outline";
 import { openVisualInserter } from "./visual-page-inserter";
 import { VisualRichField } from "./visual-rich-field";
+import { validVisualLink, type CanvasAction, type TableCell, type TableCommand } from "./visual-page-context";
 
 type Proposal = { state: string; reviewUrl?: string; feedback?: string };
 type Draft = { id: string; version: number; document: PageDocument; stale: boolean; conflicts: string[]; state: "draft" | "submitting" | "submitted" };
@@ -58,13 +59,14 @@ export function VisualPageEntry({ endpoint, path, title, fallback }: {
   const [selected, setSelected] = useState("");
   const [outline, setOutline] = useState(false);
   const [outlinedColumn, setOutlinedColumn] = useState<NonNullable<VisualSlot>>();
-  const [reveal, setReveal] = useState<{ id: string; edit?: boolean; field?: string }>();
+  const [reveal, setReveal] = useState<{ id: string; edit?: boolean; field?: string; tool?: boolean; photo?: number }>();
   const [tableCell, setTableCell] = useState<{ id: string; row: number; column: number }>();
+  const [mediaTarget, setMediaTarget] = useState<string>();
+  const canvasLibrary = useRef<MediaDialogHandle>(null);
   const outlineToggle = useRef<HTMLButtonElement>(null);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const [problem, setProblem] = useState("");
-  const [link, setLink] = useState<string | null>(null);
   const [localConflict, setLocalConflict] = useState(false);
 
   const request = useCallback(async (command: Record<string, unknown>, signal?: AbortSignal) => {
@@ -118,6 +120,11 @@ export function VisualPageEntry({ endpoint, path, title, fallback }: {
   const locked = Boolean(draft && draft.state !== "draft");
   const stale = Boolean(draft?.stale || localConflict);
   const active = document && allBlocks(document).find(block => block.id === selected);
+  const libraryBlock = mediaTarget && document ? allBlocks(document).find(block => block.id === mediaTarget) : undefined;
+  const libraryAvailable = Boolean(config?.object.media.length);
+  useEffect(() => {
+    if (mediaTarget && libraryAvailable) canvasLibrary.current?.open();
+  }, [mediaTarget, libraryAvailable]);
 
   useEffect(() => {
     if (!dirty) return;
@@ -215,6 +222,19 @@ export function VisualPageEntry({ endpoint, path, title, fallback }: {
     setReveal({ id: copy.id });
   }
 
+  function removeBlock(block: Block) {
+    const page = current.current;
+    if (!page || busy || locked || !isChildBlock(block)) return;
+    const slot = blockSlot(page, block.id);
+    const list = slotBlocks(page, slot);
+    const index = list.findIndex(item => item.id === block.id);
+    if (index < 0) return;
+    change(page => changeSlot(page, slot, blocks => blocks.filter(item => item.id !== block.id)));
+    const next = list[index + 1]?.id ?? list[index - 1]?.id ?? slot?.parent ?? "";
+    setSelected(next);
+    if (next) setReveal({ id: next, tool: true });
+  }
+
   function resize(block: Extract<Block, { type: "columns" }>, layout: ColumnLayout) {
     if (block.layout === layout) return;
     const columns = block.columns.map(list => [...list]);
@@ -295,15 +315,36 @@ export function VisualPageEntry({ endpoint, path, title, fallback }: {
     return photo;
   }
 
+  function mediaCapacity(block: Block) {
+    if (!libraryAvailable || !current.current) return 0;
+    const photos = allBlocks(current.current).flatMap(photosIn).length;
+    if (block.type === "gallery") return Math.max(0, 8 - photos);
+    return block.type === "photo" && (block.image || photos < 8) ? 1 : 0;
+  }
+
+  async function applyLibrarySelection(id: string, selection: string[]) {
+    const page = current.current;
+    const block = page && allBlocks(page).find(item => item.id === id);
+    if (!block || (block.type !== "gallery" && block.type !== "photo") || busy || locked) return;
+    const sources = [...new Set(selection.map(path => path.replace(/^\/+/, "")).filter(Boolean))]
+      .filter(path => block.type !== "gallery" || !block.images.some(item => item.image.source === path))
+      .slice(0, mediaCapacity(block));
+    if (!sources.length) return;
+    await action(async () => {
+      const photos = await Promise.all(sources.map(loadPhoto));
+      if (block.type === "photo") editBlock(id, { image: photos[0] });
+      else editBlock(id, { images: [...block.images, ...photos.map(image => ({ image, alt: "" }))] });
+    });
+  }
+
+  function closeCanvasLibrary() {
+    if (mediaTarget) setReveal({ id: mediaTarget, tool: true });
+    setMediaTarget(undefined);
+  }
+
   function choosePhoto(block: Block) {
-    if (block.type !== "photo" || !config?.object.media.length) return null;
-    return <MediaDialog maxSelected={1} extensions={["jpg", "jpeg", "png", "webp"]} onSubmit={async selection => {
-      const source = selection[0]?.replace(/^\/+/, "");
-      if (!source) return;
-      await action(async () => {
-        editBlock(block.id, { image: await loadPhoto(source) });
-      });
-    }}>
+    if (block.type !== "photo" || !mediaCapacity(block)) return null;
+    return <MediaDialog maxSelected={1} extensions={["jpg", "jpeg", "png", "webp"]} onSubmit={selection => applyLibrarySelection(block.id, selection)}>
       <Button size="sm" variant="outline" disabled={busy || locked}>{t("Vybrat fotku", "Choose photo")}</Button>
     </MediaDialog>;
   }
@@ -324,8 +365,9 @@ export function VisualPageEntry({ endpoint, path, title, fallback }: {
     };
   }
 
-  function tableChange(block: Extract<Block, { type: "table" }>, command: "add-row" | "remove-row" | "add-column" | "remove-column") {
-    let { row, column } = tablePosition(block);
+  function tableChange(block: Extract<Block, { type: "table" }>, command: TableCommand, target = tablePosition(block)) {
+    let row = Math.max(0, Math.min(target.row, block.rows.length - 1));
+    let column = Math.max(0, Math.min(target.column, block.rows[0].length - 1));
     const rows = block.rows.map(row => [...row]);
     if (command === "add-row" && rows.length < 30) rows.splice(++row, 0, Array.from({ length: rows[0].length }, () => ""));
     if (command === "add-column" && rows[0].length < 12) { column++; rows.forEach(row => row.splice(column, 0, "")); }
@@ -336,7 +378,84 @@ export function VisualPageEntry({ endpoint, path, title, fallback }: {
     setReveal({ id: block.id, field: `cell.${row}.${column}`, edit: true });
   }
 
-  function structuredControls(block: Block, form = false) {
+  function applyContextAction(id: string, command: CanvasAction) {
+    const page = current.current;
+    const block = page && allBlocks(page).find(item => item.id === id);
+    if (!page || !block || busy || locked || mode === "preview") return;
+    switch (command.kind) {
+      case "table":
+        if (block.type === "table") tableChange(block, command.command, command.cell);
+        break;
+      case "table-header":
+        if (block.type === "table") {
+          editBlock(id, { header: !block.header });
+          setReveal({ id, field: `cell.${command.cell.row}.${command.cell.column}`, edit: true });
+        }
+        break;
+      case "spacing":
+        if (block.type === "spacer") editBlock(id, { size: command.value });
+        else if (block.type === "group" || block.type === "columns") editBlock(id, { spacing: command.value });
+        break;
+      case "columns":
+        if (block.type === "columns") resize(block, command.value);
+        break;
+      case "field": {
+        const field = editableFields(block).find(field => field.key === command.field);
+        if (field && (field.key !== "href" || validVisualLink(command.value))) {
+          editText(id, field.key, command.value.replace(/[\r\n]/g, " ").slice(0, field.max));
+        }
+        break;
+      }
+      case "open-media":
+        if (mediaCapacity(block) > 0) setMediaTarget(id);
+        break;
+      case "gallery-move":
+        if (block.type === "gallery") {
+          const { index, direction } = command;
+          const destination = index + direction;
+          if (!block.images[index] || !block.images[destination]) return;
+          const images = [...block.images];
+          [images[index], images[destination]] = [images[destination], images[index]];
+          editBlock(id, { images });
+          setReveal({ id, photo: destination, tool: true });
+        }
+        break;
+      case "gallery-remove":
+        if (block.type === "gallery") {
+          editBlock(id, { images: block.images.filter((_, n) => n !== command.index) });
+          setReveal({ id, photo: Math.min(command.index, block.images.length - 2), tool: true });
+        }
+        break;
+      case "list-item": addListItem(id, command.index); break;
+      case "rich-format": {
+        const chain = editors.current.get(id)?.chain().focus();
+        if (command.format === "bold") chain?.toggleBold().run();
+        else chain?.toggleItalic().run();
+        break;
+      }
+      case "rich-link": {
+        if (!validVisualLink(command.value)) return;
+        const chain = editors.current.get(id)?.chain().focus().extendMarkRange("link");
+        if (command.value) chain?.setLink({ href: command.value }).run();
+        else chain?.unsetLink().run();
+        break;
+      }
+      case "block-action": {
+        if (command.command === "remove") { removeBlock(block); return; }
+        if (command.command === "duplicate") { duplicate(block); return; }
+        const slot = blockSlot(page, id);
+        const siblings = slotBlocks(page, slot);
+        const index = siblings.findIndex(block => block.id === id);
+        if (index < 0 || (command.command === "up" ? index === 0 : index >= siblings.length - 1)) return;
+        if (move(id, command.command === "up" ? siblings[index - 2]?.id ?? null : siblings[index + 1].id, slot)) {
+          setReveal({ id, tool: true });
+        }
+        break;
+      }
+    }
+  }
+
+  function structuredControls(block: Block) {
     const disabled = busy || locked;
     if (block.type === "group" || block.type === "columns" || block.type === "spacer") {
       const label = block.type === "spacer" ? t("Výška mezery", "Spacer height") : t("Rozestup mezi bloky", "Block spacing");
@@ -368,25 +487,18 @@ export function VisualPageEntry({ endpoint, path, title, fallback }: {
         <Button type="button" size="sm" variant="outline" disabled={disabled || block.rows[0].length >= 12} onClick={() => tableChange(block, "add-column")}>{t("Přidat sloupec", "Add column")}</Button>
         <Button type="button" size="sm" variant="ghost" disabled={disabled || block.rows.length <= 1 || block.header && row === 0} onClick={() => tableChange(block, "remove-row")}>{t("Odebrat vybraný řádek", "Remove selected row")}</Button>
         <Button type="button" size="sm" variant="ghost" disabled={disabled || block.rows[0].length <= 1} onClick={() => tableChange(block, "remove-column")}>{t("Odebrat vybraný sloupec", "Remove selected column")}</Button>
-        {!form && <div className="w-full">{fieldControl(block, blockFields.table[0])}</div>}
       </div>;
     }
-    if (block.type === "button" && !form) return fieldControl(block, blockFields.button[1]);
     if (block.type !== "gallery") return null;
     const remaining = current.current ? 8 - allBlocks(current.current).flatMap(photosIn).length : 0;
     return <div className="w-full space-y-3">
-      {config?.object.media.length && remaining > 0 ? <MediaDialog maxSelected={remaining} extensions={["jpg", "jpeg", "png", "webp"]} onSubmit={selection => {
-        const sources = [...new Set(selection.map(path => path.replace(/^\/+/, "")))].filter(path => !block.images.some(item => item.image.source === path)).slice(0, remaining);
-        if (!sources.length) return;
-        return action(async () => {
-          const photos = await Promise.all(sources.map(loadPhoto));
-          editBlock(block.id, { images: [...block.images, ...photos.map(image => ({ image, alt: "" }))] });
-        });
-      }}><Button type="button" size="sm" variant="outline" disabled={disabled}>{t("Přidat fotky", "Add photos")}</Button></MediaDialog> : null}
+      {libraryAvailable && remaining > 0 ? <MediaDialog maxSelected={remaining} extensions={["jpg", "jpeg", "png", "webp"]}
+        onSubmit={selection => applyLibrarySelection(block.id, selection)}>
+        <Button type="button" size="sm" variant="outline" disabled={disabled}>{t("Přidat fotky", "Add photos")}</Button>
+      </MediaDialog> : null}
       {remaining <= 0 && <p className="text-sm text-muted-foreground">{t("Na stránce je nejvýše osm fotek.", "The page allows up to eight photos.")}</p>}
       {block.images.map(({ image }, i) => <div key={image.digest + ":" + i} className="flex flex-wrap items-end gap-2">
         {images[image.digest] && <img src={images[image.digest]} alt="" className="size-10 rounded object-cover" />}
-        {!form && fieldControl(block, editableFields(block)[i])}
         {([-1, 1] as const).map(direction => <Button key={direction} type="button" size="icon" variant="ghost"
           disabled={disabled || i + direction < 0 || i + direction >= block.images.length}
           aria-label={direction === -1 ? t("Posunout fotku nahoru", "Move photo up") : t("Posunout fotku dolů", "Move photo down")}
@@ -415,7 +527,6 @@ export function VisualPageEntry({ endpoint, path, title, fallback }: {
   const insertionSlot = column ?? (active?.type === "group" ? { parent: active.id, column: 0 } : scope);
   const siblings = slotBlocks(document, scope);
   const index = siblings.findIndex(block => block.id === selected);
-  const activeEditor = active && editors.current.get(active.id);
   const showCanvas = mode !== "form" && Boolean(data.html);
   const outlineItems = (blocks: Block[]): OutlineItem[] => blocks.map(block => {
     const Icon = block.type === "columns" ? Columns2 : block.type === "photo" ? Image : block.type === "gallery" ? Images
@@ -458,11 +569,6 @@ export function VisualPageEntry({ endpoint, path, title, fallback }: {
       })()}
     </li>)}
   </ol>;
-  const formatted = (kind: "bold" | "italic") => {
-    const editor = active && editors.current.get(active.id);
-    if (kind === "bold") editor?.chain().focus().toggleBold().run();
-    else editor?.chain().focus().toggleItalic().run();
-  };
   return <section className="mx-auto max-w-[100rem] space-y-4 p-4 sm:p-6">
     <style>{blockPickerCss}</style>
     <div className="flex flex-wrap items-start justify-between gap-3">
@@ -536,17 +642,14 @@ export function VisualPageEntry({ endpoint, path, title, fallback }: {
       <Button type="button" size="sm" variant="ghost" disabled={busy || locked || active.columns.length <= 2}
         onClick={() => changeColumn(active, column.column, "remove")}>{t("Odstranit sloupec", "Remove column")}</Button>
     </div>}
-    {mode !== "preview" && active && !column && <div className="flex flex-wrap items-center gap-2 rounded-md border p-2" role="group" aria-label={t("Nástroje bloku", "Block tools")}>
+    {mode === "form" && active && !column && <div className="flex flex-wrap items-center gap-2 rounded-md border p-2" role="group" aria-label={t("Nástroje bloku", "Block tools")}>
       <span className="px-2 text-sm font-medium">{t(...blockType(active))}</span>
       <Button size="icon" variant="ghost" aria-label={t("Posunout nahoru", "Move up")} disabled={busy || locked || index <= 0}
         onClick={() => move(active.id, index > 1 ? siblings[index - 2].id : null, scope)}><ArrowUp /></Button>
       <Button size="icon" variant="ghost" aria-label={t("Posunout dolů", "Move down")} disabled={busy || locked || index >= siblings.length - 1}
         onClick={() => move(active.id, siblings[index + 1].id, scope)}><ArrowDown /></Button>
       {active.type !== "intro" && active.type !== "menu" && <Button size="icon" variant="ghost" aria-label={t("Smazat blok", "Remove block")} disabled={busy || locked}
-        onClick={() => {
-          change(page => changeSlot(page, scope, blocks => blocks.filter(block => block.id !== active.id)));
-          setSelected(siblings[index - 1]?.id ?? siblings[index + 1]?.id ?? scope?.parent ?? "");
-        }}><Trash2 /></Button>}
+        onClick={() => removeBlock(active)}><Trash2 /></Button>}
       {active.type !== "intro" && active.type !== "menu" && <Button type="button" size="icon" variant="ghost"
         aria-label={t("Duplikovat blok", "Duplicate block")} title={t("Duplikovat blok", "Duplicate block")} disabled={busy || locked}
         onClick={() => duplicate(active)}><Copy /></Button>}
@@ -555,29 +658,6 @@ export function VisualPageEntry({ endpoint, path, title, fallback }: {
         onChange={event => resize(active, event.target.value as ColumnLayout)}>
         {columnChoices().map(choice => <option key={choice.key} value={choice.key}>{choice.label}</option>)}
       </select>}
-      {isRichBlock(active) && showCanvas && <>
-        <Button size="icon" variant="ghost" aria-label={t("Tučně", "Bold")} onMouseDown={event => event.preventDefault()} disabled={busy || locked}
-          onClick={() => formatted("bold")}><Bold /></Button>
-        <Button size="icon" variant="ghost" aria-label={t("Kurzíva", "Italic")} onMouseDown={event => event.preventDefault()} disabled={busy || locked}
-          onClick={() => formatted("italic")}><Italic /></Button>
-        <Button size="icon" variant="ghost" aria-label={t("Odkaz", "Link")} onMouseDown={event => event.preventDefault()} disabled={busy || locked}
-          onClick={() => setLink(activeEditor?.getAttributes("link").href ?? "")}><Link2 /></Button>
-      </>}
-      {active.type === "photo" && mode === "visual" && <>{choosePhoto(active)}{fieldControl(active, blockFields.photo[1])}</>}
-      {active.type === "cta" && mode === "visual" && fieldControl(active, blockFields.cta[3])}
-      {mode === "visual" && structuredControls(active)}
-      {link !== null && isRichBlock(active) && <div className="flex w-full flex-wrap items-end gap-2">
-        <div><Label htmlFor="visual-link">{t("Adresa odkazu", "Link address")}</Label><Input autoFocus id="visual-link" value={link} maxLength={500} onChange={event => setLink(event.target.value)} /></div>
-        <Button size="sm" onClick={() => {
-          const value = link.trim();
-          if (value && !/^(?:https?:\/\/|mailto:|tel:|\/(?!\/)|#)/i.test(value)) { setProblem(t("Zadejte platnou adresu odkazu.", "Enter a valid link address.")); return; }
-          const chain = activeEditor?.chain().focus().extendMarkRange("link");
-          if (value) chain?.setLink({ href: value }).run();
-          else chain?.unsetLink().run();
-          setLink(null);
-        }}>{t("Použít", "Apply")}</Button>
-        <Button size="sm" variant="ghost" onClick={() => setLink(null)}>{t("Zrušit", "Cancel")}</Button>
-      </div>}
     </div>}
     <div className={outline ? "grid min-w-0 items-start gap-3 lg:grid-cols-[minmax(10rem,14rem)_minmax(0,1fr)]" : "min-w-0"}>
     {outline && <BlockOutline items={outlineItems(document.blocks)} selected={column ? `col:${column.parent}:${column.column}` : selected} disabled={busy || locked || mode === "preview"}
@@ -585,7 +665,6 @@ export function VisualPageEntry({ endpoint, path, title, fallback }: {
       onSelect={id => {
         const targetColumn = outlineSlot(id) ?? undefined;
         const block = targetColumn?.parent ?? id;
-        if (block !== selected) setLink(null);
         setSelected(block);
         setOutlinedColumn(targetColumn);
         setReveal({ id: block });
@@ -600,14 +679,14 @@ export function VisualPageEntry({ endpoint, path, title, fallback }: {
       }} />}
     <div className={mode === "split" ? "grid min-w-0 items-start gap-5 xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]" : "min-w-0"}>
     {showCanvas && data.html && <VisualPageCanvas html={data.html} document={document} resetKey={resetKey} images={images} selected={selected}
-      reveal={reveal}
-      mobile={mobile} disabled={busy || locked || mode === "preview"} onSelect={id => { if (id !== selected) setLink(null); setOutlinedColumn(undefined); setSelected(id); }}
+      reveal={reveal} mediaEnabled={libraryAvailable}
+      mobile={mobile} disabled={busy || locked || mode === "preview"} onSelect={id => { setOutlinedColumn(undefined); setSelected(id); }}
       onText={editText}
       onRich={(id, body) => editBlock(id, { body }, id + ":body")}
       onInsert={insert}
       onDrop={move} onUndo={undo}
       onListItem={addListItem}
-      onTableCell={(id, row, column) => { if (tableCell?.id !== id || tableCell?.row !== row || tableCell?.column !== column) setTableCell({ id, row, column }); }}
+      onContextAction={applyContextAction}
       onEditor={(id, editor) => { if (editor) editors.current.set(id, editor); else editors.current.delete(id); }} />}
     {(!showCanvas || mode === "split") && <div className="min-w-0 space-y-3">
         {mode === "split" && <h2 className="text-sm font-semibold">{t("Pole stránky", "Page fields")}</h2>}
@@ -618,10 +697,17 @@ export function VisualPageEntry({ endpoint, path, title, fallback }: {
           {isRichBlock(block) && <VisualRichField value={block.body} disabled={busy || locked} paragraph={block.type === "paragraph"}
             onChange={body => editBlock(block.id, { body }, block.id + ":body")} onUndo={undo} />}
           {block.type === "photo" && choosePhoto(block)}
-          {structuredControls(block, true)}
+          {structuredControls(block)}
         </fieldset>)}
       </div>}
     </div>
     </div>
+    {libraryBlock && libraryAvailable && <MediaDialog key={libraryBlock.id} ref={canvasLibrary}
+      maxSelected={mediaCapacity(libraryBlock)} extensions={["jpg", "jpeg", "png", "webp"]}
+      onOpenChange={open => { if (!open) closeCanvasLibrary(); }}
+      onSubmit={async selection => {
+        await applyLibrarySelection(libraryBlock.id, selection);
+        closeCanvasLibrary();
+      }} />}
   </section>;
 }

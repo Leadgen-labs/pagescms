@@ -7,6 +7,12 @@ const paths: Record<string, string> = {
   spacer: "M4 4h16M4 20h16m5-9 3-3 3 3m-6 2 3 3 3-3",
   group: "M3 5h18v14H3zM7 9h10m-10 4h7",
   gallery: "M3 7h15v14H3zM7 3h14v14M3 17l5-5 5 5 2-2 3 3",
+  left: "M19 12H5m7-7-7 7 7 7", right: "M5 12h14m-7-7 7 7-7 7",
+  edit: "m4 16 11-11 4 4L8 20H4v-4Zm9-9 4 4",
+  link: "M10 13l4-4M7 15l-2 2a3 3 0 0 0 4 4l4-4m-2-2 4-4m-4-4 4-4a3 3 0 0 1 4 4l-2 2",
+  bold: "M6 4h7a4 4 0 0 1 0 8H6Zm0 8h8a4 4 0 0 1 0 8H6Z",
+  italic: "M15 4 9 20M10 4h10M4 20h10",
+  settings: "M4 7h16M4 17h16m-11-3v6m6-16v6",
   heading3: "M4 5v14M13 5v14M4 12h9M17 8h4l-3 4h3v6h-4",
   text: "M4 5h16M4 10h16M4 15h16M4 20h10", heading: "M5 5v14M15 5v14M5 12h10M19 19h2",
   paragraph: "M13 5v14m4-14v14M8 5h12M13 13H8a4 4 0 0 1 0-8",
@@ -50,12 +56,21 @@ export const blockPickerCss = `
   .cms-block-picker__choices button:hover { background:var(--accent,#eaf1fa); color:var(--accent-foreground,#172c45); }
   .cms-block-picker :focus-visible { outline:2px solid var(--ring,#2563eb); outline-offset:1px; }
   .cms-block-picker__choices button:disabled { opacity:.5; cursor:default; }
+  .cms-block-picker__choices button[aria-pressed=true] { background:var(--accent,#eaf1fa); box-shadow:inset 0 0 0 1px var(--ring,#2563eb); }
   .cms-block-picker__empty { grid-column:1 / -1; margin:.25rem 0; }
+  .cms-block-picker__field label { display:block; margin-bottom:.35rem; }
+  .cms-block-picker__field-actions { display:flex; flex-wrap:wrap; gap:.375rem; justify-content:flex-end; }
+  .cms-block-picker__field-actions button { min-height:2rem; padding:.3rem .6rem; border:1px solid var(--border,#b6c1ce);
+    border-radius:.375rem; color:inherit; background:transparent; font:inherit; cursor:pointer; }
+  .cms-block-picker__field-actions .cms-block-picker__apply { background:var(--primary,#1b476e); color:var(--primary-foreground,#fff); }
+  .cms-block-picker__error { color:var(--destructive,#a02118); margin:0 0 .45rem; }
 `;
 
-export type BlockPickerChoice = { key: string; label: string; disabled?: boolean; icon?: string };
+export type BlockPickerChoice = { key: string; label: string; disabled?: boolean; icon?: string; checked?: boolean };
 export type BlockPickerStage = { title: string; search?: string; empty?: string; choices: BlockPickerChoice[];
-  onChoose: (key: string) => BlockPickerStage | void };
+  onChoose: (key: string) => BlockPickerStage | BlockPickerField | void };
+export type BlockPickerField = { title: string; field: { label: string; value: string; max: number; apply: string; cancel: string;
+  validate?: (value: string) => string | undefined; commit: (value: string) => void } };
 
 let count = 0;
 const openPickers = new WeakMap<Document, () => void>();
@@ -106,13 +121,70 @@ export function toggleBlockPicker(anchor: HTMLButtonElement, first: BlockPickerS
     panel.style.left = Math.max(12, Math.min(box.left, width - panel.offsetWidth - 12)) + "px";
     panel.style.top = (down ? box.bottom + 6 : box.top - panel.offsetHeight - 6) + "px";
   }
-  function render(stage: BlockPickerStage) {
+  function render(stage: BlockPickerStage | BlockPickerField) {
     panel.replaceChildren();
     panel.setAttribute("aria-label", stage.title);
     const title = doc.createElement("strong");
     title.className = "cms-block-picker__title";
     title.textContent = stage.title;
     panel.append(title);
+    if ("field" in stage) {
+      const { field } = stage;
+      const form = doc.createElement("div");
+      form.className = "cms-block-picker__field";
+      const label = doc.createElement("label");
+      const input = doc.createElement("input");
+      input.className = "cms-block-picker__search";
+      input.id = panel.id + "-field";
+      input.value = field.value;
+      input.maxLength = field.max;
+      label.htmlFor = input.id;
+      label.textContent = field.label;
+      const error = doc.createElement("p");
+      error.className = "cms-block-picker__error";
+      error.id = input.id + "-error";
+      error.setAttribute("role", "alert");
+      error.hidden = true;
+      input.setAttribute("aria-describedby", error.id);
+      const actions = doc.createElement("div");
+      actions.className = "cms-block-picker__field-actions";
+      const cancel = doc.createElement("button");
+      cancel.type = "button";
+      cancel.textContent = field.cancel;
+      cancel.addEventListener("click", () => close(true));
+      const submit = doc.createElement("button");
+      submit.type = "button";
+      submit.className = "cms-block-picker__apply";
+      submit.textContent = field.apply;
+      actions.append(cancel, submit);
+      form.append(label, input, error, actions);
+      panel.append(form);
+      function apply() {
+        const message = field.validate?.(input.value);
+        if (message) {
+          error.textContent = message;
+          error.hidden = false;
+          input.setAttribute("aria-invalid", "true");
+          place();
+          input.focus({ preventScroll: true });
+          return;
+        }
+        field.commit(input.value);
+        close(panel.matches(":focus-within"));
+      }
+      // The visual surface deliberately disables native form submission.
+      submit.addEventListener("click", apply);
+      input.addEventListener("keydown", event => {
+        if (event.key !== "Enter" || event.isComposing) return;
+        event.preventDefault();
+        apply();
+      });
+      place();
+      input.focus({ preventScroll: true });
+      input.select();
+      return;
+    }
+    const { choices, onChoose, empty: emptyMessage } = stage;
     const input = stage.search ? doc.createElement("input") : null;
     if (input) {
       input.type = "search";
@@ -128,13 +200,14 @@ export function toggleBlockPicker(anchor: HTMLButtonElement, first: BlockPickerS
     function populate() {
       grid.replaceChildren();
       const filter = normalized(input?.value.trim() ?? "");
-      for (const choice of stage.choices.filter(item => normalized(item.label).includes(filter))) {
+      for (const choice of choices.filter(item => normalized(item.label).includes(filter))) {
         const button = doc.createElement("button");
         button.type = "button";
         button.disabled = Boolean(choice.disabled);
+        if (choice.checked !== undefined) button.setAttribute("aria-pressed", String(choice.checked));
         button.append(blockIcon(doc, choice.icon ?? choice.key), doc.createTextNode(choice.label));
         button.addEventListener("click", () => {
-          const next = stage.onChoose(choice.key);
+          const next = onChoose(choice.key);
           if (next) render(next);
           else close(panel.matches(":focus-within"));
         });
@@ -144,7 +217,7 @@ export function toggleBlockPicker(anchor: HTMLButtonElement, first: BlockPickerS
         const empty = doc.createElement("p");
         empty.className = "cms-block-picker__empty";
         empty.setAttribute("role", "status");
-        empty.textContent = stage.empty ?? "";
+        empty.textContent = emptyMessage ?? "";
         grid.append(empty);
       }
       place();
@@ -173,7 +246,8 @@ export function toggleBlockPicker(anchor: HTMLButtonElement, first: BlockPickerS
         controls[event.shiftKey ? controls.length - 1 : 0].focus();
       }
     }
-    if (!["ArrowDown", "ArrowUp"].includes(event.key)) return;
+    if (!["ArrowDown", "ArrowUp"].includes(event.key) || (event.target as HTMLInputElement).tagName === "INPUT"
+      && (event.target as HTMLInputElement).type !== "search") return;
     const options = Array.from(panel.querySelectorAll<HTMLButtonElement>("button:not(:disabled)"));
     if (!options.length) return;
     const index = options.indexOf(event.target as HTMLButtonElement);

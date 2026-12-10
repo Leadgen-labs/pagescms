@@ -4,10 +4,11 @@ import { useEffect, useRef } from "react";
 import { Editor, type JSONContent } from "@tiptap/core";
 import StarterKit from "@tiptap/starter-kit";
 import Placeholder from "@tiptap/extension-placeholder";
-import { allBlocks, blockSlots, branchBlocks, editableFields, isChildBlock, isRichBlock, textValue, type Block, type Insertable, type PageDocument, type RichDocument, type VisualSlot } from "./visual-page-model";
+import { allBlocks, blockSlot, blockSlots, branchBlocks, editableFields, isChildBlock, isRichBlock, photosIn, slotBlocks, textValue, type Block, type Insertable, type PageDocument, type RichDocument, type VisualSlot } from "./visual-page-model";
 import { syncStructuredBlock } from "./visual-page-structured";
 import type { ColumnLayout } from "@/components/ui/editor/article-columns";
-import { blockIcon, blockPickerCss, closeBlockPicker } from "@/components/ui/editor/block-picker";
+import { blockIcon, blockPickerCss, closeBlockPicker, toggleBlockPicker } from "@/components/ui/editor/block-picker";
+import { contextLabel, visualContextStage, type CanvasAction, type TableCell } from "./visual-page-context";
 import { openVisualInserter } from "./visual-page-inserter";
 import { cn } from "@/lib/utils";
 import { useLanguage } from "@/contexts/language-context";
@@ -19,7 +20,8 @@ export type VisualPageCanvasProps = {
   selected: string;
   mobile: boolean;
   disabled: boolean;
-  reveal?: { id: string; edit?: boolean; field?: string };
+  reveal?: { id: string; edit?: boolean; field?: string; tool?: boolean; photo?: number };
+  mediaEnabled: boolean;
   onSelect: (id: string) => void;
   onText: (id: string, key: string, value: string) => void;
   onRich: (id: string, body: RichDocument) => void;
@@ -27,7 +29,7 @@ export type VisualPageCanvasProps = {
   onDrop: (id: string, after: string | null, slot: VisualSlot) => void;
   onUndo: (redo: boolean) => void;
   onListItem: (id: string, index: number) => void;
-  onTableCell: (id: string, row: number, column: number) => void;
+  onContextAction: (id: string, action: CanvasAction) => void;
   onEditor: (id: string, editor: Editor | null) => void;
 };
 
@@ -54,6 +56,16 @@ const frameCss = `
   [data-visual-gap] button:hover,[data-visual-gap] button[aria-expanded=true]{background:#eaf1fa}
   [data-visual-drag]{position:absolute;right:9px;top:9px;cursor:grab}
   [data-visual-drag]::before{content:"";width:12px;height:18px;background:radial-gradient(circle,#1b334d 1px,transparent 1.5px) 0 0/6px 6px}
+  [data-visual-context]{position:absolute;inset-block-start:0;inset-inline-end:2.875rem;z-index:6;transform:translateY(-28%);display:grid;place-items:center;
+    min-width:30px;min-height:30px;border:1px solid #aeb9ca;border-radius:6px;background:#fff;color:#1b334d;cursor:pointer}
+  [data-visual-context]:hover,[data-visual-context][aria-expanded=true]{background:#eaf1fa;border-color:#7894b5}
+  [data-visual-context]:focus-visible{outline:2px solid #2563eb;outline-offset:2px}
+  [data-visual-context][hidden]{display:none}
+  [data-visual-gallery-item]{position:relative}
+  [data-visual-gallery-item] [data-visual-context]{inset-inline-end:2px;inset-block-start:2px;transform:none}
+  [data-visual-context][data-visual-cell]{inset-inline-end:auto;transform:translateY(-100%)}
+  [data-visual-gallery-item] img{display:block}
+  [data-editing] [data-visual-gallery-item]:focus-visible,[data-editing] [data-visual-gallery-item][data-current-photo]{outline:2px solid #2563eb;outline-offset:1px}
   [data-visual-empty-photo]{padding:2rem;text-align:center;border:1px dashed #aeb9ca;border-radius:8px;font:1rem system-ui;cursor:pointer}
   [data-visual-base]:not([data-editing]) [data-visual-empty-photo]{display:none}
   [data-visual-gap] [hidden],[data-visual-block] [hidden],[data-visual-gap][hidden]{display:none}
@@ -112,12 +124,67 @@ export function connectVisualPage(scope: Document | ShadowRoot, get: () => Visua
   const templates = new Map(Array.from(scope.querySelectorAll<HTMLTemplateElement>("template[data-visual-template]"))
     .map(template => [template.dataset.visualTemplate!, template]));
   const editors = new Map<string, Editor>();
+  const contextButtons = new Map<string, HTMLButtonElement>();
+  const tableCells = new Map<string, TableCell>();
+  const galleryPhotos = new Map<string, number>();
   const gaps = new Map<string, HTMLElement>();
   let dragging = "";
   const style = doc.createElement("style");
   style.textContent = frameCss;
   if (scope.nodeType === 9) doc.head.append(style);
   else scope.append(style);
+
+  function showContext(button: HTMLButtonElement, id: string) {
+    const state = get();
+    const block = allBlocks(state.document).find(item => item.id === id);
+    if (!block || state.disabled) return;
+    const siblings = slotBlocks(state.document, blockSlot(state.document, id));
+    const index = siblings.findIndex(item => item.id === id);
+    const editor = editors.get(id);
+    const hasPhotoSpace = allBlocks(state.document).flatMap(photosIn).length < 8;
+    toggleBlockPicker(button, visualContextStage({
+      block, t, cell: tableCells.get(id), photoIndex: galleryPhotos.get(id),
+      canUseMedia: state.mediaEnabled && (hasPhotoSpace || block.type === "photo" && block.image !== null),
+      canMoveUp: index > 0, canMoveDown: index >= 0 && index < siblings.length - 1,
+      link: editor?.getAttributes("link").href, bold: editor?.isActive("bold"), italic: editor?.isActive("italic"),
+      select: action => get().onContextAction(id, action),
+    }));
+  }
+
+  function placeContext(block: Block, node: HTMLElement, active: boolean, disabled: boolean) {
+    const button = contextButtons.get(block.id);
+    if (!button) return;
+    button.hidden = disabled || !active;
+    let target: HTMLElement = node;
+    if (block.type === "table") {
+      const { row = 0, column = 0 } = tableCells.get(block.id) ?? {};
+      const field = node.querySelector<HTMLElement>(`[data-visual-field="cell.${row}.${column}"]`)
+        ?? node.querySelector<HTMLElement>("[data-visual-field]");
+      const scroller = field?.closest(".visual-table-scroll");
+      if (field?.parentElement && scroller) {
+        const area = node.getBoundingClientRect();
+        const cell = field.parentElement.getBoundingClientRect();
+        const visible = scroller.getBoundingClientRect();
+        const right = Math.min(cell.right, visible.right);
+        const left = Math.max(cell.left, visible.left);
+        button.hidden ||= right - left < 16 || cell.bottom < visible.top || cell.top > visible.bottom;
+        button.dataset.visualCell = field.dataset.visualField ?? "";
+        button.style.insetInlineStart = Math.max(0, right - area.left - 32) + "px";
+        button.style.insetBlockStart = cell.top - area.top + 2 + "px";
+      }
+    }
+    if (block.type === "gallery") {
+      const index = Math.min(galleryPhotos.get(block.id) ?? 0, block.images.length - 1);
+      for (const tile of node.querySelectorAll<HTMLElement>("[data-visual-gallery-item]")) {
+        const selected = Number(tile.dataset.visualGalleryItem) === index;
+        tile.tabIndex = disabled ? -1 : 0;
+        tile.setAttribute("aria-label", t(`Fotka ${Number(tile.dataset.visualGalleryItem)+1}`, `Photo ${Number(tile.dataset.visualGalleryItem)+1}`));
+        tile.toggleAttribute("data-current-photo", active && !disabled && selected);
+        if (selected) target = tile;
+      }
+    }
+    if (button.parentElement !== target) target.append(button);
+  }
   function gap(after: string | null, slot: VisualSlot, used: Set<string>) {
     const key = slot ? `column:${slot.parent}:${slot.column}:${after ?? ""}` : `page:${after ?? ""}`;
     used.add(key);
@@ -167,6 +234,39 @@ export function connectVisualPage(scope: Document | ShadowRoot, get: () => Visua
     };
     node.addEventListener("click", select);
     node.addEventListener("focusin", select);
+    const tool = doc.createElement("button");
+    const description = contextLabel(block, t);
+    tool.type = "button";
+    tool.dataset.visualContext = "";
+    tool.hidden = true;
+    tool.setAttribute("aria-haspopup", "dialog");
+    tool.setAttribute("aria-expanded", "false");
+    tool.setAttribute("aria-label", description.label);
+    if (block.type === "table") tool.setAttribute("aria-keyshortcuts", "Alt+F10");
+    tool.title = description.label;
+    tool.append(blockIcon(doc, description.icon));
+    tool.addEventListener("click", () => showContext(tool, block.id));
+    node.append(tool);
+    contextButtons.set(block.id, tool);
+    if (block.type === "gallery") {
+      const choose = (event: Event) => {
+        if (get().disabled) return;
+        const tile = (event.target as Element).closest?.<HTMLElement>("[data-visual-gallery-item]");
+        if (!tile || tile.closest("[data-visual-block]") !== node) return;
+        const index = Number(tile.dataset.visualGalleryItem);
+        galleryPhotos.set(block.id, index);
+        const latest = allBlocks(get().document).find(item => item.id === block.id);
+        if (latest) placeContext(latest, node, true, false);
+      };
+      node.addEventListener("click", choose);
+      node.addEventListener("focusin", choose);
+      node.addEventListener("keydown", event => {
+        if (get().disabled || !["Enter", " "].includes(event.key) || !(event.target as Element).matches("[data-visual-gallery-item]")) return;
+        event.preventDefault();
+        choose(event);
+        showContext(tool, block.id);
+      });
+    }
     const handle = doc.createElement("button");
     handle.type = "button";
     handle.draggable = true;
@@ -229,7 +329,10 @@ export function connectVisualPage(scope: Document | ShadowRoot, get: () => Visua
       element.tabIndex = 0;
       if (block.type === "table") {
         const [, i, j] = field.key.split(".");
-        element.addEventListener("focus", () => get().onTableCell(block.id, Number(i), Number(j)));
+        element.addEventListener("focus", () => {
+          tableCells.set(block.id, { row: Number(i), column: Number(j) });
+          placeContext(block, node, true, get().disabled);
+        });
       }
       const update = () => {
         if (get().disabled) return;
@@ -247,6 +350,12 @@ export function connectVisualPage(scope: Document | ShadowRoot, get: () => Visua
         if (latest) element.textContent = adjustedText(latest, field.key);
       });
       element.addEventListener("keydown", event => {
+        if (block.type === "table" && event.altKey && event.key === "F10" && !get().disabled) {
+          event.preventDefault();
+          const button = contextButtons.get(block.id);
+          if (button && !button.hidden) showContext(button, block.id);
+          return;
+        }
         if (!field.multiline && event.key === "Enter" && !event.isComposing) {
           event.preventDefault();
           if (block.type === "list") get().onListItem(block.id, Number(field.key.split(".")[1]));
@@ -273,6 +382,9 @@ export function connectVisualPage(scope: Document | ShadowRoot, get: () => Visua
       if (ids.has(id)) continue;
       editors.get(id)?.destroy();
       if (editors.delete(id)) get().onEditor(id, null);
+      contextButtons.delete(id);
+      tableCells.delete(id);
+      galleryPhotos.delete(id);
       initialized.delete(id);
       node.remove();
       nodes.delete(id);
@@ -325,6 +437,7 @@ export function connectVisualPage(scope: Document | ShadowRoot, get: () => Visua
       if (handle) handle.hidden = !active || disabled;
       syncStructuredBlock(doc, node, block, images, t);
       syncFields(block, node, disabled, forceText);
+      placeContext(block, node, active, disabled);
       if (block.type === "columns") {
         const grid = node.querySelector<HTMLElement>(":scope > .visual-home-columns")!;
         grid.dataset.layout = block.layout;
@@ -397,20 +510,51 @@ export function connectVisualPage(scope: Document | ShadowRoot, get: () => Visua
   };
   const keydown = (event: Event) => keyboard(event as KeyboardEvent);
   scope.addEventListener("keydown", keydown, true);
+  let contextFrame = 0;
+  const reposition = () => {
+    const win = doc.defaultView;
+    if (!win || contextFrame) return;
+    contextFrame = win.requestAnimationFrame(() => {
+      contextFrame = 0;
+      const state = get();
+      const node = nodes.get(state.selected);
+      if (!node || node.dataset.visualType !== "table") return;
+      const block = allBlocks(state.document).find(item => item.id === state.selected);
+      if (block) placeContext(block, node, true, state.disabled);
+    });
+  };
+  scope.addEventListener("scroll", reposition, true);
+  doc.defaultView?.addEventListener("resize", reposition);
   return {
     sync,
-    reveal(id: string, edit = false, focusField?: string) {
+    reveal(id: string, edit = false, focusField?: string, tool = false, photo?: number) {
       const node = nodes.get(id);
       node?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+      if (node && photo !== undefined) {
+        galleryPhotos.set(id, photo);
+        const block = allBlocks(get().document).find(item => item.id === id);
+        if (block) placeContext(block, node, true, get().disabled);
+      }
+      if (tool && !get().disabled) {
+        const button = contextButtons.get(id);
+        button?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+        button?.focus({ preventScroll: true });
+      }
       if (edit && !get().disabled) {
         const field = node?.querySelector<HTMLElement>(focusField ? `[data-visual-field="${focusField}"]` : "[data-visual-field]");
-        if (field) field.focus({ preventScroll: true });
+        if (field) {
+          field.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+          field.focus({ preventScroll: true });
+        }
         else editors.get(id)?.commands.focus("start", { scrollIntoView: false });
       }
     },
     disconnect() {
       closeBlockPicker(doc);
       scope.removeEventListener("keydown", keydown, true);
+      scope.removeEventListener("scroll", reposition, true);
+      doc.defaultView?.removeEventListener("resize", reposition);
+      if (contextFrame) doc.defaultView?.cancelAnimationFrame(contextFrame);
       style.remove();
       for (const [id, editor] of editors) {
         editor.destroy();
@@ -432,7 +576,7 @@ export function VisualPageCanvas(props: VisualPageCanvasProps & { resetKey: numb
     const force = reset.current !== props.resetKey;
     reset.current = props.resetKey;
     session.current?.sync(force);
-    if (reveal && props.reveal) session.current?.reveal(props.reveal.id, props.reveal.edit, props.reveal.field);
+    if (reveal && props.reveal) session.current?.reveal(props.reveal.id, props.reveal.edit, props.reveal.field, props.reveal.tool, props.reveal.photo);
   }, [props]);
   useEffect(() => () => session.current?.disconnect(), []);
   function load() {

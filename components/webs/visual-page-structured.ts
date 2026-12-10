@@ -29,11 +29,16 @@ export function syncStructuredBlock(doc: Document, node: HTMLElement, block: Blo
       }
       return;
     }
-    if (gallery.children.length !== block.images.length || !gallery.firstElementChild?.matches("img")) {
-      gallery.replaceChildren(...block.images.map(() => doc.createElement("img")));
+    if (gallery.children.length !== block.images.length || !gallery.firstElementChild?.hasAttribute("data-visual-gallery-item")) {
+      gallery.replaceChildren(...block.images.map((_, i) => {
+        const tile = doc.createElement("div");
+        tile.dataset.visualGalleryItem = String(i);
+        tile.append(doc.createElement("img"));
+        return tile;
+      }));
     }
     block.images.forEach(({ image, alt }, i) => {
-      const el = gallery.children[i] as HTMLImageElement;
+      const el = gallery.children[i].querySelector("img")!;
       const url = source(image, images);
       if (el.getAttribute("src") !== url) el.setAttribute("src", url);
       el.alt = alt;
