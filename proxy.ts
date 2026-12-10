@@ -20,10 +20,6 @@ export function proxy(request: NextRequest) {
 		pathname === "/favicon.ico" ||
 		/\.[^/]+$/.test(pathname);
 
-	if (isStaticAsset && internalPath === pathname && publicPath === pathname) {
-		return NextResponse.next();
-	}
-
 	if (pathname.startsWith("/api/") && pathname !== "/api/webhook/github" && pathname !== "/api/internal/language" && pathname !== "/api/internal/site-access" && request.method !== "GET") {
 		const originHeader = request.headers.get("Origin");
 		const hostHeader = request.headers.get("Host");
@@ -32,6 +28,10 @@ export function proxy(request: NextRequest) {
 				status: 403
 			});
 		}
+	}
+
+	if (isStaticAsset && internalPath === pathname && publicPath === pathname) {
+		return NextResponse.next();
 	}
 
 	// Canonicalize page GETs only. API calls and form/action POSTs keep their behavior.
