@@ -185,6 +185,7 @@
 }
 .article-block-actions {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: .375rem;
   margin-block: .4rem;
@@ -196,7 +197,9 @@
   flex: 1;
   border-top: 1px solid var(--border);
 }
-.article-block-actions :is(select, button) {
+.article-block-actions button {
+  display: grid;
+  place-items: center;
   min-width: 2rem;
   min-height: 2rem;
   cursor: pointer;
@@ -204,15 +207,39 @@
   border-radius: .375rem;
   background: var(--background);
 }
-.article-block-actions select {
-  width: 2rem;
-  appearance: none;
-  text-align: center;
-  font-size: 1.125rem;
+.article-block-actions button:hover,
+.article-block-actions button[aria-expanded="true"] {
+  background: var(--accent);
+  color: var(--accent-foreground);
 }
-.article-block-actions :is(select, button):focus-visible {
+.article-block-actions button:focus-visible {
   outline: 2px solid var(--ring);
   outline-offset: 2px;
+}
+@media (hover: hover) and (pointer: fine) {
+  .article-block-actions:not(:hover):not(:focus-within) button:not([data-insert-block]):not([aria-expanded="true"]) {
+    opacity: 0;
+  }
+}
+.tiptap [data-article-columns] {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1rem;
+  margin-block: 1rem;
+  align-items: start;
+  container-type: inline-size;
+}
+.tiptap [data-article-columns="33-67"] { grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); }
+.tiptap [data-article-columns="67-33"] { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); }
+.tiptap [data-article-columns="33-33-33"] { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.tiptap [data-article-column] { min-width: 0; overflow-wrap: anywhere; }
+.tiptap[contenteditable="true"] [data-article-column] {
+  padding: .5rem;
+  border: 1px dashed var(--border);
+  border-radius: .375rem;
+}
+@media (max-width: 640px) {
+  .tiptap [data-article-columns][data-article-columns] { grid-template-columns: minmax(0, 1fr); }
 }
 .editorial-manuscript[data-site-appearance] {
   background: var(--article-site-background, var(--card));
