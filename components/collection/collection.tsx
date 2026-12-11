@@ -177,8 +177,8 @@ const CollectionHeaderActions = memo(function CollectionHeaderActions({
   );
 });
 
-export function Collection({ name, path, templates, scheduledOnly = false }: {
-  name: string; path?: string; templates?: ArticleCollectionEntry[]; scheduledOnly?: boolean;
+export function Collection({ name, path, templates, scheduledOnly = false, defaultPageLocale }: {
+  name: string; path?: string; templates?: ArticleCollectionEntry[]; scheduledOnly?: boolean; defaultPageLocale?: string;
 }) {
   const ui = useUi();
   const [tableSearch, setTableSearch] = useState("");
@@ -1021,6 +1021,7 @@ export function Collection({ name, path, templates, scheduledOnly = false }: {
   if (isArticleList) {
     return (
       <ArticleList
+        defaultPageLocale={defaultPageLocale}
         key={name + ":" + collectionPath}
         name={name}
         scheduledOnly={scheduledOnly}

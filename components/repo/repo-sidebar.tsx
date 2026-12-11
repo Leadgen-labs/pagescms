@@ -24,6 +24,8 @@ import { projectName } from "@/lib/project-name";
 import { hasGithubIdentity } from "@/lib/authz-shared";
 import { isCacheEnabled, isConfigEnabled } from "@/lib/config";
 import { getRootActions } from "@/lib/actions";
+import { getSchemaByName } from "@/lib/schema";
+import { resolveContentOperations } from "@/lib/operations";
 import { getVisits } from "@/lib/tracker";
 import { WebsiteSwitcher } from "@/components/webs/website-switcher";
 import { RepoActionButtons } from "@/components/repo/repo-action-buttons";
@@ -51,6 +53,7 @@ import {
   SidebarGroupLabel,
   SidebarHeader,
   SidebarMenu,
+  SidebarMenuAction,
   SidebarMenuButton,
   SidebarMenuItem,
   SidebarMenuSub,
@@ -83,6 +86,7 @@ import {
   Moon,
   Newspaper,
   PencilLine,
+  Plus,
   Settings,
   Sun,
   Tag,
@@ -96,6 +100,7 @@ type NavItem = {
   href: string;
   icon: React.ReactNode;
   active?: boolean;
+  create?: { href: string; label: string };
 };
 
 type NavigationNode = {
@@ -519,6 +524,18 @@ export function RepoSidebar({ editorial = false, visualEditorUrl }: {
     }));
   }, []);
 
+  function renderCreateLink(create: NavItem["create"]) {
+    return create && <SidebarMenuAction asChild className="cms-sidebar-create">
+      <Link href={create.href} onClick={handleNavigation} aria-label={create.label} title={create.label}><Plus aria-hidden /></Link>
+    </SidebarMenuAction>;
+  }
+
+  function createFor(name: string | undefined, label: string) {
+    const schema = name ? getSchemaByName(config?.object, name) : null;
+    if (!name || schema?.type !== "collection" || !resolveContentOperations({ schema }).create) return undefined;
+    return { href: publicProjectPath(`${projectBase}/collection/${encodeURIComponent(name)}/new`), label };
+  }
+
   function renderNavigationNode(node: NavigationNode, key: string, nested: boolean = false): React.ReactNode {
     if (node.type === "group") {
       const isActive = hasActiveDescendant(node);
@@ -579,6 +596,8 @@ export function RepoSidebar({ editorial = false, visualEditorUrl }: {
       );
     }
 
+    const create = editorial && node.type === "collection" && node.name.startsWith("blog-")
+      ? createFor(node.name, t("Nový článek", "New article")) : undefined;
     return (
       <SidebarMenuItem key={key}>
         <SidebarMenuButton asChild isActive={isActive}>
@@ -587,6 +606,7 @@ export function RepoSidebar({ editorial = false, visualEditorUrl }: {
             <span>{node.label || node.name}</span>
           </Link>
         </SidebarMenuButton>
+        {renderCreateLink(create)}
       </SidebarMenuItem>
     );
   }
@@ -597,6 +617,7 @@ export function RepoSidebar({ editorial = false, visualEditorUrl }: {
       <SidebarMenuButton asChild isActive={item.active || pathname === item.href}>
         <Link href={publicProjectPath(item.href)} onClick={handleNavigation}>{item.icon}<span>{item.label}</span></Link>
       </SidebarMenuButton>
+      {renderCreateLink(item.create)}
     </SidebarMenuItem>;
 
     return (
@@ -651,6 +672,7 @@ export function RepoSidebar({ editorial = false, visualEditorUrl }: {
   const pagesItem: NavItem[] = pages.editorial || pages.templates.length ? [{
     key: "pages", label: t("Stránky", "Pages"), icon: <FileText className="size-4" />,
     href: `${projectBase}/pages/${contentLocale}`,
+    create: createFor(pages.editorial?.name, t("Nová stránka", "New page")),
     active: (pages.editorial && hasActiveDescendant(pages.editorial)) ||
       (publicProjectPath(pathname) !== visualEditorUrl && pages.templates.some(node =>
         pathname === `${projectBase}/file/${encodeURIComponent(node.name)}`)),

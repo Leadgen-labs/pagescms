@@ -5,15 +5,29 @@ export function websiteUrl(value: unknown) {
   return url && (url.protocol === "https:" || url.protocol === "http:") && !url.username && !url.password ? url : null;
 }
 
-export function staticPageUrl(navigation: SiteNavigation | undefined, file: string | undefined) {
+// do5minut uses these imported source names in its Astro route files.
+// home-sections.json is shared by several routes and is not a page source.
+const legacyStaticRoutes: Record<string, string> = {
+  "odeslani-zadosti-puvodni": "odeslani-zadosti",
+  "kontakt-puvodni": "kontakt",
+  "informace-o-cookies-puvodni": "informace-o-cookies",
+  "ochrana-osobnich-udaju-puvodni": "ochrana-osobnich-udaju",
+  "o-nas-puvodni": "o-nas",
+  "toto-je-prazdna-stranka-puvodni": "toto-je-prazdna-stranka",
+};
+
+export function staticPageUrl(navigation: SiteNavigation | undefined, file: string | undefined, repo?: string) {
   const site = websiteUrl(navigation?.url);
   const match = file?.match(/^stranky\/([a-z]{2}(?:-[a-z]{2})?)\/([a-z0-9][a-z0-9_-]*(?:\/[a-z0-9][a-z0-9_-]*)*)\.json$/);
-  if (!site || !navigation || !match || match[2] === "spolecne") return null;
+  if (!site || !navigation || !match || ["spolecne", "home-sections"].includes(match[2])) return null;
   const locale = match[1];
-  const page = match[2].replace(/(?:^|\/)index$/, "");
+  const source = match[2];
+  const mapped = repo === "webs-obsah-do5minut" && locale === "cs" && Object.hasOwn(legacyStaticRoutes, source)
+    ? legacyStaticRoutes[source] : source;
+  const page = mapped.replace(/(?:^|\/)index$/, "");
   const prefix = locale === navigation.defaultLocale ? "" : `/${locale}`;
   const path = `${prefix}/${page ? `${page}/` : ""}`;
-  return navigation.routes.includes(path) ? new URL(path, site).href : null;
+  return navigation.routes.some(route => route === path || route + "/" === path) ? new URL(path, site).href : null;
 }
 
 export function openAnnotations(path?: string) {

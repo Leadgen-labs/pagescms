@@ -257,6 +257,13 @@
   overflow-wrap: anywhere;
 }
 .editorial-sidebar [data-slot="sidebar-content"] { gap: 18px; padding: 24px 12px 12px; }
+.editorial-sidebar [data-sidebar="menu-action"].cms-sidebar-create {
+  inset-block-start: 50%;
+  inset-inline-end: 2px;
+  width: 24px;
+  transform: translateY(-50%);
+}
+.editorial-sidebar .cms-sidebar-create::after { inset: 0; }
 .cms-content-language { display: grid; gap: 5px; color: var(--foreground); font-size: 13px; font-weight: 650; }
 .cms-content-language select { font-size: 13px; }
 .cms-nav-advanced { border-top: 1px solid var(--border); padding-top: 4px; font-size: 13px; }

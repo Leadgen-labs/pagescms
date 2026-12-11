@@ -1,8 +1,8 @@
 # Seznam stránek pro stávající weby
 
-CMS zobrazuje jednu položku **Stránky** pro jazyk obsahu. Schémata souborů ze skupiny `stranky` a položky z volitelné kolekce `redakcni-stranky-<jazyk>` mají společný seznam. Existující adresy editorů `/file/<schéma>` a `/collection/<kolekce>/edit/<soubor>` se nemění. Starý odkaz na seznam redakční kolekce otevře tentýž přehled.
+CMS zobrazuje jednu položku **Stránky** pro jazyk obsahu. Soubory s potvrzenou veřejnou adresou a položky z volitelné kolekce `redakcni-stranky-<jazyk>` mají společný seznam. Zbývající soubory jsou dostupné v **Podkladech webu**, protože jejich cesta v repozitáři není veřejná adresa. Existující cesty editorů se nemění.
 
-Tato změna nevyžaduje migraci obsahu. Ověřená konfigurace Keseku obsahuje `blog-cs`, `kategorie-cs`, šest šablonových souborů ve skupině `stranky` a žádnou redakční kolekci. Tyto soubory jsou upravitelné z přímého odkazu `/kesek/pages/cs`. V seznamu není tlačítko pro založení nového redakčního záznamu, pokud schéma chybí nebo zakládání nepovoluje. Případná žádost v chatu je samostatný postup.
+Tato změna nevyžaduje migraci obsahu. Odkaz pro založení je v navigaci i v záhlaví seznamu, pokud kolekce existuje a povoluje zakládání. Testovací legacy konfigurace Kešeku má jen šest zdrojových souborů a bez redakční kolekce tlačítko pro novou stránku nezobrazuje.
 
 ## Zapnutí zakládání redakčních stránek na starším webu
 
@@ -10,7 +10,7 @@ Generátor Webs `packages/kit/src/content-repo.ts` už přidává `redakcni-stra
 
 Před zapnutím vytvoření v CMS ověřte, že nasazený Webs umí zpracovat `stranky/redakcni/<jazyk>/*.json`. To vyžaduje synchronizaci redakčních stránek v botovi, tabulku `editorial_pages` v obsahové databázi, odpovídající Worker a šablonu webu pro daný jazyk. Rozsah ověření je koncept, zveřejnění a veřejná cesta `/stranka/<slug>/` (s jazykovým prefixem mimo výchozí jazyk). Změna CMS nic z toho nenasazuje.
 
-`Zveřejněno` v seznamu znamená uložený stav `published` s platným nebudoucím datem, nikoli potvrzení, že je na webu nejnovější revize. Stav nasazení dál ověřuje editor pro konkrétní revizi. Šablonové soubory nedostávají smyšlený stav publikace. Vizuální úpravy pilotní úvodní stránky zůstávají pod existujícím příznakem a nejsou totéž co inline režim **Ve vzhledu webu**.
+`Zveřejněno` u redakční položky znamená uložený stav `published` s platným nebudoucím datem, nikoli potvrzení nasazení nejnovější revize. Editor dál ověřuje konkrétní revizi. Statické stránky s adresou potvrzenou seznamem tras mají stav **Online**, bez možnosti vypnout trasu, kterou stále určuje kód webu. Pilotní editace přímo na webu zůstává pod existujícím příznakem. Režim **Ve vzhledu webu** mění vzhled editační plochy, ne strukturu skutečné šablony.
 
 ## Regresní ověření
 

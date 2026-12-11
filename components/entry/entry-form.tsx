@@ -35,6 +35,7 @@ import {
 import { Field } from "@/types/field";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
+import { openAnnotations } from "@/lib/webs/site-navigation";
 import {
   Form,
   FormControl,
@@ -95,6 +96,8 @@ import {
   ChevronsUpDown,
   ChevronRight,
   CircleHelp,
+  ArrowUpRight,
+  MessageSquare,
 } from "lucide-react";
 import { toast } from "@/components/localized-toast";
 import { interpolate } from "@/lib/schema";
@@ -1097,7 +1100,7 @@ const EntryForm = ({
   filePath?: React.ReactNode;
   onDirtyChange?: (isDirty: boolean) => void;
   onChangeRegistered?: () => void;
-  templatePage?: boolean;
+  templatePage?: { locale: string; url: string | null };
   article?: {
     busy: boolean;
     locale: string;
@@ -1114,7 +1117,7 @@ const EntryForm = ({
 }) => {
   const ui = useUi();
   const { t } = useLanguage();
-  const editorial = Boolean(article);
+  const editorial = Boolean(article || templatePage);
   const [editorSection, setEditorSection] = useState<"content" | "seo">("content");
   const submitting = useRef(false);
   const zodSchema = useMemo(() => {
@@ -1267,7 +1270,8 @@ const EntryForm = ({
   };
 
   const render = (items: Field[]) => renderFields(items, undefined, registerBeforeSubmitHook, runBeforeValidationHooks);
-  const namedFields = (names: string[]) => names.flatMap((name) => fields.filter((field) => field.name === name));
+  const namedFields = (names: string[]) => names.flatMap((name) => fields.filter((field) => field.name === name)
+    .map(field => (article || templatePage) && field.name === "image_alt" ? { ...field, label: "Alt description" } : field));
   const filename = filePath && (
     <div className="min-w-0 space-y-2">
       <Label htmlFor="entry-filename">{article ? t("Adresa", "Address") : <UiText text={"Filename"} />}</Label>
@@ -1280,7 +1284,9 @@ const EntryForm = ({
     { names: ["sources"], label: t("Zdroje", "Sources") },
   ];
   const writingNames = ["title", "description", "body"];
-  const seoNames = ["seo_title", "seo_description", "keyword", "og_image"];
+  const seoNames = ["seo_title", "seo_description", "keyword", "og_image",
+    ...(templatePage && fields.some(field => field.name === "seoTitle") ? ["seoTitle", "description"] : []),
+    ...(templatePage ? ["seoDescription"] : [])];
   const seoFields = namedFields(seoNames).filter((field) => !field.hidden);
   const shareImage = seoFields.find(field => field.name === "og_image");
   const showingSeo = seoFields.length > 0 && editorSection === "seo";
@@ -1295,7 +1301,7 @@ const EntryForm = ({
         id="entry-form"
         onSubmit={handleFormSubmit}
         noValidate={editorial}
-        className={cn("w-full min-w-0", article ? "cms-editor-form" : templatePage ? "grid items-start" : "mx-auto grid max-w-screen-md items-start gap-6")}
+        className={cn("w-full min-w-0", article || templatePage ? "cms-editor-form" : "mx-auto grid max-w-screen-md items-start gap-6")}
         inert={article?.busy || undefined}
       >
         {article ? (
@@ -1334,11 +1340,11 @@ const EntryForm = ({
                   <p className="text-sm font-medium">{t("Adresa", "Address")}</p>
                   <code className="block text-xs wrap-anywhere text-primary">{article.address}</code>
                 </div>}{filename && <code className="text-xs text-muted-foreground">{"/stranka/"}</code>}</div>}
-                {(visibilityFields.length > 0 || article.dateControl || namedFields([...metadataNames]).length > 0) && <details className="cms-editor-disclosure">
+                {(visibilityFields.length > 0 || article.dateControl || namedFields([...metadataNames]).length > 0) && <details open className="cms-editor-disclosure">
                   <summary>{article.page ? t("Viditelnost, autor a datum", "Visibility, author and date") : t("Kategorie, autor a datum", "Category, author and date")}</summary>
                   <div>{render(visibilityFields)}{render(namedFields([...metadataNames]))}{article.dateControl}</div>
                 </details>}
-                {((article.page ? namedFields(["description"]).some(field => !field.hidden) : filename || article.address) || otherFields.length > 0 || sections.some(({ names }) => names[0] !== "sources" && namedFields(names).some(field => !field.hidden))) && <details className="cms-editor-disclosure">
+                {((article.page ? namedFields(["description"]).some(field => !field.hidden) : filename || article.address) || otherFields.length > 0 || sections.some(({ names }) => names[0] !== "sources" && namedFields(names).some(field => !field.hidden))) && <details open className="cms-editor-disclosure">
                   <summary>{t("Další pole", "More fields")}</summary>
                   <div>
                     {!article.page && filename}
@@ -1359,10 +1365,44 @@ const EntryForm = ({
             </div>
           </>
         ) : templatePage ? (
-          <section data-editor-section="content" className="cms-well min-w-0">
-            <h2 className="cms-section-label cms-editor-label">{t("Hlavní obsah", "Main content")}</h2>
-            <div className="cms-panel space-y-5 p-4 sm:p-5">{render(fields)}</div>
-          </section>
+          <>
+            <div className="cms-tabs" role="group" aria-label={t("Zobrazení editoru", "Editor sections")}>
+              <button type="button" aria-pressed={!showingSeo} onClick={() => setEditorSection("content")}>{t("Obsah", "Content")}</button>
+              {seoFields.length > 0 && <button type="button" aria-pressed={showingSeo} onClick={() => setEditorSection("seo")}>{t("SEO", "SEO")}</button>}
+            </div>
+            <div className="cms-editor-grid" data-page-editor>
+              <div className="cms-editor-rail">
+                <div className="cms-editor-links" data-template-tools>
+                  {templatePage.url && <Button asChild size="sm" variant="outline"><a href={templatePage.url} target="_blank" rel="noreferrer">
+                    <ArrowUpRight aria-hidden />{t("Otevřít web", "Open website")}</a></Button>}
+                  <Button type="button" size="sm" variant="outline"
+                    onClick={() => openAnnotations(templatePage.url ? new URL(templatePage.url).pathname : undefined)}>
+                    <MessageSquare aria-hidden />{t("Anotace", "Annotations")}
+                  </Button>
+                </div>
+                {templatePage.url && <div className="cms-editor-status" data-editor-status>
+                  <div className="flex items-center text-xs font-medium" role="status">{t("Online", "Online")}</div>
+                </div>}
+              </div>
+              <div className="cms-editor-content">
+                <section hidden={showingSeo} data-editor-section="content" className="cms-well">
+                  <h2 className="cms-section-label cms-editor-label">{t("Hlavní obsah", "Main content")}</h2>
+                  {templatePage.url
+                    ? <ArticleWritingSurface locale={templatePage.locale} page>{render(fields.filter(field => !seoNames.includes(field.name)).map(field =>
+                      field.name === "image_alt" ? { ...field, label: "Alt description" } : field))}</ArticleWritingSurface>
+                    : <div className="cms-panel space-y-5 p-4 sm:p-5">{render(fields.filter(field => !seoNames.includes(field.name)))}</div>}
+                </section>
+                {seoFields.length > 0 && <section hidden={!showingSeo} data-editor-section="seo" className="cms-well">
+                  <h2 className="cms-section-label cms-editor-label">{t("SEO a sdílení", "SEO and sharing")}</h2>
+                  <div className="cms-panel space-y-5 p-4">{render(seoFields)}{shareImage && <SharePreview field={shareImage} />}</div>
+                </section>}
+              </div>
+              {templatePage.url && <div className="cms-editor-details cms-well" data-editor-metadata><aside className="cms-panel space-y-1">
+                <h2 className="text-sm font-medium">{t("Adresa", "Address")}</h2>
+                <a className="text-sm text-primary hover:underline wrap-anywhere" href={templatePage.url} target="_blank" rel="noreferrer">{new URL(templatePage.url).pathname}</a>
+              </aside></div>}
+            </div>
+          </>
         ) : (
           <>
             {filename}
