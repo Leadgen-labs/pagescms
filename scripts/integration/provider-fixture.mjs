@@ -55,16 +55,20 @@ const reusableBlocks = { name: 'opakovatelne-bloky', label: 'Opakovatelné bloky
     { name: 'text', type: 'rich-text' }, { name: 'aktivni', type: 'boolean' }, { name: 'predH2', type: 'number' },
   ] };
 const articleBanners = { ...reusableBlocks, name: 'bannery-clanku', label: 'Bannery v článcích', path: 'nastaveni/bannery.json' };
-const settings = { name: 'nastaveni', label: 'Nastavení', type: 'group', items: [reusableBlocks, articleBanners] };
+const pilotNavigationPath = 'nastaveni/navigace.json';
+const pilotNavigation = { name:'navigace-webu', label:'Navigace', type:'file', path:pilotNavigationPath, format:'json', list:true,
+  fields:[{name:'locale',type:'string'},{name:'placement',type:'string'},{name:'label',type:'string'},
+    {name:'href',type:'string'},{name:'pageRef',type:'string'}] };
+const redirects = { name:'presmerovani', label:'Přesměrování', type:'file', path:'nastaveni/presmerovani.json', format:'json', list:true,
+  fields:Object.entries({id:'string',from:'string',to:'string',status:'number',enabled:'boolean',mode:'string',query:'string',ignoreCase:'boolean',ignoreTrailing:'boolean'}).map(([name,type])=>({name,type})) };
+const firm = {name:'nastaveni-firma',label:'Údaje o firmě',type:'file',path:'nastaveni/firma.json', format:'json',fields:[{name:'phone',type:'string'}]};
+const brand = {name:'nastaveni-web',label:'Výchozí titulky',type:'file',path:'nastaveni/web.json', format:'json',fields:[{name:'suffix',type:'string'},{name:'brand',type:'boolean'}]};
+const settings = { name: 'nastaveni', label: 'Nastavení', type: 'group', items: [reusableBlocks, articleBanners, pilotNavigation, redirects, firm, brand] };
 const legacyConfig = YAML.parse(readFileSync(new URL('./fixtures/kesek-legacy.pages.yml', import.meta.url), 'utf8'));
 const templateGroup = legacyConfig.content.find(item => item.name === 'stranky');
 const config = YAML.stringify({ settings: { cache: false, content: { merge: true } }, content: [...schemas, page, emptyPageCollection, category, templateGroup, settings],
   media: { label: 'Média', input: 'media', output: '/media', extensions: ['png'] },
   actions: [{ name: 'publish', label: 'Publish', workflow: 'publikovat.yml' }] });
-const pilotNavigationPath = 'nastaveni/navigace.json';
-const pilotNavigation = { name:'navigace-webu', label:'Navigace', type:'file', path:pilotNavigationPath, format:'json', list:true,
-  fields:[{name:'locale',type:'string'},{name:'placement',type:'string'},{name:'label',type:'string'},
-    {name:'href',type:'string'},{name:'pageRef',type:'string'}] };
 const frontmatter = (data, body) => `---\n${YAML.stringify(data)}---\n\n${body}\n`;
 export const publishedAt = '2026-07-14T12:15:35.561Z';
 const seed = {
@@ -87,6 +91,14 @@ const seed = {
     published_at: '2099-11-30T09:00', body: 'Obsah k vydání.' }),
   [reusableBlocks.path]: JSON.stringify([{ id: 'oteviraci-doba', nazev: 'Otevírací doba', text: '**Všední dny**', jazyk: 'cs' }]),
   [articleBanners.path]: JSON.stringify([{ id: 'rezervace', nazev: 'Rezervace', jazyk: 'cs', aktivni: true, predH2: 2 }]),
+  [pilotNavigationPath]: JSON.stringify([
+    {locale:'cs',placement:'header',label:'Kontakt v menu',href:'/kontakt/'},
+    {locale:'cs',placement:'footer',label:'Právní údaje',href:'/podminky/'},
+    {locale:'en',placement:'header',label:'English menu item',href:'/en/about/'},
+  ]),
+  [redirects.path]: JSON.stringify([{id:'old',from:'/puvodni/',to:'/kontakt/',status:301,enabled:true,mode:'http',query:'ignore',ignoreCase:false,ignoreTrailing:false}]),
+  [firm.path]: JSON.stringify({phone:'+420 111 111 111'}),
+  [brand.path]: JSON.stringify({suffix:'| Kavárna',brand:true}),
   'kategorie/cs/kava.md': frontmatter({ title: 'Káva' }, ''),
 };
 const oid = (buffer) => createHash('sha1')
@@ -105,15 +117,6 @@ export function installProviderFixture({ origin, trace, legacy, pilot }) {
   if (legacy) {
     files.set('.pages.yml', Buffer.from(YAML.stringify(legacyConfig)));
     files.delete(pagePath);
-  }
-  if (pilot) {
-    const schema = YAML.parse(config);
-    schema.content.push(pilotNavigation);
-    files.set('.pages.yml', Buffer.from(YAML.stringify(schema)));
-    files.set(pilotNavigationPath, Buffer.from(JSON.stringify([
-      {locale:'cs',placement:'header',label:'Kontakt v menu',href:'/kontakt/'},
-      {locale:'cs',placement:'footer',label:'Právní údaje',href:'/podminky/'},
-    ])));
   }
   files.set('media/kavarna.png', Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Y9ZlWQAAAAASUVORK5CYII=', 'base64'));
   const publishedFiles = new Map(files);

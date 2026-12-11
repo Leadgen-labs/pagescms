@@ -3,7 +3,7 @@
 import { ui, useUi } from "@/components/use-ui";
 import { UiText } from "@/components/ui-text";
 import { useLanguage } from "@/contexts/language-context";
-import type { ArticleAction } from "./article-workflow";
+import { ArticlePreview, type ArticleAction } from "./article-workflow";
 import { ArticleWritingSurface } from "./article-writing-surface";
 import {
   memo,
@@ -35,7 +35,6 @@ import {
 import { Field } from "@/types/field";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
-import { openAnnotations } from "@/lib/webs/site-navigation";
 import {
   Form,
   FormControl,
@@ -97,7 +96,7 @@ import {
   ChevronRight,
   CircleHelp,
   ArrowUpRight,
-  MessageSquare,
+  Eye,
 } from "lucide-react";
 import { toast } from "@/components/localized-toast";
 import { interpolate } from "@/lib/schema";
@@ -1119,6 +1118,8 @@ const EntryForm = ({
   const { t } = useLanguage();
   const editorial = Boolean(article || templatePage);
   const [editorSection, setEditorSection] = useState<"content" | "seo">("content");
+  const [templatePreview, setTemplatePreview] = useState<Record<string, unknown> | null>(null);
+  const previewTrigger = useRef<HTMLButtonElement>(null);
   const submitting = useRef(false);
   const zodSchema = useMemo(() => {
     return generateZodSchema(fields);
@@ -1294,6 +1295,19 @@ const EntryForm = ({
   const groupedNames = new Set([...writingNames, ...seoNames, ...metadataNames, "status", "published_at", "visibility", ...sections.flatMap((section) => section.names)]);
   const otherFields = fields.filter((field) => !field.hidden && !groupedNames.has(field.name));
   const visibilityFields = namedFields(["visibility"]).filter((field) => !field.hidden);
+  const legacyTitle = templatePage && namedFields(["title", "nadpis"]).find(field => !field.hidden && field.type === "string");
+  const legacyBody = templatePage && namedFields(["body", "text"]).find(field => !field.hidden && ["rich-text", "text", "string"].includes(field.type));
+
+  async function previewTemplate() {
+    if (!legacyTitle || !legacyBody) return;
+    try {
+      await runBeforeValidationHooks();
+      const values = form.getValues();
+      setTemplatePreview({ title: values[legacyTitle.name], body: values[legacyBody.name] });
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : t("Náhled se nepodařilo připravit.", "Could not prepare the preview."));
+    }
+  }
 
   return (
     <Form {...form}>
@@ -1372,13 +1386,12 @@ const EntryForm = ({
             </div>
             <div className="cms-editor-grid" data-page-editor>
               <div className="cms-editor-rail">
-                <div className="cms-editor-links" data-template-tools>
+                <div className="cms-editor-links" data-editor-links>
+                  {legacyTitle && legacyBody && <Button ref={previewTrigger} type="button" size="sm" variant="outline" onClick={() => void previewTemplate()}>
+                    <Eye aria-hidden />{t("Náhled", "Preview")}
+                  </Button>}
                   {templatePage.url && <Button asChild size="sm" variant="outline"><a href={templatePage.url} target="_blank" rel="noreferrer">
                     <ArrowUpRight aria-hidden />{t("Otevřít web", "Open website")}</a></Button>}
-                  <Button type="button" size="sm" variant="outline"
-                    onClick={() => openAnnotations(templatePage.url ? new URL(templatePage.url).pathname : undefined)}>
-                    <MessageSquare aria-hidden />{t("Anotace", "Annotations")}
-                  </Button>
                 </div>
                 {templatePage.url && <div className="cms-editor-status" data-editor-status>
                   <div className="flex items-center text-xs font-medium" role="status">{t("Online", "Online")}</div>
@@ -1410,6 +1423,9 @@ const EntryForm = ({
           </>
         )}
       </form>
+      {templatePage && <ArticlePreview page contentOnly locale={templatePage.locale} values={templatePreview}
+        bodyField={legacyBody && legacyBody.type === "rich-text" ? legacyBody : undefined}
+        onClose={() => setTemplatePreview(null)} returnFocus={() => previewTrigger.current?.focus()} />}
     </Form>
   );
 };

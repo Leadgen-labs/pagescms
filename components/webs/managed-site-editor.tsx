@@ -3,15 +3,18 @@
 import { useEffect, useState } from "react";
 import { ArrowDown, ArrowUp, Plus, Trash2 } from "lucide-react";
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import useSWR from "swr";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useConfig } from "@/contexts/config-context";
 import { useLanguage } from "@/contexts/language-context";
+import { useContentLanguage } from "@/contexts/use-content-language";
 import { requireApiSuccess } from "@/lib/api-client";
 import { useUnsavedNavigation } from "@/components/unsaved-navigation";
-import { publicProjectPath } from "@/lib/project-url";
+import { internalProjectPath, publicProjectPath } from "@/lib/project-url";
 import { getSchemaByName } from "@/lib/schema";
+import { editorialLocales } from "@/lib/webs/content-language";
 import { ContactFormBuilder } from "./contact-form-builder";
 import type { ContactLayoutField, ContactPosition } from "./contact-form-layout";
 
@@ -29,8 +32,10 @@ export function ManagedSiteEditor({ name, path, embedded = false, onDirtyChange 
 }) {
   const { config } = useConfig();
   const { language, t } = useLanguage();
+  const pathname = internalProjectPath(usePathname());
   const isNav = name === "navigace-webu";
-  const base = config && `/api/${config.owner}/${config.repo}/${encodeURIComponent(config.branch)}`;
+  const project = config ? `/${config.owner}/${config.repo}/${encodeURIComponent(config.branch)}` : "";
+  const base = project && `/api${project}`;
   const { data, error, mutate } = useSWR(base ? `${base}/entries/${encodeURIComponent(path)}?name=${encodeURIComponent(name)}` : null,
     async url => {
       const { data } = await requireApiSuccess<{ status: "success"; data: Snapshot }>(await fetch(url, { cache: "no-store" }), t("Nastavení se nepodařilo načíst.", "Could not load settings."));
@@ -47,13 +52,14 @@ export function ManagedSiteEditor({ name, path, embedded = false, onDirtyChange 
   const [issue, setIssue] = useState("");
   const [saved, setSaved] = useState(false);
   const rows = draft?.rows ?? data?.contentObject ?? [];
+  const editorialLanguages = editorialLocales(config?.object.navigation?.content ?? config?.object.content ?? []);
   const locales = [...new Set<string>([
-    ...((config?.object.content ?? []) as Array<{ name?: string }>).flatMap(item => {
-      const locale = /^blog-([a-z]{2}(?:-[a-z]{2})?)$/.exec(item.name ?? "")?.[1];
-      return locale ? [locale] : [];
-    }), ...rows.map(row => row.locale),
+    ...editorialLanguages,
+    ...rows.map(row => row.locale).filter(Boolean),
   ])];
-  const locale = chosenLocale || (locales.includes(language) ? language : locales[0] ?? language);
+  const { active: contentLocale } = useContentLanguage(project, pathname, locales);
+  const needsLanguagePicker = locales.length > 1 && (embedded || locales.some(value => !editorialLanguages.includes(value)));
+  const locale = (needsLanguagePicker && chosenLocale && locales.includes(chosenLocale) ? chosenLocale : contentLocale) || language;
   const schema = getSchemaByName(config?.object,name);
   const canLinkPage = isNav && Boolean(schema?.fields?.some((field: { name?:string })=>field.name==="pageRef"));
   const canPlaceFields = !isNav && Boolean(schema?.fields?.some((field: { name?:string })=>field.name==="position"));
@@ -88,6 +94,7 @@ export function ManagedSiteEditor({ name, path, embedded = false, onDirtyChange 
   const dirty = Boolean(draft);
   const { confirmation } = useUnsavedNavigation(!embedded && dirty);
   useEffect(() => { onDirtyChange?.(dirty); }, [dirty, onDirtyChange]);
+  useEffect(() => { setExpanded(null); setAddingPage(false); setPendingTarget(""); }, [locale]);
   function change(update: (previous: Row[]) => Row[]) {
     if (!data || busy) return;
     setSaved(false);setIssue("");
@@ -142,12 +149,12 @@ export function ManagedSiteEditor({ name, path, embedded = false, onDirtyChange 
     {saved && <p role="status" className="text-sm text-muted-foreground">{t("Uloženo. Na webu se projeví po nasazení.", "Saved. The website updates after deployment.")}</p>}
     {!data && !error && <p role="status" className="text-sm text-muted-foreground">{t("Načítání…","Loading…")}</p>}
     {data && <form id={formId} onSubmit={event => {event.preventDefault();void save();}} className="space-y-4">
-      {(isNav || locales.length>1) && <div className="flex flex-wrap items-end justify-between gap-3 border-b pb-3">
+      {(isNav || needsLanguagePicker) && <div className="flex flex-wrap items-end justify-between gap-3 border-b pb-3">
         {isNav && <div className="flex gap-2" role="group" aria-label={t("Umístění menu","Menu location")}>
           <Button type="button" size="sm" variant={placement==="header"?"secondary":"ghost"} aria-pressed={placement==="header"} onClick={()=>switchPlacement("header")}>{t("Hlavička","Header")}</Button>
           <Button type="button" size="sm" variant={placement==="footer"?"secondary":"ghost"} aria-pressed={placement==="footer"} onClick={()=>switchPlacement("footer")}>{t("Patička","Footer")}</Button>
         </div>}
-        {locales.length>1&&<label className="space-y-1 text-sm font-medium">{t("Jazyk","Language")}<select className={selectStyle} value={locale} onChange={event=>{setChosenLocale(event.target.value);setExpanded(null);setAddingPage(false);setPendingTarget("");}}>{locales.map(value=><option key={value} value={value}>{value.toUpperCase()}</option>)}</select></label>}
+        {needsLanguagePicker&&<label className="space-y-1 text-sm font-medium">{isNav?t("Jazyk menu","Menu language"):t("Jazyk formuláře","Form language")}<select className={selectStyle} value={locale} onChange={event=>setChosenLocale(event.target.value)}>{locales.map(value=><option key={value} value={value}>{value.toUpperCase()}</option>)}</select></label>}
       </div>}
       <p className="text-sm text-muted-foreground">{isNav
         ? placement==="footer" ? t("Odkazy doplní patičku. Právní odkazy zůstávají.","These links are added to the footer. Legal links stay in place.")

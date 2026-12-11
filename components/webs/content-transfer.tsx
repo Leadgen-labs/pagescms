@@ -10,6 +10,9 @@ import { RepoActionButtons } from "@/components/repo/repo-action-buttons";
 import { getRootActions } from "@/lib/actions";
 import { buttonVariants } from "@/components/ui/button";
 import { Tabs } from "radix-ui";
+import { ArrowDownUp, FolderOpen } from "lucide-react";
+import { publicProjectPath } from "@/lib/project-url";
+import { getSchemaByName } from "@/lib/schema";
 
 export function ContentTransfer({ defaultTab = "content" }: { defaultTab?: string }) {
   const ui = useUi();
@@ -49,23 +52,14 @@ export function ContentTransfer({ defaultTab = "content" }: { defaultTab?: strin
   return (
     <div className="mx-auto max-w-4xl space-y-6">
       <DocumentTitle title={ui("Export a import")} />
-      <header className="space-y-2">
-        <h1 className="text-2xl font-semibold"><UiText text={"Export a import"}/></h1>
-        <p className="text-muted-foreground"><UiText text={"Stáhněte data pro Excel nebo nahrajte změny zpět. Import nejdřív připraví náhled; použije se až po vaší kontrole a potvrzení."}/></p>
+      <header className="cms-title-row">
+        <h1 className="cms-page-heading"><ArrowDownUp aria-hidden /><UiText text={"Export a import"}/></h1>
+        {hasFiles && <Link className={buttonVariants({ variant: "outline" })} href={publicProjectPath(`${base}/media/soubory`)}><FolderOpen aria-hidden /><UiText text={"Otevřít soubory"}/></Link>}
       </header>
-      {hasFiles && (
-        <section className="flex flex-wrap items-center justify-between gap-4 rounded-lg border p-5">
-          <div>
-            <h2 className="font-medium"><UiText text={"Soubory pro export a import"}/></h2>
-            <p className="text-sm text-muted-foreground"><UiText text={"Tady najdete vytvořené exporty a šablony a nahrajete soubor k importu."}/></p>
-          </div>
-          <Link className={buttonVariants({ variant: "outline" })} href={`${base}/media/soubory`}><UiText text={"Otevřít soubory"}/></Link>
-        </section>
-      )}
       {groups.length > 0 ? (
         <Tabs.Root defaultValue={groups.some((group) => group.key === defaultTab) ? defaultTab : groups[0].key}>
-          <Tabs.List className="inline-flex gap-1 rounded-lg bg-muted p-1" aria-label={ui("Co chcete exportovat nebo importovat")}>
-            {groups.map((group) => <Tabs.Trigger className="rounded-md px-4 py-2 text-sm font-medium focus-visible:outline focus-visible:outline-2 data-[state=active]:bg-background data-[state=active]:shadow-sm" key={group.key} value={group.key}>{group.label}</Tabs.Trigger>)}
+          <Tabs.List className="cms-tabs" aria-label={ui("Co chcete exportovat nebo importovat")}>
+            {groups.map((group) => <Tabs.Trigger className="focus-visible:outline focus-visible:outline-2" key={group.key} value={group.key}>{group.label}</Tabs.Trigger>)}
           </Tabs.List>
           {groups.map((group) => (
             <Tabs.Content key={group.key} value={group.key} className="space-y-4 pt-4">
@@ -91,6 +85,11 @@ export function ContentTransfer({ defaultTab = "content" }: { defaultTab?: strin
                   <p className="text-sm text-muted-foreground"><UiText text={"Použijte ID dávky z kontroly importu."}/>{group.key === "content" ? ui("Nové články vzniknou jako koncepty. Změny již zveřejněných článků a SEO stránek se projeví na webu.") : ui("Potvrzená pravidla nahradí aktuální přesměrování a spustí nasazení webu.")}</p>
                   {buttons(group.apply)}
                 </section>
+              )}
+              {group.preview.length === 0 && getSchemaByName(config.object, group.review) && (
+                <Link className={buttonVariants({ variant: "outline" })} href={publicProjectPath(`${base}/collection/${group.review}`)}>
+                  {group.key === "redirects" ? ui("Kontrola přesměrování") : ui("Kontrola importu")}
+                </Link>
               )}
             </Tabs.Content>
           ))}
