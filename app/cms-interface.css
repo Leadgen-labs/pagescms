@@ -184,6 +184,10 @@
 .cms-tabs > :is([aria-pressed="true"], [aria-selected="true"], [aria-current="page"]) {
   color: var(--foreground); border-color: currentColor; font-weight: 600;
 }
+@media (max-width: 639px) {
+  .cms-portfolio-filters { flex-wrap: nowrap; gap: 4px; overflow-x: auto; }
+  .cms-portfolio-filters > button { padding-inline: 5px; }
+}
 .cms-select {
   height: 40px;
   min-width: 0;

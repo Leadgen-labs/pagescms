@@ -301,6 +301,7 @@ test('pilot visual workspace saves a page reference and protects hidden menu edi
 
 test('real CMS renders the Statamic interface across desktop and mobile', { timeout: 480000, skip: !process.env.CMS_VISUAL_OUTPUT }, async t => {
   const legacy = process.env.CMS_VISUAL_LEGACY === '1';
+  const target = process.env.CMS_VISUAL_TARGET;
   const { origin, request, logs, events } = await startCms(t, { admin: !legacy, legacy });
   const { chromium } = createRequire(import.meta.url)(process.env.CMS_VISUAL_PLAYWRIGHT || 'playwright');
   const browser = await chromium.launch({ executablePath: process.env.CMS_VISUAL_BROWSER, headless: true });
@@ -337,6 +338,7 @@ test('real CMS renders the Statamic interface across desktop and mobile', { time
     ['login', '/sign-in', '[data-cms-login] h1', 'Přihlášení'],
     ] : []),
   ];
+  assert.ok(!target || cases.some(([name]) => name === target), `Unknown visual target: ${target}`);
   try {
     for (const width of [1440, 1000, 390, 320]) {
       const context = await browser.newContext({ viewport: { width, height: width > 500 ? 960 : 840 }, colorScheme: 'light', locale: 'cs-CZ' });
@@ -361,6 +363,7 @@ test('real CMS renders the Statamic interface across desktop and mobile', { time
         if (response.status() >= 300 && response.status() < 400 && response.request().isNavigationRequest()) t.diagnostic(`Redirect ${response.status()} ${response.url()} -> ${response.headers().location}`);
       });
       for (const [name, url, selector, title] of cases) {
+        if (target && name !== target) continue;
         if (width === 1000 && name !== 'articles') continue;
         t.diagnostic(`Visual check: ${name} at ${width}px`);
         if (name === 'admin' || name === 'users' || name === 'login') await context.clearCookies();
@@ -503,6 +506,11 @@ test('real CMS renders the Statamic interface across desktop and mobile', { time
         }
         if (name === 'draft') await screen.locator('[data-editor-status]').getByText('Koncept', { exact: true }).waitFor();
         if (name === 'media') await screen.getByText('kavarna.png', { exact: true }).waitFor();
+        if (name === 'admin' && width <= 390) {
+          const filters = screen.locator('.cms-portfolio-filters');
+          await filters.waitFor();
+          assert.equal(await filters.evaluate(element => new Set([...element.children].map(child => child.offsetTop)).size), 1);
+        }
         if (name === 'navigation' && width === 1440) {
           const locale = screen.getByRole('combobox', { name: 'Jazyk obsahu' });
           await screen.getByText('Kontakt v menu', { exact: true }).waitFor();
@@ -669,7 +677,7 @@ test('real CMS renders the Statamic interface across desktop and mobile', { time
           await screen.getByRole('table').getByText('Před 2. H2', { exact: true }).filter({ visible: true }).waitFor();
         }
       }
-      if (width === 1440) {
+      if (!target && width === 1440) {
         await context.addCookies(browserCookies(authCookie));
         const receipt = screen.waitForResponse(response => response.url().endsWith('/webs-article') &&
           response.request().postDataJSON()?.path === longArticlePath);
@@ -680,7 +688,7 @@ test('real CMS renders the Statamic interface across desktop and mobile', { time
         assert.equal(await status.getByText('Online', { exact: true }).count(), 0);
         assert.ok((await events()).some(event => event.type === 'signed-receipt' && event.path === longArticlePath));
       }
-      if (width === 320 && !legacy) {
+      if (!target && width === 320 && !legacy) {
           await context.addCookies(browserCookies(authCookie));
           // Both schemas require a status without a default. Only the editor
           // workflow can supply it, since the field isn't directly editable.
@@ -723,7 +731,7 @@ test('real CMS renders the Statamic interface across desktop and mobile', { time
       }
       await context.close();
     }
-    if (legacy) {
+    if (!target && legacy) {
       const path = 'blog/cs/soukromy.md';
       const response = await request(`/api/${owner}/${repo}/main/entries/${encodeURIComponent(path)}?name=blog-cs`, { cookies: authCookie });
       assert.equal((await expectJson(response)).data.contentObject.visibility, 'private');
