@@ -19,7 +19,7 @@ import { botOrigin, botSecret, localizedPaths, owner, pagePath, publishedAt, rep
 const root = fileURLToPath(new URL('../..', import.meta.url));
 const digest = value => createHash('sha256').update(value).digest('hex').slice(0, 32);
 
-async function startCms(t) {
+async function startCms(t, { admin = false } = {}) {
   const tmp = await mkdtemp(join(tmpdir(), 'cms-quality-'));
   const trace = join(tmp, 'provider.ndjson');
   const dist = `.next/quality-fixture-${process.pid}-${randomBytes(4).toString('hex')}`;
@@ -49,7 +49,7 @@ async function startCms(t) {
       AUTH_SECRET: randomBytes(32).toString('hex'), CRYPTO_KEY: randomBytes(32).toString('base64'),
       GITHUB_APP_CLIENT_ID: 'fixture-client', GITHUB_APP_CLIENT_SECRET: 'fixture-client-secret',
       WEBS_BOT_URL: botOrigin, WEBS_BOT_FALLBACK_URL: '', WEBS_BOT_SECRET: botSecret,
-      ...(process.env.CMS_VISUAL_OUTPUT ? { ADMIN_EMAILS: 'reader@example.test' } : {}),
+      ...(admin ? { ADMIN_EMAILS: 'reader@example.test' } : {}),
       CMS_TEST_TRACE: trace, CMS_TEST_DIST_DIR: dist, NEXT_TELEMETRY_DISABLED: '1',
     },
   });
@@ -206,7 +206,7 @@ test('authenticated CMS saves a localized article and dispatches the same reposi
 });
 
 test('real CMS renders the Statamic interface across desktop and mobile', { timeout: 360000, skip: !process.env.CMS_VISUAL_OUTPUT }, async t => {
-  const { origin, request, logs } = await startCms(t);
+  const { origin, request, logs } = await startCms(t, { admin: true });
   const { chromium } = createRequire(import.meta.url)(process.env.CMS_VISUAL_PLAYWRIGHT || 'playwright');
   const browser = await chromium.launch({ executablePath: process.env.CMS_VISUAL_BROWSER, headless: true });
   t.after(() => browser.close());
@@ -248,7 +248,7 @@ test('real CMS renders the Statamic interface across desktop and mobile', { time
         if (name === 'admin') await context.addCookies(browserCookies(adminCookie));
         const result = await screen.goto(origin + url, { timeout: 90000, waitUntil: 'domcontentloaded' });
         assert.ok(result?.ok(), `${name}: HTTP ${result?.status()}`);
-        await screen.waitForFunction(({ selector, title }) => Array.from(document.querySelectorAll(selector)).some(el => el.textContent.includes(title)), { selector, title }, { timeout: 25000 });
+        await screen.locator(selector).filter({ hasText: title }).waitFor({ state: 'visible', timeout: 25000 });
         if (name === 'articles') await screen.getByText('Původní případová studie', { exact: true }).waitFor();
         if (name === 'pages') await screen.getByText('Kontakt', { exact: true }).waitFor();
         if (name === 'media') await screen.getByText('kavarna.png', { exact: true }).waitFor();
@@ -263,13 +263,13 @@ test('real CMS renders the Statamic interface across desktop and mobile', { time
             columns: editor ? getComputedStyle(editor).gridTemplateColumns.split(' ').length : null,
           };
         });
+        await screen.screenshot({ path: join(output, `${name}-${width}.png`), animations: 'disabled' });
         assert.ok(layout.width <= width + 1, `${name}: ${layout.width}px at ${width}px`);
         if (name !== 'login') {
           assert.equal(layout.chrome, 'rgb(37, 37, 39)', `${name}: themed top bar`);
-          assert.equal(layout.paneX, width > 767 ? 192 : 5, `${name}: workspace inset`);
+          assert.equal(layout.paneX, width > 767 ? 192 : 5, `${name}: workspace inset ${layout.paneX}px at ${width}px`);
         }
         if (name === 'editor' || name === 'page') assert.equal(layout.columns, width > 767 ? 2 : 1);
-        await screen.screenshot({ path: join(output, `${name}-${width}.png`), animations: 'disabled' });
         checks.push({ name, width, ...layout });
         if (name === 'home' && width === 1440) {
           const theme = screen.getByRole('button', { name: 'Přepnout režim zobrazení' });
