@@ -84,7 +84,6 @@ import {
   LogOut,
   Moon,
   Newspaper,
-  PencilLine,
   Plus,
   Settings,
   Sun,
@@ -294,9 +293,8 @@ function RepoHeader() {
     </div>
   );
 }
-export function RepoSidebar({ editorial = false, visualEditorUrl }: {
+export function RepoSidebar({ editorial = false }: {
   editorial?: boolean;
-  visualEditorUrl?: string | null;
 }) {
   const ui = useUi();
   const { language, t } = useLanguage();
@@ -673,8 +671,7 @@ export function RepoSidebar({ editorial = false, visualEditorUrl }: {
     href: `${projectBase}/pages/${contentLocale}`,
     create: createFor(pages.editorial?.name, t("Nová stránka", "New page")),
     active: (pages.editorial && hasActiveDescendant(pages.editorial)) ||
-      (publicProjectPath(pathname) !== visualEditorUrl && pages.templates.some(node =>
-        pathname === `${projectBase}/file/${encodeURIComponent(node.name)}`)),
+      pages.templates.some(node => pathname === `${projectBase}/file/${encodeURIComponent(node.name)}`),
   }] : [];
   function changeContentLocale(next:string) {
     if(!locales.includes(next)||next===contentLocale) return;
@@ -724,15 +721,7 @@ export function RepoSidebar({ editorial = false, visualEditorUrl }: {
   const advanced = [extraContent, extraSettings, actionGroup, renderFlatGroup(t("Repozitář", "Repository"), repoTools)].filter(Boolean);
   const groups = [
     editorial && contentLanguage,
-    editorial && renderFlatGroup("", adminItems.filter(item => item.key === "prehled"), visualEditorUrl ? <>
-            {visualEditorUrl && <SidebarMenuItem>
-              <SidebarMenuButton asChild isActive={publicProjectPath(pathname) === visualEditorUrl}>
-                <Link href={visualEditorUrl} onClick={handleNavigation}>
-                  <PencilLine aria-hidden="true" /><span>{t("Vizuální editor", "Visual editor")}</span>
-                </Link>
-              </SidebarMenuButton>
-            </SidebarMenuItem>}
-    </> : undefined),
+    editorial && renderFlatGroup("", adminItems.filter(item => item.key === "prehled")),
     renderNavigationGroup(t("Obsah", "Content"), editorial ? editorialNavigation : contentNavigation, editorial ? [
     ...(inlineMedia ? mediaNavigation.map(node => ({ key: node.name, label: node.label || node.name, href: getNodeHref(node),
       icon: getNodeIcon(node), active: hasActiveDescendant(node) })) : []),

@@ -16,6 +16,15 @@ const legacyStaticRoutes: Record<string, string> = {
   "toto-je-prazdna-stranka-puvodni": "toto-je-prazdna-stranka",
 };
 
+// These Astro templates explicitly render their text through md(). Other
+// legacy page fields remain plain or structured as declared by the site.
+export function legacyMarkdownPageBody(repo: string, file?: string) {
+  return repo === "webs-obsah-do5minut" && (
+    file === "stranky/cs/informace-o-cookies-puvodni.json" ||
+    file === "stranky/cs/ochrana-osobnich-udaju-puvodni.json"
+  ) ? "text" : undefined;
+}
+
 export function staticPageUrl(navigation: SiteNavigation | undefined, file: string | undefined, repo?: string) {
   const site = websiteUrl(navigation?.url);
   const match = file?.match(/^stranky\/([a-z]{2}(?:-[a-z]{2})?)\/([a-z0-9][a-z0-9_-]*(?:\/[a-z0-9][a-z0-9_-]*)*)\.json$/);
@@ -30,6 +39,19 @@ export function staticPageUrl(navigation: SiteNavigation | undefined, file: stri
   return navigation.routes.some(route => route === path || route + "/" === path) ? new URL(path, site).href : null;
 }
 
-export function openAnnotations(path?: string) {
-  window.dispatchEvent(new CustomEvent("webs-open-chat", { detail: { annotations: true, path } }));
+export function annotationPath(path?: string) {
+  if (!path || !/^\/(?!\/)/.test(path) || path.includes("\\")) return undefined;
+  const parsed = URL.parse(path, "https://page.invalid");
+  return parsed?.origin === "https://page.invalid" ? parsed.pathname.replace(/\/+$/, "") || "/" : undefined;
+}
+
+export function annotationReviewUrl(value?: string) {
+  const url = websiteUrl(value);
+  if (!url) return;
+  url.hash = "annotations";
+  return url.href;
+}
+
+export function openAnnotations(path?: string, reviewUrl?: string, pageOnly = false) {
+  window.dispatchEvent(new CustomEvent("webs-open-chat", { detail: { annotations: true, path, reviewUrl, pageOnly } }));
 }

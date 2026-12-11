@@ -14,6 +14,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { useConfig } from "@/contexts/config-context";
 import { cn } from "@/lib/utils";
+import { annotationPath as normalizeAnnotationPath, annotationReviewUrl, websiteUrl } from "@/lib/webs/site-navigation";
 
 const CONTENT_REPO_PREFIX = "webs-obsah-";
 const POLL_OPEN_MS = 4000;
@@ -64,6 +65,8 @@ export function BotChat({ inline = false }: { inline?: boolean }) {
   const [open, setOpen] = useState(false);
   const [annotations, setAnnotations] = useState(false);
   const [annotationPath, setAnnotationPath] = useState<string>();
+  const [annotationReview, setAnnotationReview] = useState<string>();
+  const [annotationPageOnly, setAnnotationPageOnly] = useState(false);
   const [items, setItems] = useState<Item[]>([]);
   const [requests, setRequests] = useState<OpenRequest[]>([]);
   const [unread, setUnread] = useState(0);
@@ -176,10 +179,12 @@ export function BotChat({ inline = false }: { inline?: boolean }) {
 
   useEffect(() => {
     const openDraft = (event: Event) => {
-      const detail = (event as CustomEvent<{text?: string; annotations?: boolean; path?: string}>).detail;
+      const detail = (event as CustomEvent<{text?: string; annotations?: boolean; path?: string; reviewUrl?: string; pageOnly?: boolean}>).detail;
       if (typeof detail?.text === "string") setText(detail.text);
       setAnnotations(detail?.annotations === true);
-      setAnnotationPath(detail?.annotations ? detail.path : undefined);
+      setAnnotationPath(detail?.annotations ? normalizeAnnotationPath(detail.path) : undefined);
+      setAnnotationReview(detail?.annotations ? annotationReviewUrl(detail.reviewUrl) : undefined);
+      setAnnotationPageOnly(detail?.annotations === true && detail.pageOnly === true);
       setOpen(true);
     };
     window.addEventListener("webs-open-chat", openDraft);
@@ -187,9 +192,13 @@ export function BotChat({ inline = false }: { inline?: boolean }) {
   }, []);
 
   if (!enabledRepo || (!available && !open)) return null;
-  const annotatableRequests = requests.filter(request => request.annotation_url);
-  const pageRequests = annotationPath ? annotatableRequests.filter(request => request.annotation_path === annotationPath) : [];
-  const annotationRequests = annotationPath ? pageRequests : annotatableRequests;
+  const annotatableRequests = requests.flatMap(request => {
+    const url = websiteUrl(request.annotation_url);
+    return url ? [{ ...request, url: url.href }] : [];
+  });
+  const pageRequests = annotationPath ? annotatableRequests.filter(request => normalizeAnnotationPath(request.annotation_path) === annotationPath)
+    : annotationPageOnly ? [] : annotatableRequests;
+  const annotationRequests = pageRequests.filter(request => request.url !== annotationReview);
 
   return (
     <>
@@ -212,24 +221,30 @@ export function BotChat({ inline = false }: { inline?: boolean }) {
               <SheetDescription>{t("Vyberte náhled, který chcete připomínkovat.", "Choose a preview to annotate.")}</SheetDescription>
             </SheetHeader>
             <div className="space-y-2 overflow-auto p-4" aria-live="polite">
-              {error ? <p role="alert" className="text-sm text-destructive">{error}</p> : available === null ? (
+              {annotationReview && <Button asChild className="w-full justify-between">
+                <a href={annotationReview} target="_blank" rel="noreferrer">
+                  {t("Otevřít náhled s anotacemi", "Open preview with annotations")}<ExternalLink aria-hidden />
+                </a>
+              </Button>}
+              {!annotationReview && (error ? <p role="alert" className="text-sm text-destructive">{error}</p> : available === null ? (
                 <p className="text-sm text-muted-foreground">{t("Načítají se náhledy…", "Loading previews…")}</p>
-              ) : !annotationRequests.length ? (
+              ) : !annotationRequests.length && (
                 <div className="space-y-2">
-                  <p className="text-sm text-muted-foreground">{annotationPath
+                  <p className="text-sm text-muted-foreground">{annotationPath || annotationPageOnly
                     ? t("Pro tuto stránku není připravený náhled k anotování.", "No preview is ready for annotations on this page.")
                     : t("Pro tento web není připravený náhled k anotování.", "No preview is ready for annotations on this website.")}</p>
-                  {annotationPath && annotatableRequests.length > 0 && <Button type="button" variant="outline" onClick={() => setAnnotationPath(undefined)}>
-                    {t("Všechny náhledy webu", "All website previews")}
-                  </Button>}
+                  <p className="text-sm text-muted-foreground">{t("Anotace se píšou do schvalovacího náhledu, ne do formuláře editoru.", "Leave annotations on the approval preview, not in the editor form.")}</p>
                 </div>
-              ) : annotationRequests.map((request, index) => (
+              ))}
+              {annotationRequests.map((request, index) => (
                 <Button key={request.id} asChild variant="outline" className="w-full justify-between">
-                  <a href={request.annotation_url} target="_blank" rel="noreferrer">
-                    {request.kind} {annotationRequests.length > 1 ? `(${index + 1})` : ""}<ExternalLink aria-hidden="true" />
+                  <a href={request.url} target="_blank" rel="noreferrer">
+                    {t("Otevřít náhled s anotacemi", "Open preview with annotations")}{annotationRequests.length > 1 ? ` (${index + 1})` : ""}<ExternalLink aria-hidden="true" />
                   </a>
                 </Button>
               ))}
+              {(annotationPath || annotationPageOnly) && annotatableRequests.some(request => !annotationPath || normalizeAnnotationPath(request.annotation_path) !== annotationPath) &&
+                <Button type="button" variant="ghost" onClick={() => { setAnnotationPath(undefined); setAnnotationPageOnly(false); }}>{t("Všechny náhledy webu", "All website previews")}</Button>}
             </div>
           </> : <>
           <SheetHeader className="border-b p-4">

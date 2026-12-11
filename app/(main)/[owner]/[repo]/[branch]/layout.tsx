@@ -112,7 +112,7 @@ export default async function Layout({
 
   return (
     <ConfigProvider value={config}>
-      <RepoLayout visualPageEditor={process.env.WEBS_VISUAL_PAGE_EDITOR === "1"}>{errorMessage ? errorMessage : children}</RepoLayout>
+      <RepoLayout>{errorMessage ? errorMessage : children}</RepoLayout>
     </ConfigProvider>
   );
 }

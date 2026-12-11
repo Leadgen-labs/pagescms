@@ -246,21 +246,28 @@ test('pilot visual workspace saves a page reference and protects hidden menu edi
     for (const width of [1440, 390]) {
       const context = await browser.newContext({ viewport: { width, height: 900 }, locale: 'cs-CZ' });
       await context.route('**/*', route => route.request().url().startsWith(origin + '/') ? route.continue() : route.abort());
+      await context.route(url => url.origin === 'https://review.example.test' && url.pathname === '/review/visual-fixture', route =>
+        route.fulfill({ contentType: 'text/html; charset=utf-8', body: '<main id="annotations"><h1>Náhled k anotování</h1></main>' }));
       await context.addCookies(cookie.split('; ').map(part => {
         const index = part.indexOf('=');
         return { name: part.slice(0, index), value: part.slice(index + 1), url: origin };
       }));
       const page = await context.newPage();
       page.setDefaultTimeout(20000);
-      assert.ok((await page.goto(origin + '/demo/file/stranka-cs-index', { waitUntil: 'domcontentloaded', timeout: 90000 }))?.ok());
+      assert.ok((await page.goto(origin + '/demo/pages/cs', { waitUntil: 'domcontentloaded', timeout: 90000 }))?.ok());
+      await page.getByRole('link', { name: 'Úvodní stránka', exact: true }).click();
+      await page.waitForURL('**/demo/file/stranka-cs-index');
       const workspace = page.locator('section').filter({ has: page.getByRole('heading', { name: 'Úvodní stránka', exact: true }) }).first();
       const tool = workspace.getByRole('button', { name: 'Navigace', exact: true });
       const panel = page.locator('#visual-page-navigation');
       if (width === 1440) {
         await tool.waitFor();
-        assert.equal(await page.getByRole('link', { name: 'Vizuální editor', exact: true }).getAttribute('data-active'), 'true');
-        assert.notEqual(await page.getByRole('link', { name: 'Stránky', exact: true }).getAttribute('data-active'), 'true');
+        assert.equal(await page.getByRole('link', { name: 'Vizuální editor', exact: true }).count(), 0);
+        assert.equal(await page.getByRole('link', { name: 'Stránky', exact: true }).getAttribute('data-active'), 'true');
       }
+      await workspace.getByRole('button', { name: 'Formulář', exact: true, pressed: true }).waitFor();
+      await workspace.getByRole('button', { name: 'Vizuálně', exact: true }).click();
+      await workspace.getByRole('button', { name: 'Vizuálně', exact: true, pressed: true }).waitFor();
       await tool.click();
       await panel.getByRole('button', { name: 'Patička', exact: true }).click();
       await panel.getByText('Právní údaje', { exact: true }).waitFor();
@@ -288,9 +295,16 @@ test('pilot visual workspace saves a page reference and protects hidden menu edi
       assert.equal(await label.inputValue(), 'Rozepsaný odkaz ' + width);
       assert.ok(!(await events()).some(item => item.type === 'write' && item.file.startsWith('stranky/')));
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1));
-      await page.evaluate(() => window.addEventListener('webs-open-chat', event => { window.__annotationFixture = event.detail; }));
-      await workspace.getByRole('button', { name: 'Anotace', exact: true }).click();
-      assert.deepEqual(await page.evaluate(() => window.__annotationFixture), { annotations: true, path: '/' });
+      await workspace.getByRole('button', { name: 'Anotace na webu' }).click();
+      const sheet = page.getByRole('dialog', { name: 'Anotace k náhledům' });
+      const review = sheet.getByRole('link', { name: 'Otevřít náhled s anotacemi', exact: true });
+      assert.equal(await review.getAttribute('href'), 'https://review.example.test/review/visual-fixture?details=1#annotations');
+      const [preview] = await Promise.all([page.waitForEvent('popup'), review.click()]);
+      await preview.waitForURL('https://review.example.test/review/visual-fixture?details=1#annotations');
+      const marker = preview.locator('#annotations');
+      await marker.waitFor({ timeout: 10000 });
+      assert.equal(await marker.innerText(), 'Náhled k anotování');
+      await preview.close();
       await context.close();
     }
   } catch (error) {
@@ -468,12 +482,14 @@ test('real CMS renders the Statamic interface across desktop and mobile', { time
           const back = header.getByRole('link', { name: 'Zpět na seznam' });
           assert.equal(await back.getAttribute('href'), ['editor', 'draft'].includes(name) ? base + '/collection/blog-cs' : base + '/pages/cs');
           if (width === 1440) {
-            if (name === 'template') await header.getByRole('button', { name: 'Anotace', exact: true }).click();
-            else {
-              await header.getByRole('button', { name: /Další akce (?:článku|stránky)/ }).click();
-              await screen.getByRole('menuitem', { name: 'Anotace', exact: true }).click();
-            }
+            if (name === 'editor') await screen.locator('[data-editor-links]').getByRole('link', { name: 'Otevřít web', exact: true }).waitFor();
+            await header.getByRole('button', { name: 'Anotace na webu', exact: true }).click();
             await screen.getByRole('heading', { name: 'Anotace k náhledům' }).waitFor();
+            if (name === 'template' || name === 'editor') {
+              const sheet = screen.getByRole('dialog', { name: 'Anotace k náhledům' });
+              assert.equal(await sheet.getByRole('link', { name: 'Otevřít náhled s anotacemi', exact: true }).getAttribute('href'),
+                name === 'template' ? 'https://review.example.test/review/contact#annotations' : 'https://review.example.test/review/article#annotations');
+            }
             await screen.keyboard.press('Escape');
           }
           if (width === 390) {
@@ -752,8 +768,7 @@ test('real CMS renders the Statamic interface across desktop and mobile', { time
       await screen.getByRole('button', { name: 'Uložit soukromě' }).waitFor();
       assert.equal(await screen.locator('[data-editor-links] a[href^="https://quality.example.test"]').count(), 0);
       await screen.evaluate(() => window.addEventListener('webs-open-chat', event => { window.__privateAnnotationPath = event.detail.path ?? null; }));
-      await screen.locator('.cms-context-bar').getByRole('button', { name: 'Další akce článku' }).click();
-      await screen.getByRole('menuitem', { name: 'Anotace', exact: true }).click();
+      await screen.locator('.cms-context-bar').getByRole('button', { name: 'Anotace na webu', exact: true }).click();
       assert.equal(await screen.evaluate(() => window.__privateAnnotationPath), null);
       await context.close();
     }
