@@ -383,8 +383,10 @@ test('real CMS renders the Statamic interface across desktop and mobile', { time
           await list.getByRole('link', { name: 'Úvodní stránka' }).waitFor();
           assert.equal(await list.locator('a[href*="/file/stranka-"]').count(), 6);
           const contact = list.getByRole('link', { name: 'Kontakt', exact: true });
+          const editorialContact = base + '/collection/redakcni-stranky-cs/edit/' + encodeURIComponent(pagePath);
+          if (!legacy) await contact.and(list.locator(`[href="${editorialContact}"]`)).waitFor();
           assert.deepEqual((await contact.evaluateAll(links => links.map(link => link.getAttribute('href')))).sort(),
-            [base + '/file/stranka-cs-kontakt', ...(!legacy ? [base + '/collection/redakcni-stranky-cs/edit/' + encodeURIComponent(pagePath)] : [])].sort());
+            [base + '/file/stranka-cs-kontakt', ...(!legacy ? [editorialContact] : [])].sort());
           assert.equal(await screen.getByRole('link', { name: 'Nová stránka', exact: true }).count(), legacy ? 0 : 1);
           assert.equal(await screen.getByRole('button', { name: 'Pevné stránky', exact: true }).count(), 0);
           if (width > 767) assert.equal(await screen.getByRole('link', { name: 'Stránky', exact: true }).getAttribute('href'), base + '/pages/cs');
