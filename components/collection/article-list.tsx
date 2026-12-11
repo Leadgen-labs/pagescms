@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import {
   ChevronLeft,
   ChevronRight,
@@ -32,7 +33,8 @@ import {
 } from "./article-list-model";
 
 const PAGE_SIZE = 25;
-const FILTERS: ArticleFilter[] = ["all", "draft", "private", "scheduled", "published", "undated"];
+const STATUS_TABS: ArticleFilter[] = ["all", "draft", "private", "scheduled", "published"];
+const FILTERS: ArticleFilter[] = [...STATUS_TABS, "undated"];
 const STATUS_DOT = {
   draft: "bg-[#858590]", private: "bg-[#858590]",
   template: "bg-[#858590]", undated: "bg-[#b67418] dark:bg-[#e9b46b]",
@@ -41,7 +43,6 @@ const STATUS_DOT = {
 
 type ArticleListProps = {
   name: string;
-  scheduledOnly?: boolean;
   defaultPageLocale?: string;
   entries: ArticleCollectionEntry[];
   authorOptions?: unknown;
@@ -61,13 +62,14 @@ type ArticleListProps = {
 
 export function ArticleList({
   name, entries, authorOptions, editHref, addHref, onFolder, onDelete, onRename, canCreate, canDelete,
-  canRename, loading, refreshing, error, onRefresh, scheduledOnly = false, defaultPageLocale,
+  canRename, loading, refreshing, error, onRefresh, defaultPageLocale,
 }: ArticleListProps) {
   const { language, t } = useLanguage();
-  const [filter, setFilter] = useState<ArticleFilter>("all");
-  const activeFilter = scheduledOnly ? "scheduled" : filter;
+  const status = useSearchParams().get("status");
+  const filter = FILTERS.find(value => value === status) ?? "all";
   const [query, setQuery] = useState("");
-  const [sort, setSort] = useState<ArticleSort>(scheduledOnly ? "oldest" : "newest");
+  const [sortPreference, setSort] = useState<ArticleSort>();
+  const sort = sortPreference ?? (filter === "scheduled" ? "oldest" : "newest");
   const [page, setPage] = useState(0);
   const [now, setNow] = useState(pragueDateTime);
   useEffect(() => {
@@ -76,8 +78,8 @@ export function ArticleList({
   }, []);
 
   const { rows, counts } = useMemo(
-    () => selectArticleRows(entries, { now, filter: activeFilter, query, sort, locale: language }),
-    [entries, now, activeFilter, query, sort, language],
+    () => selectArticleRows(entries, { now, filter, query, sort, locale: language }),
+    [entries, now, filter, query, sort, language],
   );
   const dateFormatter = useMemo(
     () => new Intl.DateTimeFormat(language === "cs" ? "cs-CZ" : "en-GB", {
@@ -90,8 +92,8 @@ export function ArticleList({
     all: t("Vše", "All"),
     draft: t("Koncepty", "Drafts"),
     private: t("Soukromé", "Private"),
-    scheduled: t("Naplánované", "Scheduled"),
-    published: t("Zveřejněné", "Published"),
+    scheduled: t("Plánované", "Scheduled"),
+    published: t("Publikované", "Published"),
     undated: t("Bez data vydání", "No publication date"),
   };
   const statusLabels = {
@@ -109,12 +111,11 @@ export function ArticleList({
   const shown = rows.slice(firstRow, firstRow + PAGE_SIZE);
   const hasFilters = filter !== "all" || !!query.trim();
   const clearFilters = () => {
-    setFilter("all");
+    changeFilter("all");
     setQuery("");
-    setPage(0);
   };
   const isPage = name.startsWith("redakcni-stranky-");
-  const showDate = !isPage || scheduledOnly;
+  const showDate = !isPage || filter === "scheduled";
   const pageLocale = isPage ? name.slice("redakcni-stranky-".length) : null;
   const newArticle = isPage ? t("Nová stránka", "New page") : t("Nový článek", "New article");
   const refresh = t("Obnovit seznam", "Refresh list");
@@ -127,24 +128,27 @@ export function ArticleList({
   if (Array.isArray(authorOptions)) for (const option of authorOptions) {
     if (option && typeof option.value === "string" && typeof option.label === "string") authorLabels.set(option.value, option.label);
   }
-  const changeFilter = (value: ArticleFilter) => { setFilter(value); setPage(0); };
-  const Heading = scheduledOnly ? "h2" : "h1";
-  const headingId = scheduledOnly ? `scheduled-${name}` : "articles-heading";
-  const total = scheduledOnly ? counts.scheduled : counts.all;
+  function changeFilter(value: ArticleFilter) {
+    const url = new URL(window.location.href);
+    if (value === "all") url.searchParams.delete("status");
+    else url.searchParams.set("status", value);
+    window.history.replaceState(null, "", url);
+    setPage(0);
+  }
 
   return (
-    <section className="cms-collection" aria-labelledby={headingId}>
+    <section className="cms-collection" aria-labelledby="articles-heading">
       <div className="cms-title-row cms-collection-heading">
-        <Heading id={headingId} className={scheduledOnly ? "text-lg font-semibold" : "cms-page-heading"}>{!scheduledOnly && (isPage ? <FileText aria-hidden /> : <Newspaper aria-hidden />)}{isPage ? t("Stránky", "Pages") : t("Články", "Articles")}</Heading>
+        <h1 id="articles-heading" className="cms-page-heading">{isPage ? <FileText aria-hidden /> : <Newspaper aria-hidden />}{isPage ? t("Stránky", "Pages") : t("Články", "Articles")}</h1>
         {canCreate && addHref && (
           <Button asChild className="h-10">
             <Link href={addHref}><Plus aria-hidden />{newArticle}</Link>
           </Button>
         )}
       </div>
-      {!scheduledOnly && <div className="cms-tabs" role="group" aria-label={t("Stav obsahu", "Content status")}>
-        {(["all", "draft", "published"] as const).map(value => <button key={value} type="button" aria-pressed={filter === value} onClick={() => changeFilter(value)}>{filterLabels[value]}</button>)}
-      </div>}
+      <div className="cms-tabs" role="group" aria-label={t("Stav obsahu", "Content status")}>
+        {STATUS_TABS.map(value => <button key={value} type="button" aria-pressed={filter === value} onClick={() => changeFilter(value)}>{filterLabels[value]}</button>)}
+      </div>
 
       <div className="@container/list">
         <div className="cms-collection-toolbar" data-collection-filters>
@@ -159,12 +163,12 @@ export function ArticleList({
               className="h-10 bg-background pl-9"
             />
           </div>
-          {!scheduledOnly && <select value={filter} onChange={(event) => changeFilter(event.target.value as ArticleFilter)}
+          <select value={filter} onChange={(event) => changeFilter(event.target.value as ArticleFilter)}
             aria-label={t("Stav publikace", "Publication status")} className="cms-select cms-collection-status">
             {FILTERS.map(value => <option value={value} key={value}>
               {value === "all" ? t("Všechny stavy", "All statuses") : filterLabels[value]}
             </option>)}
-          </select>}
+          </select>
           <select
             value={templatesOnly && sort === "newest" ? "title-asc" : sort}
             onChange={(event) => { setSort(event.target.value as ArticleSort); setPage(0); }}
@@ -172,8 +176,8 @@ export function ArticleList({
             className="cms-select cms-collection-sort"
           >
             {!templatesOnly && <>
-              <option value="newest">{scheduledOnly ? t("Nejpozdější vydání", "Latest release first") : t("Nejnovější", "Newest")}</option>
-              <option value="oldest">{scheduledOnly ? t("Nejdřívější vydání", "Soonest release first") : t("Nejstarší", "Oldest")}</option>
+              <option value="newest">{filter === "scheduled" ? t("Nejpozdější vydání", "Latest publication first") : t("Nejnovější", "Newest")}</option>
+              <option value="oldest">{filter === "scheduled" ? t("Nejdřívější vydání", "Earliest publication first") : t("Nejstarší", "Oldest")}</option>
             </>}
             <option value="title-asc">{t("Nadpis A–Z", "Title A–Z")}</option>
             <option value="title-desc">{t("Nadpis Z–A", "Title Z–A")}</option>
@@ -217,10 +221,10 @@ export function ArticleList({
               <TableHeader>
                 <TableRow>
                   <TableHead scope="col" className="px-4">{isPage ? t("Název", "Title") : t("Nadpis", "Title")}</TableHead>
-                  <TableHead scope="col" className={cn("hidden @min-[640px]/list:table-cell", isPage ? "w-[28%]" : "w-[26%]")}>{isPage ? t("Adresa", "Address") : t("Slug", "Slug")}</TableHead>
-                  <TableHead scope="col" className={cn("hidden @min-[640px]/list:table-cell", isPage ? "w-[31%]" : "w-[8rem]")}>{t("Stav", "Status")}</TableHead>
+                  <TableHead scope="col" className={cn("hidden @min-[640px]/list:table-cell", showDate ? "w-[26%]" : "w-[28%]")}>{isPage ? t("Adresa", "Address") : t("Slug", "Slug")}</TableHead>
+                  <TableHead scope="col" className={cn("hidden @min-[640px]/list:table-cell", showDate ? "w-[8rem]" : "w-[31%]")}>{t("Stav", "Status")}</TableHead>
                   {showAuthor && <TableHead scope="col" className="hidden w-[12%] @min-[820px]/list:table-cell">{t("Autor", "Author")}</TableHead>}
-                  {showDate && <TableHead scope="col" className="hidden w-[9.5rem] @min-[640px]/list:table-cell">{scheduledOnly ? t("Vydání", "Publication") : t("Datum", "Date")}</TableHead>}
+                  {showDate && <TableHead scope="col" className="hidden w-[9.5rem] @min-[640px]/list:table-cell">{filter === "scheduled" ? t("Vydání", "Publication") : t("Datum", "Date")}</TableHead>}
                   {showActions && <TableHead scope="col" className="w-14 text-right"><span className="sr-only">{t("Akce", "Actions")}</span></TableHead>}
                 </TableRow>
               </TableHeader>
@@ -293,9 +297,9 @@ export function ArticleList({
           ) : !error && (
             <div className="flex flex-col items-center gap-2 p-8 text-center sm:p-12">
               <FileText aria-hidden className="mb-1 size-6 text-muted-foreground" />
-              <p className="font-semibold">{hasFilters ? t("Žádné výsledky", "No results") : scheduledOnly
+              <h2 className="font-semibold">{filter === "scheduled" && !query.trim()
                 ? (isPage ? t("Žádné plánované stránky", "No scheduled pages") : t("Žádné plánované články", "No scheduled articles"))
-                : isPage ? t("Zatím žádné stránky", "No pages yet") : t("Zatím žádné články", "No articles yet")}</p>
+                : hasFilters ? t("Žádné výsledky", "No results") : isPage ? t("Zatím žádné stránky", "No pages yet") : t("Zatím žádné články", "No articles yet")}</h2>
             </div>
           )}
 
@@ -304,7 +308,7 @@ export function ArticleList({
             <div className="cms-table-footer">
               <p className="tabular-nums text-muted-foreground" role="status">
                 {shown.length > 0 && currentPage > 0 ? t(`${firstRow + 1}–${firstRow + shown.length} z ${rows.length}`, `${firstRow + 1}–${firstRow + shown.length} of ${rows.length}`)
-                  : t(`${shown.length} z ${total}${isPage ? "" : " článků"}`, `${shown.length} of ${total}${isPage ? "" : " articles"}`)}
+                  : t(`${shown.length} z ${counts[filter]}${isPage ? "" : " článků"}`, `${shown.length} of ${counts[filter]}${isPage ? "" : " articles"}`)}
               </p>
               {pageCount > 1 && (
                 <nav className="flex items-center gap-1" aria-label={t("Stránkování seznamu", "List pagination")}>

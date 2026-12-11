@@ -43,7 +43,7 @@ import { resolveContentOperations } from "@/lib/operations";
 import { publicProjectPath } from "@/lib/project-url";
 import { projectName } from "@/lib/project-name";
 import { editorialCollection } from "@/lib/editorial-article";
-import { useOptionalRepoHeader } from "@/components/repo/repo-header-context";
+import { useRepoHeader } from "@/components/repo/repo-header-context";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { ButtonGroup } from "@/components/ui/button-group";
 import {
@@ -177,8 +177,8 @@ const CollectionHeaderActions = memo(function CollectionHeaderActions({
   );
 });
 
-export function Collection({ name, path, templates, scheduledOnly = false, defaultPageLocale }: {
-  name: string; path?: string; templates?: ArticleCollectionEntry[]; scheduledOnly?: boolean; defaultPageLocale?: string;
+export function Collection({ name, path, templates, defaultPageLocale }: {
+  name: string; path?: string; templates?: ArticleCollectionEntry[]; defaultPageLocale?: string;
 }) {
   const ui = useUi();
   const [tableSearch, setTableSearch] = useState("");
@@ -202,7 +202,7 @@ export function Collection({ name, path, templates, scheduledOnly = false, defau
   if (schema.type !== "collection")
     throw new Error(`"${name}" is not a collection.`);
   const isArticleList = editorialCollection(config.repo, config.branch, name) &&
-    (scheduledOnly || (schema.fields?.some((field: { name: string; type: string }) => field.name === "body" && field.type === "rich-text") && schema.view?.layout !== "tree"));
+    schema.fields?.some((field: { name: string; type: string }) => field.name === "body" && field.type === "rich-text") && schema.view?.layout !== "tree";
   const operations = useMemo(() => resolveContentOperations({ schema }), [schema]);
   const canCreate = operations.create;
   const canRename = operations.rename;
@@ -1010,10 +1010,10 @@ export function Collection({ name, path, templates, scheduledOnly = false, defau
     ],
   );
 
-  useOptionalRepoHeader({
+  useRepoHeader({
     header: isArticleList && collectionPath === schema.path && collectionActions.length === 0 ? null : headerNode,
     ownsActions: isArticleList,
-  }, { enabled: !scheduledOnly });
+  });
 
   const isLoading =
     !swrCollectionData && !swrCollectionError && data.length === 0;
@@ -1024,7 +1024,6 @@ export function Collection({ name, path, templates, scheduledOnly = false, defau
         defaultPageLocale={defaultPageLocale}
         key={name + ":" + collectionPath}
         name={name}
-        scheduledOnly={scheduledOnly}
         entries={templates?.length ? [...data as ArticleCollectionEntry[], ...templates] : data as ArticleCollectionEntry[]}
         authorOptions={schema.fields?.find((field: { name?: string }) => field.name === "author")?.options?.values}
         addHref={publicProjectPath(addEntryHref)}
@@ -1034,7 +1033,7 @@ export function Collection({ name, path, templates, scheduledOnly = false, defau
         onFolder={handleNavigate}
         onDelete={handleDelete}
         onRename={handleRename}
-        canCreate={!scheduledOnly && canCreate && collectionPath === schema.path}
+        canCreate={canCreate && collectionPath === schema.path}
         canDelete={canDelete}
         canRename={canRename}
         loading={isLoading}

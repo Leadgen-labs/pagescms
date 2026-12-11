@@ -12,7 +12,7 @@ import {
 } from "react";
 import { useLanguage } from "@/contexts/language-context";
 import { LanguageSwitcher } from "@/components/webs/language-switcher";
-import { editorialLanguageMenu, editorialLocales, scheduledCollections, switchEditorialRoute } from "@/lib/webs/content-language";
+import { editorialLanguageMenu, editorialLocales, switchEditorialRoute } from "@/lib/webs/content-language";
 import { useContentLanguage } from "@/contexts/use-content-language";
 import Link from "next/link";
 import { internalProjectPath, publicProjectPath } from "@/lib/project-url";
@@ -73,7 +73,6 @@ import {
   ArrowDownUp,
   ArrowLeft,
   ArrowUpRight,
-  CalendarClock,
   ChevronRight,
   ChevronsUpDown,
   Database,
@@ -677,10 +676,6 @@ export function RepoSidebar({ editorial = false, visualEditorUrl }: {
       (publicProjectPath(pathname) !== visualEditorUrl && pages.templates.some(node =>
         pathname === `${projectBase}/file/${encodeURIComponent(node.name)}`)),
   }] : [];
-  const scheduledItem: NavItem[] = scheduledCollections(contentNavigation, contentLocale).length ? [{
-    key: "scheduled", label: t("Plánované", "Scheduled"), icon: <CalendarClock className="size-4" />,
-    href: `${projectBase}/scheduled/${contentLocale}`,
-  }] : [];
   function changeContentLocale(next:string) {
     if(!locales.includes(next)||next===contentLocale) return;
     const destination=switchEditorialRoute(pathname,projectBase,next,contentNavigation);
@@ -744,7 +739,7 @@ export function RepoSidebar({ editorial = false, visualEditorUrl }: {
     ...(blockRoute ? [{
       key:"opakovatelne-bloky",label:t("Opakovatelné bloky","Reusable blocks"),href:`${projectBase}/file/${blockRoute.name}`,icon:<FileStack className="size-4" />,
       active:pathname === `${projectBase}/file/bannery-clanku`,
-    }] : [])] : [], editorial ? [...pagesItem, ...scheduledItem] : []),
+    }] : [])] : [], editorial ? pagesItem : []),
     !inlineMedia && renderNavigationGroup(editorial ? t("Média", "Media") : t("Soubory", "Files"), mediaNavigation),
     editorial && renderFlatGroup(t("Poptávky", "Enquiries"), adminItems.filter((item) => item.key === "submissions" || item.key === "form-catalog")),
     editorial && renderFlatGroup(t("Správa webu", "Website management"), websiteTools),
