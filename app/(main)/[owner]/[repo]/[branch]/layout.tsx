@@ -1,4 +1,6 @@
 import { UiText } from "@/components/ui-text";
+import type { Metadata } from "next";
+import { cache } from "react";
 import { redirect } from "next/navigation";
 import { headers } from "next/headers";
 import { getConfig } from "@/lib/config-store";
@@ -6,16 +8,40 @@ import { ConfigProvider } from "@/contexts/config-context";
 import { RepoLayout } from "@/components/repo/repo-layout";
 import { getServerSession } from "@/lib/session-server";
 import { getToken } from "@/lib/token";
+import { projectName } from "@/lib/project-name";
+import type { User } from "@/types/user";
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty";
 import Link from "next/link";
 import { buttonVariants } from "@/components/ui/button";
+
+type BranchParams = Promise<{ owner: string; repo: string; branch: string }>;
+
+const getBranchConfig = cache(async (user: User, owner: string, repo: string, branch: string) => {
+  const { token } = await getToken(user, owner, repo);
+  return getConfig(owner, repo, branch, { getToken: async () => token });
+});
+
+export async function generateMetadata({ params }: { params: BranchParams }): Promise<Metadata> {
+  const { owner, repo, branch } = await params;
+  if (!repo.toLowerCase().startsWith("webs-obsah-")) return {};
+  const session = await getServerSession();
+  if (!session?.user) return {};
+
+  try {
+    const config = await getBranchConfig(session.user, owner, repo, decodeURIComponent(branch));
+    return { title: projectName(config?.repo ?? repo.toLowerCase(), config?.object) };
+  } catch {
+    // The branch layout handles access and configuration errors.
+    return {};
+  }
+}
 
 export default async function Layout({
   children,
   params,
 }: {
   children: React.ReactNode;
-  params: Promise<{ owner: string; repo: string; branch: string; }>;
+  params: BranchParams;
 }) {
   const { owner, repo, branch } = await params;
   const requestHeaders = await headers();
@@ -42,15 +68,7 @@ export default async function Layout({
   let errorMessage = null;
 
   try {
-    const { token } = await getToken(user, owner, repo);
-    const syncedConfig = await getConfig(
-      owner,
-      repo,
-      decodedBranch,
-      {
-        getToken: async () => token,
-      },
-    );
+    const syncedConfig = await getBranchConfig(user, owner, repo, decodedBranch);
 
     if (syncedConfig) {
       config = syncedConfig;

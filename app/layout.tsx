@@ -3,6 +3,7 @@ import { Providers } from "@/components/providers";
 import type { Metadata } from "next";
 import { Inter, JetBrains_Mono, Source_Serif_4 } from "next/font/google";
 import { getBaseUrl } from "@/lib/base-url";
+import { CMS_BRAND, formatDocumentTitle } from "@/lib/document-title";
 import { cn } from "@/lib/utils";
 import "./globals.css";
 import "./cms-interface.css";
@@ -28,8 +29,8 @@ const description = "The No-Hassle CMS for GitHub";
 export const metadata: Metadata = {
   metadataBase: new URL(appUrl),
   title: {
-    template: "%s | Pages CMS",
-    default: "Pages CMS",
+    template: formatDocumentTitle("%s"),
+    default: CMS_BRAND,
   },
   description,
   alternates: {

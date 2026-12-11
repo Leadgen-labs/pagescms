@@ -4,12 +4,8 @@ import { useLanguage } from "@/contexts/language-context";
 import { translateUiText } from "@/lib/ui-translations";
 import { useEffect } from "react";
 import { useOptionalConfig } from "@/contexts/config-context";
+import { formatDocumentTitle } from "@/lib/document-title";
 import { projectName } from "@/lib/project-name";
-
-const APP_TITLE = "Pages CMS";
-
-export const formatDocumentTitle = (title?: string | null) =>
-  title ? `${title} | ${APP_TITLE}` : APP_TITLE;
 
 export const formatRepoBranchTitle = (
   title: string,
@@ -28,12 +24,12 @@ export function DocumentTitle({
 }) {
   const { language } = useLanguage();
   const config = useOptionalConfig()?.config;
-  const displayTitle = config?.repo.startsWith("webs-obsah-") && title
-    ? title.replace(`${config.owner}/${config.repo}@${config.branch}`, projectName(config.repo, config.object))
-    : title;
+  const displayTitle = config?.repo.startsWith("webs-obsah-")
+    ? projectName(config.repo, config.object)
+    : title?.split(" | ").map(part => translateUiText(part, language)).join(" | ");
   useEffect(() => {
-    document.title = formatDocumentTitle(displayTitle?.split(" | ").map(part => translateUiText(part, language)).join(" | "));
-  }, [displayTitle, language]);
+    document.title = formatDocumentTitle(displayTitle);
+  }, [displayTitle]);
 
   return null;
 }

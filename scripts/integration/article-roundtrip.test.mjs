@@ -315,7 +315,11 @@ test('real CMS renders the Statamic interface across desktop and mobile', { time
   });
   const base = `/${repo.replace(/^webs-obsah-/, '')}`;
   const first = await request(base, { cookies: authCookie });
-  assert.equal(first.status, 200, `Fixture overview HTTP ${first.status} ${first.headers.get('location') ?? ''}\n${(await first.text()).slice(0,250)}\n${logs()}`);
+  const firstHtml = await first.text();
+  assert.equal(first.status, 200, `Fixture overview HTTP ${first.status} ${first.headers.get('location') ?? ''}\n${firstHtml.slice(0,250)}\n${logs()}`);
+  const websiteTitle = firstHtml.match(/<title>([^<]+)<\/title>/g)?.find(title => title.endsWith(' | Mobilut</title>'));
+  assert.ok(websiteTitle, 'Authenticated project metadata includes the website name and Mobilut');
+  if (!legacy) assert.equal(websiteTitle, '<title>quality-fixture | Mobilut</title>');
   const checks = [];
   const cases = [
     ['home', base, '[data-site-overview] h1', 'Kavárna U Mlýna'],
@@ -351,6 +355,11 @@ test('real CMS renders the Statamic interface across desktop and mobile', { time
         const result = await screen.goto(origin + url, { timeout: 90000, waitUntil: 'domcontentloaded' });
         assert.ok(result?.ok(), `${name}: HTTP ${result?.status()}`);
         await screen.locator(selector).filter({ hasText: title }).waitFor({ state: 'visible', timeout: 25000 });
+        if (['home', 'articles', 'pages'].includes(name)) {
+          await screen.waitForFunction(expected => document.title === expected, websiteTitle.slice(7, -8));
+          assert.ok(await screen.locator('head link[rel="icon"][href*="/icon.svg"]').count());
+        }
+        if (name === 'login') assert.equal(await screen.title(), 'Mobilut');
         if (name === 'articles') {
           const row = screen.getByRole('row').filter({ hasText: longTitle });
           const state = width <= 520 ? 'attached' : 'visible';
