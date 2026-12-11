@@ -52,6 +52,6 @@ export function annotationReviewUrl(value?: string) {
   return url.href;
 }
 
-export function openAnnotations(path?: string, reviewUrl?: string, pageOnly = false) {
-  window.dispatchEvent(new CustomEvent("webs-open-chat", { detail: { annotations: true, path, reviewUrl, pageOnly } }));
+export function openAnnotations(path?: string, reviewUrl?: string) {
+  window.dispatchEvent(new CustomEvent("webs-open-chat", { detail: { annotations: true, path, reviewUrl } }));
 }

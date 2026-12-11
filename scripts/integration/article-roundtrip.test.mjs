@@ -490,6 +490,11 @@ test('real CMS renders the Statamic interface across desktop and mobile', { time
               assert.equal(await sheet.getByRole('link', { name: 'Otevřít náhled s anotacemi', exact: true }).getAttribute('href'),
                 name === 'template' ? 'https://review.example.test/review/contact#annotations' : 'https://review.example.test/review/article#annotations');
             }
+            if (name === 'draft') {
+              const sheet = screen.getByRole('dialog', { name: 'Anotace k náhledům' });
+              const shared = sheet.getByRole('link', { name: 'Náhled webu · Úprava webu' });
+              assert.equal(await shared.getAttribute('href'), 'https://review.example.test/review/contact#annotations');
+            }
             await screen.keyboard.press('Escape');
           }
           if (width === 390) {

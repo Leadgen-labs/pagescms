@@ -35,7 +35,7 @@ type Item =
   | ({ kind: "bot"; key: string; used?: boolean } & BotMessage)
   | { kind: "note"; key: string; text: string; at: string };
 type OpenRequest = { id: string; kind: string; state_label: string; channel: string; preview_url?: string; annotation_url?: string; annotation_path?: string };
-type ChatResponse = { site: { slug: string; name: string }; messages: BotMessage[]; requests: OpenRequest[]; note?: string };
+type ChatResponse = { site: { slug: string; name: string }; messages: BotMessage[]; requests: OpenRequest[]; can_approve?: boolean; note?: string };
 
 const now = () => new Date().toISOString();
 
@@ -66,7 +66,7 @@ export function BotChat({ inline = false }: { inline?: boolean }) {
   const [annotations, setAnnotations] = useState(false);
   const [annotationPath, setAnnotationPath] = useState<string>();
   const [annotationReview, setAnnotationReview] = useState<string>();
-  const [annotationPageOnly, setAnnotationPageOnly] = useState(false);
+  const [canApprove, setCanApprove] = useState<boolean>();
   const [items, setItems] = useState<Item[]>([]);
   const [requests, setRequests] = useState<OpenRequest[]>([]);
   const [unread, setUnread] = useState(0);
@@ -109,6 +109,7 @@ export function BotChat({ inline = false }: { inline?: boolean }) {
       append([...fromBot, ...(data.note ? [{ kind: "note" as const, key: `note-${Date.now()}`, text: data.note, at: now() }] : [])]);
       if (fromBot.length && !openRef.current) setUnread((n) => n + fromBot.length);
       setRequests(data.requests ?? []);
+      setCanApprove(data.can_approve);
       return data;
     },
     [apiUrl, append],
@@ -179,12 +180,11 @@ export function BotChat({ inline = false }: { inline?: boolean }) {
 
   useEffect(() => {
     const openDraft = (event: Event) => {
-      const detail = (event as CustomEvent<{text?: string; annotations?: boolean; path?: string; reviewUrl?: string; pageOnly?: boolean}>).detail;
+      const detail = (event as CustomEvent<{text?: string; annotations?: boolean; path?: string; reviewUrl?: string}>).detail;
       if (typeof detail?.text === "string") setText(detail.text);
       setAnnotations(detail?.annotations === true);
       setAnnotationPath(detail?.annotations ? normalizeAnnotationPath(detail.path) : undefined);
       setAnnotationReview(detail?.annotations ? annotationReviewUrl(detail.reviewUrl) : undefined);
-      setAnnotationPageOnly(detail?.annotations === true && detail.pageOnly === true);
       setOpen(true);
     };
     window.addEventListener("webs-open-chat", openDraft);
@@ -196,9 +196,9 @@ export function BotChat({ inline = false }: { inline?: boolean }) {
     const url = websiteUrl(request.annotation_url);
     return url ? [{ ...request, url: url.href }] : [];
   });
-  const pageRequests = annotationPath ? annotatableRequests.filter(request => normalizeAnnotationPath(request.annotation_path) === annotationPath)
-    : annotationPageOnly ? [] : annotatableRequests;
-  const annotationRequests = pageRequests.filter(request => request.url !== annotationReview);
+  const pageRequests = annotatableRequests.filter(request => annotationPath && normalizeAnnotationPath(request.annotation_path) === annotationPath);
+  const otherRequests = annotatableRequests.filter(request => !pageRequests.includes(request));
+  const annotationRequests = [...pageRequests, ...otherRequests].filter(request => request.url !== annotationReview);
 
   return (
     <>
@@ -218,7 +218,7 @@ export function BotChat({ inline = false }: { inline?: boolean }) {
           {annotations ? <>
             <SheetHeader className="border-b p-4">
               <SheetTitle>{t("Anotace k náhledům", "Preview annotations")}</SheetTitle>
-              <SheetDescription>{t("Vyberte náhled, který chcete připomínkovat.", "Choose a preview to annotate.")}</SheetDescription>
+              <SheetDescription>{t("V náhledu můžete procházet web a přidávat připomínky.", "Browse the website in the preview and leave feedback.")}</SheetDescription>
             </SheetHeader>
             <div className="space-y-2 overflow-auto p-4" aria-live="polite">
               {annotationReview && <Button asChild className="w-full justify-between">
@@ -230,21 +230,24 @@ export function BotChat({ inline = false }: { inline?: boolean }) {
                 <p className="text-sm text-muted-foreground">{t("Načítají se náhledy…", "Loading previews…")}</p>
               ) : !annotationRequests.length && (
                 <div className="space-y-2">
-                  <p className="text-sm text-muted-foreground">{annotationPath || annotationPageOnly
-                    ? t("Pro tuto stránku není připravený náhled k anotování.", "No preview is ready for annotations on this page.")
-                    : t("Pro tento web není připravený náhled k anotování.", "No preview is ready for annotations on this website.")}</p>
-                  <p className="text-sm text-muted-foreground">{t("Anotace se píšou do schvalovacího náhledu, ne do formuláře editoru.", "Leave annotations on the approval preview, not in the editor form.")}</p>
+                  <p className="text-sm text-muted-foreground">{canApprove === false
+                    ? t("Náhledy s anotacemi jsou dostupné schvalovatelům webu.", "Website approvers can access previews with annotations.")
+                    : t("Web nemá otevřený schvalovací náhled.", "The website has no open approval preview.")}</p>
+                  {available && <Button type="button" variant="outline" onClick={() => setAnnotations(false)}>
+                    {t("Otevřít chat k webu", "Open website chat")}
+                  </Button>}
                 </div>
               ))}
-              {annotationRequests.map((request, index) => (
+              {annotationRequests.map(request => (
                 <Button key={request.id} asChild variant="outline" className="w-full justify-between">
                   <a href={request.url} target="_blank" rel="noreferrer">
-                    {t("Otevřít náhled s anotacemi", "Open preview with annotations")}{annotationRequests.length > 1 ? ` (${index + 1})` : ""}<ExternalLink aria-hidden="true" />
+                    {pageRequests.includes(request)
+                      ? t("Otevřít náhled s anotacemi", "Open preview with annotations")
+                      : `${t("Náhled webu", "Website preview")} · ${request.kind}`}
+                    <ExternalLink aria-hidden="true" />
                   </a>
                 </Button>
               ))}
-              {(annotationPath || annotationPageOnly) && annotatableRequests.some(request => !annotationPath || normalizeAnnotationPath(request.annotation_path) !== annotationPath) &&
-                <Button type="button" variant="ghost" onClick={() => { setAnnotationPath(undefined); setAnnotationPageOnly(false); }}>{t("Všechny náhledy webu", "All website previews")}</Button>}
             </div>
           </> : <>
           <SheetHeader className="border-b p-4">
