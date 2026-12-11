@@ -24,6 +24,16 @@ test('static page links use deployed website paths and skip shared content and m
   assert.equal(staticPageUrl({ ...site, url: 'https://user@example.test/' }, 'stranky/cs/index.json'), null);
 });
 
+test('do5minut legacy source aliases only resolve if the site exposes the real route', () => {
+  const site = { url: 'https://do5minut.cz', defaultLocale: 'cs',
+    routes: ['/informace-o-cookies/', '/odeslani-zadosti', '/home-sections/'] };
+  assert.equal(staticPageUrl(site, 'stranky/cs/informace-o-cookies-puvodni.json', 'webs-obsah-do5minut'), 'https://do5minut.cz/informace-o-cookies/');
+  assert.equal(staticPageUrl(site, 'stranky/cs/odeslani-zadosti-puvodni.json', 'webs-obsah-do5minut'), 'https://do5minut.cz/odeslani-zadosti/');
+  assert.equal(staticPageUrl(site, 'stranky/cs/home-sections.json', 'webs-obsah-do5minut'), null);
+  assert.equal(staticPageUrl(site, 'stranky/cs/informace-o-cookies-puvodni.json', 'webs-obsah-another'), null);
+  assert.equal(staticPageUrl({ ...site, routes: [] }, 'stranky/cs/odeslani-zadosti-puvodni.json', 'webs-obsah-do5minut'), null);
+});
+
 test('short overview, access section, nested entries and other projects round-trip', () => {
   for (const [short, internal] of [['/kesek',base+'/prehled'],['/kesek/pristupy',base+'/collaborators'],['/kesek/collection/blog/cs/clanek.md',base+'/collection/blog/cs/clanek.md'],['/kesek/media/default',base+'/media/default'],['/demo/submissions','/leadgen-labs-cz/webs-obsah-demo/main/submissions'],['/nevolame','/leadgen-labs-cz/webs-obsah-nevolame/main/prehled']]) {
     assert.equal(internalProjectPath(short), internal);
