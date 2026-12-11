@@ -117,7 +117,7 @@ export function ReusableBlockEditor({ name, path, textField }: { name: string; p
   }
 
   if (!editing) return <section className="mx-auto max-w-4xl space-y-4">
-    <div className="flex items-center justify-between gap-3"><h1 className="text-xl font-semibold">{kind}</h1>
+    <div className="cms-title-row"><h1 className="cms-page-heading">{kind}</h1>
       <Button type="button" disabled={!data} onClick={() => open(-1)}><Plus aria-hidden />{banners ? t("Nový banner","New banner") : t("Nový blok","New block")}</Button>
     </div>
     {notice && <p role="status" className="text-sm text-muted-foreground">{notice}</p>}
@@ -137,7 +137,7 @@ export function ReusableBlockEditor({ name, path, textField }: { name: string; p
         <div className="flex flex-wrap items-center gap-3">
           <Button type="button" size="icon-sm" variant="ghost" aria-label={t("Zpět na seznam","Back to list")}
             disabled={busy} onClick={() => dirty ? setConfirm("leave") : close()}><ArrowLeft aria-hidden="true" /></Button>
-          <h1 className="min-w-0 flex-1 wrap-anywhere text-xl font-semibold">{values.nazev || (banners ? t("Nový banner","New banner") : t("Nový blok","New block"))}</h1>
+          <h1 className="cms-page-heading min-w-0 flex-1 wrap-anywhere">{values.nazev || (banners ? t("Nový banner","New banner") : t("Nový blok","New block"))}</h1>
           <Button type="button" variant="outline" disabled={busy} onClick={() => void togglePreview().catch(problem=>setProblem(String(problem)))}>
             {preview ? <Pencil aria-hidden="true" /> : <Eye aria-hidden="true" />}{preview?t("Upravit blok","Edit block"):t("Náhled bloku","Preview block")}
           </Button>
@@ -171,7 +171,7 @@ export function ReusableBlockEditor({ name, path, textField }: { name: string; p
           </div>
         </section>)}
         <fieldset disabled={busy} className={preview ? "hidden" : "grid min-w-0 items-start gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]"}>
-          <div className="min-w-0 space-y-4 rounded-xl border bg-card p-4">
+          <div className="cms-panel space-y-4 p-4">
             <label className="grid gap-1 text-sm font-medium">{t("Interní název","Internal name")}<Input {...form.register("nazev")} /></label>
             {(!banners || values.text) && <div className="min-w-0 space-y-2">
               <h2 className="text-sm font-medium">{t("Obsah bloku","Block content")}</h2>

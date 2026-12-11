@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import { fork } from 'node:child_process';
 import { createHash, randomBytes } from 'node:crypto';
 import { once } from 'node:events';
-import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -13,12 +14,12 @@ import { drizzle } from 'drizzle-orm/pglite';
 import { migrate } from 'drizzle-orm/pglite/migrator';
 import YAML from 'yaml';
 import sharp from 'sharp';
-import { botOrigin, botSecret, localizedPaths, owner, publishedAt, repo } from './provider-fixture.mjs';
+import { botOrigin, botSecret, localizedPaths, owner, pagePath, publishedAt, repo } from './provider-fixture.mjs';
 
 const root = fileURLToPath(new URL('../..', import.meta.url));
 const digest = value => createHash('sha256').update(value).digest('hex').slice(0, 32);
 
-async function startCms(t) {
+async function startCms(t, { admin = false } = {}) {
   const tmp = await mkdtemp(join(tmpdir(), 'cms-quality-'));
   const trace = join(tmp, 'provider.ndjson');
   const dist = `.next/quality-fixture-${process.pid}-${randomBytes(4).toString('hex')}`;
@@ -48,6 +49,7 @@ async function startCms(t) {
       AUTH_SECRET: randomBytes(32).toString('hex'), CRYPTO_KEY: randomBytes(32).toString('base64'),
       GITHUB_APP_CLIENT_ID: 'fixture-client', GITHUB_APP_CLIENT_SECRET: 'fixture-client-secret',
       WEBS_BOT_URL: botOrigin, WEBS_BOT_FALLBACK_URL: '', WEBS_BOT_SECRET: botSecret,
+      ...(admin ? { ADMIN_EMAILS: 'reader@example.test' } : {}),
       CMS_TEST_TRACE: trace, CMS_TEST_DIST_DIR: dist, NEXT_TELEMETRY_DISABLED: '1',
     },
   });
@@ -66,7 +68,7 @@ async function startCms(t) {
       body: body === undefined ? undefined : JSON.stringify(body) });
   }
   return {
-    request, db, logs: () => logs,
+    origin, request, db, logs: () => logs,
     events: async () => {
       const entries = await readFile(trace, 'utf8').catch(error => {
         if (error.code === 'ENOENT') return '';
@@ -197,6 +199,104 @@ test('authenticated CMS saves a localized article and dispatches the same reposi
     assert.deepEqual(trace.filter(event => event.type === 'write').map(event => event.file), [mediaPath, localizedPaths.en]);
     assert.deepEqual(trace.filter(event => event.type === 'signed-receipt').map(event => event.revision), [saved.revision, en.revision, saved.revision]);
     assert.ok(!trace.some(event => event.type === 'unexpected'), JSON.stringify(trace.filter(event => event.type === 'unexpected')));
+  } catch (error) {
+    t.diagnostic(logs());
+    throw error;
+  }
+});
+
+test('real CMS renders the Statamic interface across desktop and mobile', { timeout: 360000, skip: !process.env.CMS_VISUAL_OUTPUT }, async t => {
+  const { origin, request, logs } = await startCms(t, { admin: true });
+  const { chromium } = createRequire(import.meta.url)(process.env.CMS_VISUAL_PLAYWRIGHT || 'playwright');
+  const browser = await chromium.launch({ executablePath: process.env.CMS_VISUAL_BROWSER, headless: true });
+  t.after(() => browser.close());
+  const output = process.env.CMS_VISUAL_OUTPUT;
+  await mkdir(output, { recursive: true });
+  const authCookie = await signIn(request, 'editor');
+  const adminCookie = await signIn(request, 'reader');
+  const browserCookies = header => header.split('; ').map(part => {
+    const index = part.indexOf('=');
+    return { name: part.slice(0, index), value: part.slice(index + 1), url: origin };
+  });
+  const base = `/${repo.replace(/^webs-obsah-/, '')}`;
+  const first = await request(base, { cookies: authCookie });
+  assert.equal(first.status, 200, `Fixture overview HTTP ${first.status} ${first.headers.get('location') ?? ''}\n${(await first.text()).slice(0,250)}\n${logs()}`);
+  const checks = [];
+  const cases = [
+    ['home', base, '[data-site-overview] h1', 'Kavárna U Mlýna'],
+    ['articles', base + '/collection/blog-cs', '#articles-heading', 'Články'],
+    ['editor', base + '/collection/blog-cs/edit/' + encodeURIComponent(localizedPaths.cs), '[data-editor-section="content"] h2', 'Hlavní obsah'],
+    ['pages', base + '/collection/redakcni-stranky-cs', '#articles-heading', 'Stránky'],
+    ['page', base + '/collection/redakcni-stranky-cs/edit/' + encodeURIComponent(pagePath), '[data-editor-section="content"] h2', 'Hlavní obsah'],
+    ['media', base + '/media/default', '.cms-page-heading', 'Média'],
+    ['admin', '/admin/weby', '[data-cms-portfolio] h1', 'Portfolio webů'],
+    ['login', '/sign-in', '[data-cms-login] h1', 'Přihlášení'],
+  ];
+  try {
+    for (const width of [1440, 390, 320]) {
+      const context = await browser.newContext({ viewport: { width, height: width > 500 ? 960 : 840 }, colorScheme: 'light', locale: 'cs-CZ' });
+      await context.route('**/*', route => route.request().url().startsWith(origin + '/') ? route.continue() : route.abort());
+      await context.addCookies(browserCookies(authCookie));
+      const screen = await context.newPage();
+      screen.setDefaultTimeout(20000);
+      screen.on('response', response => {
+        if (response.status() >= 300 && response.status() < 400 && response.request().isNavigationRequest()) t.diagnostic(`Redirect ${response.status()} ${response.url()} -> ${response.headers().location}`);
+      });
+      for (const [name, url, selector, title] of cases) {
+        t.diagnostic(`Visual check: ${name} at ${width}px`);
+        if (name === 'admin' || name === 'login') await context.clearCookies();
+        if (name === 'admin') await context.addCookies(browserCookies(adminCookie));
+        const result = await screen.goto(origin + url, { timeout: 90000, waitUntil: 'domcontentloaded' });
+        assert.ok(result?.ok(), `${name}: HTTP ${result?.status()}`);
+        await screen.locator(selector).filter({ hasText: title }).waitFor({ state: 'visible', timeout: 25000 });
+        if (name === 'articles') await screen.getByText('Původní případová studie', { exact: true }).waitFor();
+        if (name === 'pages') await screen.getByText('Kontakt', { exact: true }).waitFor();
+        if (name === 'media') await screen.getByText('kavarna.png', { exact: true }).waitFor();
+        await screen.evaluate(() => document.fonts.ready);
+        const layout = await screen.evaluate(() => {
+          const bar = document.querySelector('[data-cms-chrome]');
+          const pane = document.querySelector('.cms-workspace');
+          const editor = document.querySelector('#entry-form');
+          return { width: document.documentElement.scrollWidth,
+            chrome: bar ? getComputedStyle(bar).backgroundColor : null,
+            paneX: pane ? Math.round(pane.getBoundingClientRect().x) : null,
+            columns: editor ? getComputedStyle(editor).gridTemplateColumns.split(' ').length : null,
+          };
+        });
+        await screen.screenshot({ path: join(output, `${name}-${width}.png`), animations: 'disabled' });
+        assert.ok(layout.width <= width + 1, `${name}: ${layout.width}px at ${width}px`);
+        if (name !== 'login') {
+          assert.equal(layout.chrome, 'rgb(37, 37, 39)', `${name}: themed top bar`);
+          assert.equal(layout.paneX, width > 767 ? 192 : 5, `${name}: workspace inset ${layout.paneX}px at ${width}px`);
+        }
+        if (name === 'editor' || name === 'page') assert.equal(layout.columns, width > 767 ? 2 : 1);
+        checks.push({ name, width, ...layout });
+        if (name === 'home' && width === 1440) {
+          const theme = screen.getByRole('button', { name: 'Přepnout režim zobrazení' });
+          await theme.click();
+          await screen.waitForFunction(() => document.documentElement.classList.contains('dark'));
+          assert.equal(await screen.locator('[data-cms-chrome]').evaluate(el => getComputedStyle(el).backgroundColor), 'rgb(22, 22, 25)');
+          await screen.screenshot({ path: join(output, 'home-dark-1440.png'), animations: 'disabled' });
+          await theme.click();
+          await screen.waitForFunction(() => document.documentElement.classList.contains('light'));
+        }
+        if (name === 'home' && width < 500) {
+          await screen.locator('[data-slot="sidebar-trigger"]').click();
+          const navigation = screen.locator('[data-mobile="true"][data-sidebar="sidebar"]');
+          await navigation.getByRole('combobox', { name: 'Jazyk obsahu' }).waitFor();
+          await screen.keyboard.press('Escape');
+          await navigation.waitFor({ state: 'hidden' });
+        }
+        if (name === 'media' && width === 1440) {
+          const grid = screen.getByRole('button', { name: 'Karty' });
+          await grid.click();
+          assert.equal(await grid.getAttribute('aria-pressed'), 'true');
+          await screen.getByText('kavarna.png', { exact: true }).waitFor();
+        }
+      }
+      await context.close();
+    }
+    await writeFile(join(output, 'checks.json'), JSON.stringify(checks, null, 2));
   } catch (error) {
     t.diagnostic(logs());
     throw error;

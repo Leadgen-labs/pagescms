@@ -59,6 +59,7 @@ import {
   File,
   Folder,
   FolderPlus,
+  Images,
   LayoutGrid,
   List,
   Search,
@@ -599,8 +600,11 @@ const MediaView = ({
   }, [handleNavigate, mediaConfig.input, mediaConfig.label, mediaConfig.name, path, usePageHeader]);
 
   const headerNode = useMemo(() => (
-    <div className="flex items-center justify-between gap-x-2">
-      <div className="min-w-0 truncate overflow-hidden">{breadcrumbNode}</div>
+    <div className="cms-title-row">
+      <div className="min-w-0">
+        <h1 className="cms-page-heading"><Images aria-hidden />{mediaConfig.label || t("Média", "Media")}</h1>
+        {path !== mediaConfig.input && <div className="mt-1 truncate">{breadcrumbNode}</div>}
+      </div>
       <MediaUpload media={mediaConfig.name} path={path} onUpload={handleUpload} extensions={filteredExtensions}>
         <MediaHeaderActions
           actionNode={mediaActions.length > 0 ? (
@@ -625,10 +629,10 @@ const MediaView = ({
         />
       </MediaUpload>
     </div>
-  ), [breadcrumbNode, config.branch, config.owner, config.repo, filteredExtensions, handleFolderCreate, handleUpload, mediaActions, mediaConfig.input, mediaConfig.label, mediaConfig.name, mediaConfig.output, path]);
+  ), [breadcrumbNode, config.branch, config.owner, config.repo, filteredExtensions, handleFolderCreate, handleUpload, mediaActions, mediaConfig.input, mediaConfig.label, mediaConfig.name, mediaConfig.output, path, t]);
 
   useOptionalRepoHeader(
-    { header: headerNode },
+    { header: headerNode, ownsActions: true },
     { enabled: usePageHeader },
   );
 
@@ -711,24 +715,24 @@ const MediaView = ({
         {!onSelect && <div role="group" aria-label={t("Zobrazení médií", "Media view")} className="mb-4 flex flex-wrap items-center gap-2">
           <label className="relative min-w-40 flex-1 sm:max-w-sm">
             <Search aria-hidden="true" className="pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-            <Input type="search" className="ps-9" placeholder={t("Hledat soubory", "Search files")} aria-label={t("Hledat soubory", "Search files")} value={mediaQuery} onChange={event => setMediaQuery(event.target.value)} />
+            <Input type="search" className="h-10 ps-9" placeholder={t("Hledat soubory", "Search files")} aria-label={t("Hledat soubory", "Search files")} value={mediaQuery} onChange={event => setMediaQuery(event.target.value)} />
           </label>
-          <select className="min-h-9 rounded-md border bg-background px-2.5 text-sm" aria-label={t("Typ souboru", "File type")} value={mediaFilter} onChange={event => setMediaFilter(event.target.value)}>
+          <select className="cms-select" aria-label={t("Typ souboru", "File type")} value={mediaFilter} onChange={event => setMediaFilter(event.target.value)}>
             <option value="all">{t("Všechny typy", "All types")}</option>
             <option value="images">{t("Obrázky", "Images")}</option>
             <option value="documents">{t("Ostatní soubory", "Other files")}</option>
             <option value="folders">{t("Složky", "Folders")}</option>
           </select>
-          <select className="min-h-9 rounded-md border bg-background px-2.5 text-sm" aria-label={t("Řazení médií", "Sort media")} value={mediaSort} onChange={event => setMediaSort(event.target.value)}>
+          <select className="cms-select" aria-label={t("Řazení médií", "Sort media")} value={mediaSort} onChange={event => setMediaSort(event.target.value)}>
             <option value="name">{t("Název A–Z", "Name A–Z")}</option>
             <option value="reverse">{t("Název Z–A", "Name Z–A")}</option>
             <option value="size">{t("Největší", "Largest first")}</option>
           </select>
           <div className="flex gap-1 sm:ms-auto">
-            <Button type="button" size="sm" variant={mediaLayout === "list" ? "secondary" : "outline"} aria-pressed={mediaLayout === "list"} onClick={() => chooseLayout("list")}>
+            <Button type="button" className="h-10" variant={mediaLayout === "list" ? "secondary" : "outline"} aria-pressed={mediaLayout === "list"} onClick={() => chooseLayout("list")}>
               <List aria-hidden="true" />{t("Seznam", "List")}
             </Button>
-            <Button type="button" size="sm" variant={mediaLayout === "grid" ? "secondary" : "outline"} aria-pressed={mediaLayout === "grid"} onClick={() => chooseLayout("grid")}>
+            <Button type="button" className="h-10" variant={mediaLayout === "grid" ? "secondary" : "outline"} aria-pressed={mediaLayout === "grid"} onClick={() => chooseLayout("grid")}>
               <LayoutGrid aria-hidden="true" />{t("Karty", "Grid")}
             </Button>
           </div>
@@ -736,7 +740,7 @@ const MediaView = ({
         {isLoading
           ? loadingSkeleton
           : gridItems.length > 0
-            ? !onSelect && mediaLayout === "list" ? <div className="rounded-xl border bg-card">
+            ? !onSelect && mediaLayout === "list" ? <div className="cms-well"><div className="cms-table">
               <Table className="table-fixed">
                 <TableHeader className="bg-muted/40"><TableRow>
                   <TableHead scope="col" className="px-3">{t("Název", "Name")}</TableHead>
@@ -767,7 +771,7 @@ const MediaView = ({
                   </FileOptions>}</TableCell>
                 </TableRow>)}</TableBody>
               </Table>
-            </div> : <ul className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-8 p-1">
+            </div><p className="px-4 py-3 text-xs text-muted-foreground" role="status">{t(`Soubory: ${gridItems.length}`, `Files: ${gridItems.length}`)}</p></div> : <ul className="grid grid-cols-2 gap-3 p-1 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5">
                 {gridItems.map(({ item, isImage, displaySize }) =>
                   <li key={item.path}>
                     {item.type === "dir"

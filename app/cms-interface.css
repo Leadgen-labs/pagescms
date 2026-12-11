@@ -1,0 +1,191 @@
+/* Shared layout for the approved Statamic-inspired interface. See docs/cms-interface.md. */
+.cms-chrome {
+  position: sticky;
+  top: 0;
+  z-index: 40;
+  display: flex;
+  align-items: center;
+  flex: none;
+  gap: 12px;
+  height: 56px;
+  padding-inline: 20px;
+  background: var(--cms-chrome);
+  color: var(--cms-chrome-text);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.cms-breadcrumbs,
+.cms-brand,
+.cms-crumb-context,
+.cms-crumb-current,
+.cms-chrome-actions {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 9px;
+}
+.cms-breadcrumbs { flex: 1; }
+.cms-chrome-actions { flex: none; }
+.cms-brand { flex: none; white-space: nowrap; }
+.cms-brand:hover { text-decoration: underline; text-underline-offset: 3px; }
+.cms-crumb-divider { color: #b0b0ba; }
+.cms-crumb-context { max-width: 30%; }
+.cms-crumb-current, .cms-crumb-current > span:last-child { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.cms-project-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 32px;
+  min-width: 0;
+  padding-inline: 5px;
+  border-radius: 6px;
+}
+.cms-project-switch > span { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.cms-project-switch:hover, .cms-chrome .cms-chrome-control:hover { background: rgb(255 255 255 / 11%); color: inherit; }
+.cms-chrome .cms-chrome-control {
+  display: inline-grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 6px;
+  color: inherit;
+}
+.cms-mark, .cms-account { display: inline-grid; flex: none; place-items: center; }
+.cms-mark {
+  width: 23px;
+  height: 23px;
+  color: #252527;
+  border-radius: 6px;
+  background: var(--cms-mark);
+}
+.cms-account {
+  width: 28px;
+  height: 28px;
+  color: #352274;
+  border-radius: 7px;
+  background: var(--cms-avatar);
+  font-size: 11px;
+  letter-spacing: .01em;
+}
+.cms-chrome :focus-visible { outline: 2px solid #a2c9ff; outline-offset: 2px; }
+
+.cms-project {
+  --cms-top: 56px;
+  flex-direction: column;
+  background: var(--cms-shell);
+  font-size: 14px;
+}
+.cms-shell-body { display: flex; flex: 1; align-items: stretch; min-width: 0; }
+.cms-shell-body > [data-slot="sidebar"] > [data-slot="sidebar-container"] {
+  top: var(--cms-top);
+  bottom: 0;
+  height: auto;
+  border-inline: 0;
+}
+.cms-workspace {
+  min-width: 0;
+  min-height: calc(100svh - var(--cms-top) - 16px);
+  margin: 8px 8px 8px 0;
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  background: var(--cms-paper);
+}
+.cms-context-bar { top: var(--cms-top); border-radius: 15px 15px 0 0; }
+.cms-page {
+  padding: 31px clamp(19px, 3.8vw, 48px) 44px;
+}
+.cms-page-heading {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--foreground);
+  font-size: 25px;
+  line-height: 1.25;
+  font-weight: 650;
+  letter-spacing: -.03em;
+}
+.cms-page-heading > svg { width: 20px; height: 20px; color: var(--muted-foreground); flex: none; }
+.cms-title-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
+.cms-title-row > :first-child { min-width: 0; overflow-wrap: anywhere; }
+.cms-tabs { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; border-bottom: 1px solid var(--border); }
+.cms-tabs > button {
+  margin-bottom: -1px;
+  padding: 8px;
+  min-height: 37px;
+  color: var(--muted-foreground);
+  border-bottom: 1px solid transparent;
+  font-size: 13px;
+}
+.cms-tabs > button[aria-pressed="true"], .cms-tabs > button[aria-selected="true"] {
+  color: var(--foreground); border-color: currentColor; font-weight: 600;
+}
+.cms-select {
+  height: 40px;
+  min-width: 0;
+  max-width: 100%;
+  padding-inline: 12px;
+  border: 1px solid var(--input);
+  border-radius: 8px;
+  background: var(--cms-control);
+  box-shadow: var(--cms-shadow);
+  font-size: 13px;
+  font-weight: 600;
+}
+.cms-select:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+.cms-well { padding: 7px; background: var(--cms-well); border-radius: 16px; }
+.cms-panel {
+  min-width: 0;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  background: var(--card);
+  box-shadow: var(--cms-shadow);
+}
+.cms-section-label { color: var(--muted-foreground); font-size: 13px; font-weight: 500; }
+.cms-table {
+  min-width: 0;
+  overflow: hidden;
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  box-shadow: var(--cms-shadow);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.cms-table thead, .cms-table [data-cms-table-head] { background: var(--cms-well); }
+.cms-table th { height: 39px; color: var(--foreground); font-weight: 650; }
+.cms-table td { min-height: 46px; }
+.cms-project .editorial-sidebar [data-slot="sidebar-content"] { gap: 19px; padding: 16px 12px 12px; }
+.editorial-sidebar [data-slot="sidebar-group"] { padding: 0; }
+.editorial-sidebar [data-slot="sidebar-group-label"] {
+  height: 26px;
+  font-size: 13px;
+  font-weight: 650;
+  color: var(--foreground);
+}
+.editorial-sidebar [data-slot="sidebar-menu-button"][data-size="default"] {
+  height: 29px;
+  font-size: 13px;
+  border-radius: 6px;
+}
+.editorial-sidebar [data-active="true"]:is([data-sidebar="menu-button"], [data-sidebar="menu-sub-button"]) {
+  font-weight: 650;
+}
+.cms-login { min-height: 100svh; background: var(--cms-shell); color: var(--foreground); }
+.cms-login-inner { width: min(100%, 420px); }
+.cms-login-brand { display: flex; gap: 8px; align-items: center; justify-content: center; margin-bottom: 20px; font-size: 14px; font-weight: 700; }
+.cms-login .cms-panel { padding: 23px; }
+.cms-login :is(h1, h2) { font-size: 21px; font-weight: 650; letter-spacing: -.025em; }
+
+@media (max-width: 767px) {
+  .cms-project { --cms-top: 48px; }
+  .cms-chrome { height: 48px; gap: 5px; padding-inline: 8px; }
+  .cms-breadcrumbs, .cms-chrome-actions { gap: 5px; }
+  .cms-brand { gap: 7px; }
+  .cms-crumb-context { display: none; }
+  .cms-crumb-current { gap: 5px; }
+  .cms-chrome .cms-chrome-control { width: 30px; }
+  .cms-workspace { margin: 5px; }
+  .cms-page { padding: 18px 12px 28px; }
+  .cms-page-heading { font-size: 22px; }
+}

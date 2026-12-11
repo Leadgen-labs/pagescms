@@ -126,9 +126,9 @@ export function ManagedSiteEditor({ name, path }: { name: string; path: string }
     } catch (problem) { setIssue(problem instanceof Error ? problem.message : String(problem)); }
     finally { setBusy(false); }
   }
-  return <section className="mx-auto max-w-4xl space-y-4">
+  return <section className="space-y-4">
     <header className="flex flex-wrap items-center justify-between gap-3">
-      <h1 className="text-xl font-semibold">{isNav ? t("Navigace", "Navigation") : t("Kontaktní formulář", "Contact form")}</h1>
+      <h1 className="cms-page-heading">{isNav ? t("Navigace", "Navigation") : t("Kontaktní formulář", "Contact form")}</h1>
       <div className="flex flex-wrap gap-2">
         {!isNav && config && <Button asChild variant="outline"><Link href={publicProjectPath(`/${config.owner}/${config.repo}/${encodeURIComponent(config.branch)}/submissions/forms`)}>{t("Zpět na formuláře","Back to forms")}</Link></Button>}
         <Button type="submit" form="managed-site-editor" disabled={!draft || busy}>{busy ? t("Ukládá se…","Saving…") : t("Uložit","Save")}</Button>

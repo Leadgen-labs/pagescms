@@ -76,15 +76,17 @@ import {
   Database,
   FileStack,
   FileText,
-  FolderOpen,
   LayoutDashboard,
   ListVideo,
   LogOut,
   MessageSquare,
   Moon,
+  Newspaper,
   PencilLine,
   Settings,
   Sun,
+  Tag,
+  Images,
   Users,
 } from "lucide-react";
 
@@ -294,7 +296,7 @@ export function RepoSidebar({ editorial = false, siteUrl, visualEditorUrl }: {
   visualEditorUrl?: string | null;
 }) {
   const ui = useUi();
-  const { t } = useLanguage();
+  const { language, t } = useLanguage();
   const pathname = internalProjectPath(usePathname());
   const { user } = useUser();
   const { config } = useConfig();
@@ -438,8 +440,11 @@ export function RepoSidebar({ editorial = false, siteUrl, visualEditorUrl }: {
   );
 
   const getNodeIcon = (node: NavigationNode) => {
+    if (node.type === "collection" && node.name.startsWith("blog-")) return <Newspaper className="size-4" />;
+    if (node.type === "collection" && node.name.startsWith("kategorie-")) return <Tag className="size-4" />;
+    if (node.type === "collection" && node.name.startsWith("redakcni-stranky-")) return <FileText className="size-4" />;
     if (node.type === "collection") return <FileStack className="size-4" />;
-    if (node.type === "media") return <FolderOpen className="size-4" />;
+    if (node.type === "media") return <Images className="size-4" />;
     return <FileText className="size-4" />;
   };
 
@@ -613,11 +618,11 @@ export function RepoSidebar({ editorial = false, siteUrl, visualEditorUrl }: {
 
     return (
       <SidebarGroup>
-        <SidebarGroupLabel>{label}</SidebarGroupLabel>
+        {label && <SidebarGroupLabel>{label}</SidebarGroupLabel>}
         <SidebarGroupContent>
           <SidebarMenu>
             {items.map((item) => {
-              const isActive = (pathname === item.href || pathname.startsWith(`${item.href}/`)) &&
+              const isActive = (item.active || pathname === item.href || pathname.startsWith(`${item.href}/`)) &&
                 (item.key !== "submissions" || !pathname.startsWith(`${item.href}/forms`));
               return (
                 <SidebarMenuItem key={item.key}>
@@ -648,10 +653,14 @@ export function RepoSidebar({ editorial = false, siteUrl, visualEditorUrl }: {
     if(destination) window.location.assign(publicProjectPath(destination));
     else selectContentLocale(next);
   }
-  const contentLanguage = locales.length>1 ? <label className="mx-2 mb-2 flex items-center justify-between gap-2 text-xs text-muted-foreground">
-    {t("Jazyk obsahu","Content language")}
-    <select value={contentLocale} onChange={event=>changeContentLocale(event.target.value)} className="min-h-8 max-w-24 rounded-md border bg-background px-2 text-foreground">
-      {locales.map(locale=><option key={locale} value={locale}>{locale.toUpperCase()}</option>)}
+  const contentLanguage = locales.length>1 ? <label className="grid gap-1.5 text-[13px] font-semibold text-foreground">
+    <span className="px-2">{t("Jazyk obsahu","Content language")}</span>
+    <select value={contentLocale} onChange={event=>changeContentLocale(event.target.value)} className="h-9 min-w-0 rounded-md border bg-background px-2.5 font-normal text-foreground">
+      {locales.map(locale=>{
+        let label=locale.toUpperCase();
+        try { const name=new Intl.DisplayNames([language],{type:"language"}).of(locale); if(name) label=name[0].toLocaleUpperCase(language)+name.slice(1); } catch { /* use the language tag */ }
+        return <option key={locale} value={locale}>{label}</option>;
+      })}
     </select>
   </label> : undefined;
   const configuredGroup = contentNavigation.find(node => node.type === "group" && node.name === "nastaveni");
@@ -660,13 +669,19 @@ export function RepoSidebar({ editorial = false, siteUrl, visualEditorUrl }: {
     ?? configuredSettings.find(node => node.name === "bannery-clanku");
   const websiteTools: NavItem[] = [
     {key:"stav-webu",label:t("Stav webu","Website status"),href:`${projectBase}/stav-webu`,icon:<LayoutDashboard className="size-4" />},
-    ...(configuredSettings.some(node => ["nastaveni-web","nastaveni-firma"].includes(node.name))
-      ? [{key:"nastaveni-webu",label:t("Nastavení webu","Website settings"),href:`${projectBase}/nastaveni-webu`,icon:<Settings className="size-4" />}] : []),
     ...(configuredSettings.some(node => node.name === "navigace-webu")
       ? [{key:"navigace-webu",label:t("Navigace","Navigation"),href:`${projectBase}/file/navigace-webu`,icon:<ListVideo className="size-4" />}] : []),
+    ...(configuredSettings.some(node => node.name === "presmerovani")
+      ? [{key:"presmerovani",label:t("Přesměrování","Redirects"),href:`${projectBase}/file/presmerovani`,icon:<ArrowUpRight className="size-4" />}] : []),
+    {key:"transfer",label:ui("Export a import"),href:`${projectBase}/transfer`,icon:<ArrowDownUp className="size-4" />,
+      active:[ "kontrola-importu", "kontrola-presmerovani" ].some(name=>pathname.startsWith(`${projectBase}/collection/${name}`))},
+    ...(configuredSettings.some(node => ["nastaveni-web","nastaveni-firma"].includes(node.name))
+      ? [{key:"nastaveni-webu",label:t("Nastavení webu","Website settings"),href:`${projectBase}/nastaveni-webu`,icon:<Settings className="size-4" />}] : []),
   ];
+  const inlineMedia = editorial && mediaNavigation.length === 1 && mediaNavigation[0].type === "media";
   const groups = [
-    editorial && renderFlatGroup(t("Web", "Website"), adminItems.filter(item => item.key === "prehled"), <>
+    editorial && contentLanguage,
+    editorial && renderFlatGroup("", adminItems.filter(item => item.key === "prehled"), <>
             {siteUrl && <SidebarMenuItem>
               <SidebarMenuButton asChild>
                 <a href={siteUrl} target="_blank" rel="noreferrer" onClick={handleNavigation}>
@@ -687,15 +702,15 @@ export function RepoSidebar({ editorial = false, siteUrl, visualEditorUrl }: {
               </SidebarMenuButton>
             </SidebarMenuItem>}
     </>),
-    renderNavigationGroup(t("Obsah", "Content"), editorial ? editorialNavigation : contentNavigation, editorial && blockRoute ? [{
+    renderNavigationGroup(t("Obsah", "Content"), editorial ? [...editorialNavigation, ...(inlineMedia ? mediaNavigation : [])] : contentNavigation, editorial && blockRoute ? [{
       key:"opakovatelne-bloky",label:t("Opakovatelné bloky","Reusable blocks"),href:`${projectBase}/file/${blockRoute.name}`,icon:<FileStack className="size-4" />,
       active:pathname === `${projectBase}/file/bannery-clanku`,
-    }] : [],contentLanguage),
-    renderNavigationGroup(t("Soubory", "Files"), mediaNavigation),
+    }] : []),
+    !inlineMedia && renderNavigationGroup(editorial ? t("Média", "Media") : t("Soubory", "Files"), mediaNavigation),
     editorial && renderFlatGroup(t("Poptávky", "Enquiries"), adminItems.filter((item) => item.key === "submissions" || item.key === "form-catalog")),
     editorial && renderFlatGroup(t("Správa webu", "Website management"), websiteTools),
     editorial && renderNavigationGroup(t("Nastavení obsahu", "Content settings"), otherEditorialNavigation),
-    editorial && renderNavigationGroup(t("Nástroje webu", "Website tools"), configuredSettings.filter(node => !["nastaveni-web","nastaveni-firma","nastaveni-stranky","opakovatelne-bloky","bannery-clanku","navigace-webu","kontakt-pole"].includes(node.name))),
+    editorial && renderNavigationGroup(t("Nástroje webu", "Website tools"), configuredSettings.filter(node => !["nastaveni-web","nastaveni-firma","nastaveni-stranky","opakovatelne-bloky","bannery-clanku","navigace-webu","kontakt-pole","presmerovani"].includes(node.name))),
     rootActions.length > 0 && config
       ? (
         <SidebarGroup key="Actions">
@@ -718,7 +733,7 @@ export function RepoSidebar({ editorial = false, siteUrl, visualEditorUrl }: {
 
   return (
     <Sidebar collapsible="offcanvas" className={editorial ? "editorial-sidebar" : undefined}>
-      <SidebarHeader>
+      <SidebarHeader className={editorial ? "md:hidden" : undefined}>
         <SidebarMenu>
           <SidebarMenuItem>
             <RepoHeader />
@@ -753,12 +768,6 @@ export function RepoSidebar({ editorial = false, siteUrl, visualEditorUrl }: {
         {groups.map((group, index) => (
           <Fragment key={index}>{group}</Fragment>
         ))}
-        {editorial && config && renderFlatGroup(t("Nástroje", "Tools"), [{
-          key: "transfer",
-          label: ui("Export a import"),
-          href: `/${config.owner}/${config.repo}/${encodeURIComponent(config.branch)}/transfer`,
-          icon: <ArrowDownUp className="size-4" />,
-        }])}
       </SidebarContent>
       <SidebarFooter className="border-t p-3">
         <div className="flex items-center justify-end gap-2">

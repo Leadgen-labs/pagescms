@@ -30,6 +30,8 @@ import { getSchemaByName } from "@/lib/schema";
 import { openAnnotations, staticPageUrl, websiteUrl, type SiteNavigation } from "@/lib/webs/site-navigation";
 import { isVisualPage, visualPagePath } from "@/lib/webs/visual-page";
 import { cn } from "@/lib/utils";
+import { CmsChrome } from "@/components/cms-chrome";
+import { WebsiteSwitcher } from "@/components/webs/website-switcher";
 
 async function loadNavigation(endpoint: string): Promise<SiteNavigation> {
   const response = await fetch(endpoint, { method: "POST", cache: "no-store" });
@@ -54,14 +56,14 @@ function RepoHeader({ editorial, contentWorkspace, fixedPageUrl }: {
     header !== undefined &&
     header !== false &&
     header !== "";
+  if (!hasHeaderContent && !page) return null;
 
   return (
     <header className={cn(
-      "sticky top-0 z-30 flex min-h-14 shrink-0 items-center border-b bg-background px-3 md:px-6",
+      "cms-context-bar sticky z-30 mb-3 flex min-h-9 shrink-0 items-center bg-background",
       !hasHeaderContent && !contentWorkspace && "md:hidden",
-      editorial && "min-h-16 py-2.5",
+      editorial && "pb-1",
     )}>
-      <SidebarTrigger className="mr-2 shrink-0 md:hidden" />
       {hasHeaderContent && <div className="min-w-0 flex-1 self-center">{header}</div>}
       {contentWorkspace && !ownsActions && <div className="ml-auto flex shrink-0 items-center gap-1 pl-2">
         {page && <>
@@ -104,6 +106,17 @@ export function RepoLayout({ children, visualPageEditor = false }: { children: R
     : undefined;
   const visualEditorUrl = pilot?.type === "file" && pilot.path === visualPagePath ? publicProjectPath(`${base}/file/${encodeURIComponent(pilot.name)}`) : null;
   const editorial = contentWorkspace && /\/collection\/(?:blog|redakcni-stranky)-[a-z]{2}(?:-[a-z]{2})?(?:\/|$)/.test(pathname);
+  const route = pathname.slice(base.length + 1);
+  const crumb = route.startsWith("collection/blog-") ? t("Články", "Articles")
+    : route.startsWith("collection/redakcni-stranky-") || route.startsWith("file/stranka-") ? t("Stránky", "Pages")
+    : route.startsWith("collection/kategorie-") ? t("Kategorie", "Categories")
+    : route.startsWith("media/") ? t("Média", "Media")
+    : route.startsWith("submissions/settings") ? t("Nastavení poptávek", "Enquiry settings")
+    : route.startsWith("submissions") ? t("Poptávky", "Enquiries")
+    : route.startsWith("stav-webu") ? t("Stav webu", "Website status")
+    : route.startsWith("nastaveni-webu") ? t("Nastavení webu", "Website settings")
+    : route.startsWith("transfer") ? t("Export a import", "Export and import")
+    : route === "prehled" || !route ? t("Přehled webu", "Website overview") : schema?.label;
   const review = config?.repo.startsWith("webs-obsah-")
     ? ["kontrola-importu", "kontrola-presmerovani"].find((name) => {
         const path = `/${config.owner}/${config.repo}/${encodeURIComponent(config.branch)}/collection/${name}`;
@@ -118,12 +131,16 @@ export function RepoLayout({ children, visualPageEditor = false }: { children: R
   }, [config, owner, repo]);
 
   return (
-    <SidebarProvider data-editorial={editorial || undefined}>
+    <SidebarProvider className="cms-project" data-editorial={editorial || undefined} style={{ "--sidebar-width": "12rem" } as React.CSSProperties}>
       <RepoHeaderProvider>
+        <CmsChrome menu={<SidebarTrigger className="cms-chrome-control shrink-0" />}
+          context={contentWorkspace ? <WebsiteSwitcher compact /> : <span className="truncate">{projectName(repo, config?.object)}</span>}
+          section={crumb} />
+        <div className="cms-shell-body">
         <RepoSidebar editorial={contentWorkspace} siteUrl={websiteUrl(navigation?.url)?.href} visualEditorUrl={visualEditorUrl} />
-        <SidebarInset className="min-h-screen">
-          <RepoHeader editorial={editorial} contentWorkspace={contentWorkspace} fixedPageUrl={fixedPageUrl} />
-          <div className={cn("min-w-0 flex-1 p-4 md:p-6", editorial && "bg-[var(--editorial-work)] px-3 sm:px-6")}>
+        <SidebarInset className="cms-workspace">
+          <div className="cms-page min-w-0 flex-1">
+            <RepoHeader editorial={editorial} contentWorkspace={contentWorkspace} fixedPageUrl={fixedPageUrl} />
             {blockTabs.length > 1 && <nav aria-label={t("Opakovatelné bloky", "Reusable blocks")} className="mx-auto mb-5 flex max-w-screen-md gap-4 border-b text-sm">
               {blockTabs.map(item => <Link key={item.name} href={publicProjectPath(`${base}/file/${item.name}`)}
                 aria-current={file === item.name ? "page" : undefined}
@@ -139,6 +156,7 @@ export function RepoLayout({ children, visualPageEditor = false }: { children: R
           </div>
           <BotChat inline={editorial} />
         </SidebarInset>
+        </div>
       </RepoHeaderProvider>
     </SidebarProvider>
   );

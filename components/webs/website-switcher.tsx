@@ -10,7 +10,7 @@ import { useUi } from "@/components/use-ui";
 import { SidebarMenuButton, useSidebar } from "@/components/ui/sidebar";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 
-export function WebsiteSwitcher() {
+export function WebsiteSwitcher({ compact = false }: { compact?: boolean }) {
   const ui = useUi();
   const { owner, repo } = useRepo();
   const { config } = useConfig();
@@ -19,14 +19,16 @@ export function WebsiteSwitcher() {
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <SidebarMenuButton size="lg" aria-label={ui("Switch website")}>
+        {compact ? <button type="button" className="cms-project-switch" aria-label={ui("Switch website")}>
+          <span>{projectName(repo, config?.object)}</span><ChevronsUpDown className="size-3 shrink-0" aria-hidden="true" />
+        </button> : <SidebarMenuButton size="lg" aria-label={ui("Switch website")}>
           <LayoutDashboard className="size-8 shrink-0 rounded-md bg-sidebar-accent p-1.5" />
           <span className="grid min-w-0 flex-1 text-left text-sm leading-tight">
             <span className="truncate font-medium">{projectName(repo, config?.object)}</span>
             <span className="text-xs text-muted-foreground">{ui("Switch website")}</span>
           </span>
           <ChevronsUpDown className="ml-auto size-4" />
-        </SidebarMenuButton>
+        </SidebarMenuButton>}
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start" className="w-64">
         <DropdownMenuLabel>{ui("Your websites")}</DropdownMenuLabel>

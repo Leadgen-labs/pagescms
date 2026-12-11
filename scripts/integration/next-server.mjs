@@ -12,14 +12,14 @@ const server = createServer((request, response) => {
   }
   void handle(request, response);
 });
-server.listen(0, '127.0.0.1');
+server.listen(0, 'localhost');
 await once(server, 'listening');
 const port = server.address().port;
-const origin = `http://127.0.0.1:${port}`;
+const origin = `http://localhost:${port}`;
 process.env.BASE_URL = origin;
 installProviderFixture({ origin, trace: process.env.CMS_TEST_TRACE });
-const app = next({ dev: true, hostname: '127.0.0.1', port, httpServer: server,
-  conf: { distDir: process.env.CMS_TEST_DIST_DIR } });
+const app = next({ dev: true, hostname: 'localhost', port, httpServer: server,
+  conf: { distDir: process.env.CMS_TEST_DIST_DIR, devIndicators: false } });
 await app.prepare();
 handle = app.getRequestHandler();
 process.send(origin);

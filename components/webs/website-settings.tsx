@@ -2,6 +2,7 @@
 
 import { useState, type ReactNode } from "react";
 import useSWR from "swr";
+import { Settings2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -34,7 +35,7 @@ function SettingGroup({ name, title, children }: {
   const [saved, setSaved] = useState(false);
   if (!base) return null;
 
-  return <section className="rounded-xl border bg-card p-4 sm:p-5">
+  return <div className="cms-well"><section className="cms-panel p-4 sm:p-5">
     <h2 className="mb-4 text-base font-semibold">{title}</h2>
     {!snapshot ? <p role={error ? "alert" : "status"} className="text-sm text-muted-foreground">
       {error ? t("Nastavení se nepodařilo načíst.", "Could not load settings.") : t("Načítání…", "Loading…")}
@@ -66,7 +67,7 @@ function SettingGroup({ name, title, children }: {
         {problem && <span role="alert" className="text-sm text-destructive">{problem}</span>}
       </div>
     </form>}
-  </section>;
+  </section></div>;
 }
 
 const str = (v: unknown) => typeof v === "string" ? v : "";
@@ -79,8 +80,8 @@ export function WebsiteSettings() {
     ["address", t("Adresa", "Address")], ["phone", t("Telefon", "Phone")], ["email", t("E-mail", "Email")],
     ["registry", t("Zápis v rejstříku", "Company register")],
   ];
-  return <div className="mx-auto max-w-3xl space-y-4">
-    <h1 className="mb-5 text-2xl font-semibold">{t("Nastavení webu", "Website settings")}</h1>
+  return <div className="space-y-4">
+    <h1 className="cms-page-heading"><Settings2 aria-hidden />{t("Nastavení webu", "Website settings")}</h1>
     <SettingGroup name="nastaveni-firma" title={t("Údaje o firmě", "Company details")}>
       {(values, change) => <>
         <div className="grid gap-3 sm:grid-cols-2">{fields.map(([key, label]) => <label key={key} className="grid gap-1 text-sm font-medium">

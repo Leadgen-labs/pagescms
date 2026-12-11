@@ -1,6 +1,5 @@
 "use client";
 
-import { useUi } from "@/components/use-ui";
 import { LanguageSwitcher } from "@/components/webs/language-switcher";
 import { useLanguage } from "@/contexts/language-context";
 import { useEffect, useState } from "react";
@@ -12,11 +11,11 @@ import { Button } from "@/components/ui/button";
 import { OtpVerificationForm } from "@/components/otp-verification-form";
 import { toast } from "@/components/localized-toast";
 import { Loader } from "lucide-react";
+import { CmsMark } from "@/components/cms-chrome";
 
 const brandName = "mobilut";
 
 export function SignIn({ termsUrls }: { termsUrls: Record<"cs" | "en", string | null> }) {
-  const ui = useUi();
   const { language, t } = useLanguage();
   const [email, setEmail] = useState("");
   const [otp, setOtp] = useState("");
@@ -111,28 +110,14 @@ export function SignIn({ termsUrls }: { termsUrls: Record<"cs" | "en", string | 
   );
 
   return (
-    <div className="relative flex min-h-screen items-center justify-center px-4 py-20 sm:px-6">
+    <main className="cms-login relative flex justify-center px-4 pb-14 pt-20 sm:px-6 sm:pt-11" data-cms-login>
       <div className="absolute top-4 right-4 sm:top-6 sm:right-6">
         <LanguageSwitcher />
       </div>
-      <div className="sm:max-w-[340px] w-full">
-        <div className="mb-6 flex justify-center">
-          <span className="inline-flex items-center gap-2 text-[1.45rem] font-extrabold tracking-[-0.03em]">
-            <svg width="22" height="30" viewBox="0 0 22 30" aria-hidden="true">
-              <rect x="1.5" y="1.5" width="19" height="27" rx="5" className="fill-[#121311] dark:fill-[#c8f169]" />
-              <rect x="8" y="4.5" width="6" height="1.6" rx="0.8" className="fill-white dark:fill-[#121311]" />
-              <path
-                d="M6.5 15.5l3 3 6-6.5"
-                fill="none"
-                strokeWidth="2.6"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                className="stroke-[#c8f169] dark:stroke-[#121311]"
-              />
-            </svg>
-            <span>{brandName}</span>
-          </span>
-        </div>
+      <div className="cms-login-inner">
+        <div className="cms-login-brand"><CmsMark /><span>{brandName}</span></div>
+        <div className="cms-well">
+        <div className="cms-panel">
         {step === "otp" ? (
           <div className="space-y-6">
             <OtpVerificationForm
@@ -154,27 +139,33 @@ export function SignIn({ termsUrls }: { termsUrls: Record<"cs" | "en", string | 
           </div>
         ) : (
           <div className="space-y-6">
-            <h1 className="text-lg font-medium tracking-tight text-center">
-              {t("Přihlášení do administrace", "Sign in to the dashboard")}
-            </h1>
+            <header className="text-center">
+              <h1>{t("Přihlášení", "Sign in")}</h1>
+              <p className="mt-1 text-[13px] text-muted-foreground">{t("Přihlaste se do administrace svého webu.", "Sign in to manage your website.")}</p>
+            </header>
             <form
-              className="space-y-2"
+              className="space-y-4"
               onSubmit={async (event) => {
                 event.preventDefault();
                 await handleEmailSignIn();
               }}
             >
+              <label className="grid gap-1.5 text-[13px] font-semibold">
+                {t("E-mail", "Email")}
               <Input
                 type="email"
                 name="email"
-                placeholder={ui("Email")}
+                placeholder="jana@example.com"
+                autoComplete="email"
+                className="h-10 font-normal"
                 required
                 disabled={isSubmitting}
                 value={email}
                 onChange={(event) => setEmail(event.target.value)}
               />
-              <Button type="submit" className="w-full" disabled={isSubmitting}>
-                {t("Přihlásit", "Sign in")}
+              </label>
+              <Button type="submit" className="h-10 w-full" disabled={isSubmitting}>
+                {t("Pokračovat e-mailem", "Continue with email")}
                 {submittingMethod === "email" && (
                   <Loader className="size-4 animate-spin" />
                 )}
@@ -183,7 +174,9 @@ export function SignIn({ termsUrls }: { termsUrls: Record<"cs" | "en", string | 
             {termsLink}
           </div>
         )}
+        </div>
+        </div>
       </div>
-    </div>
+    </main>
   );
 }

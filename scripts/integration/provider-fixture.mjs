@@ -7,6 +7,17 @@ export const repo = 'webs-obsah-quality-fixture';
 export const botOrigin = 'https://quality-bot.example.test';
 export const botSecret = 'isolated-cms-receipt-fixture';
 export const localizedPaths = { cs: 'blog/cs/pripadova-studie.md', en: 'blog/en/case-study.md' };
+export const pagePath = 'stranky/redakcni/cs/kontakt.json';
+const fixtureSite = {
+  slug: 'quality-fixture', name: 'Kavárna U Mlýna', domain: 'quality.example.test',
+  status: 'live', url: 'https://quality.example.test', domainActive: true, reachable: true, indexable: true,
+  links: { site: 'https://quality.example.test', preview: 'https://preview-quality.example.test', ga4: 'https://analytics.google.com/', gsc: 'https://search.google.com/' },
+  measurement: { gtm: false, gtmOwner: 'agency', ga4: true, gsc: true, clientAccess: 1 },
+  openRequest: { state: 'preview', previewUrl: 'https://preview-quality.example.test/kontakt/' },
+  leads: { last7: 4, last30: 18, failed30: 0 },
+  checks: [{ id: 'web', label: 'Web je schválený', state: 'done' }],
+  lastDeployAt: '2026-07-14T12:15:35.561Z', missing: [], aiSpendMonthUsd: 4.8,
+};
 const accounts = {
   editor: { id: 4242, login: 'fixture-editor', name: 'Fixture Editor', email: 'editor@example.test' },
   reader: { id: 4243, login: 'fixture-reader', name: 'Fixture Reader', email: 'reader@example.test' },
@@ -16,16 +27,23 @@ const schemas = ['cs', 'en'].map(locale => ({
   name: `blog-${locale}`, label: `Articles (${locale})`, type: 'collection', path: `blog/${locale}`,
   extension: 'md', format: 'yaml-frontmatter', subfolders: false,
   fields: [
-    { name: 'title', type: 'string', required: true },
+    { name: 'title', label: 'Nadpis', type: 'string', required: true },
+    { name: 'description', label: 'Perex', type: 'text' },
     { name: 'status', type: 'string', required: true },
     { name: 'translation_key', type: 'string' },
     { name: 'published_at', type: 'date', options: { time: true } },
     { name: 'image', type: 'image' },
-    { name: 'body', type: 'rich-text' },
+    { name: 'body', label: 'Obsah', type: 'rich-text' },
+    { name: 'seo_title', label: 'SEO titulek', type: 'string' },
+    { name: 'seo_description', label: 'SEO popis', type: 'text' },
   ],
 }));
-const config = YAML.stringify({ settings: { cache: false, content: { merge: true } }, content: schemas,
-  media: { input: 'media', output: '/media', extensions: ['png'] },
+const page = { ...schemas[0], name: 'redakcni-stranky-cs', label: 'Stránky', path: 'stranky/redakcni/cs',
+  extension: 'json', format: 'json' };
+const category = { name: 'kategorie-cs', label: 'Kategorie', type: 'collection', path: 'kategorie/cs', extension: 'md',
+  format: 'yaml-frontmatter', fields: [{ name: 'title', label: 'Název', type: 'string' }] };
+const config = YAML.stringify({ settings: { cache: false, content: { merge: true } }, content: [...schemas, page, category],
+  media: { label: 'Média', input: 'media', output: '/media', extensions: ['png'] },
   actions: [{ name: 'publish', label: 'Publish', workflow: 'publikovat.yml' }] });
 const frontmatter = (data, body) => `---\n${YAML.stringify(data)}---\n\n${body}\n`;
 export const publishedAt = '2026-07-14T12:15:35.561Z';
@@ -35,6 +53,9 @@ const seed = {
     translation_key: 'paired-example', published_at: publishedAt, custom_source: 'cs-original' }, 'Český text před úpravou.'),
   [localizedPaths.en]: frontmatter({ title: 'Original case study', status: 'published',
     translation_key: 'paired-example', published_at: publishedAt, custom_source: 'en-original' }, 'English text before editing.'),
+  [pagePath]: JSON.stringify({ title: 'Kontakt', description: 'Kde nás najdete', status: 'published',
+    published_at: publishedAt, body: 'Otevřeno máme každý všední den.' }),
+  'kategorie/cs/kava.md': frontmatter({ title: 'Káva' }, ''),
 };
 const oid = (buffer) => createHash('sha1')
   .update(`blob ${buffer.length}\0`).update(buffer).digest('hex');
@@ -48,6 +69,7 @@ const fileInfo = (path, buffer) => ({
 
 export function installProviderFixture({ origin, trace }) {
   const files = new Map(Object.entries(seed).map(([path, text]) => [path, Buffer.from(text)]));
+  files.set('media/kavarna.png', Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Y9ZlWQAAAAASUVORK5CYII=', 'base64'));
   const publishedFiles = new Map(files);
   const repoPath = `/repos/${owner}/${repo}`;
   const workflow = `${repoPath}/actions/workflows/publikovat.yml`;
@@ -75,9 +97,21 @@ export function installProviderFixture({ origin, trace }) {
       if (path === '/user/emails' && method === 'GET') {
         return Response.json([{ email: user.email, primary: true, verified: true }]);
       }
+      if (path === '/user/installations' && method === 'GET') return Response.json({ total_count: 0, installations: [] });
+      if (path === '/user/repos' && method === 'GET') return Response.json([]);
+      if (path === '/graphql' && method === 'POST') {
+        const { query, variables: { owner: graphOwner, repo: graphRepo, expression } = {} } = await request.json();
+        if (role === 'outsider' || graphOwner !== owner || graphRepo !== repo) return error(404, 'Not Found');
+        if (!query.includes('... on Tree') || typeof expression !== 'string' || !expression.startsWith('main:')) return error(422, 'Invalid fixture query');
+        const dir = expression.slice(5);
+        const entries = [...files].filter(([key]) => key.startsWith(dir + '/') && !key.slice(dir.length + 1).includes('/'))
+          .map(([path, bytes]) => ({ name: path.split('/').at(-1), path, type: 'blob',
+            object: { text: bytes.toString('utf8'), oid: oid(bytes), byteSize: bytes.length } }));
+        return Response.json({ data: { repository: { object: entries.length ? { entries } : null } } });
+      }
       if (path === repoPath && method === 'GET') {
         if (role === 'outsider') return error(404, 'Not Found');
-        return Response.json({ id: 42, name: repo, private: true, default_branch: 'main',
+        return Response.json({ id: 42, name: repo, owner: { login: owner, id: 4401 }, private: true, default_branch: 'main',
           permissions: { push: role === 'editor', pull: true } });
       }
       if (!path.startsWith(repoPath + '/')) {
@@ -89,7 +123,15 @@ export function installProviderFixture({ origin, trace }) {
         const file = path.slice(repoPath.length + '/contents/'.length);
         const previous = files.get(file);
         if (method === 'GET' && url.searchParams.get('ref') === 'main') {
-          return previous ? Response.json(fileInfo(file, previous)) : error(404, 'Not Found');
+          if (previous) return Response.json(fileInfo(file, previous));
+          const contents = new Map();
+          for (const [candidate, bytes] of files) {
+            if (!candidate.startsWith(file + '/')) continue;
+            const name = candidate.slice(file.length + 1).split('/')[0];
+            const child = file + '/' + name;
+            contents.set(name, child === candidate ? fileInfo(candidate, bytes) : { type: 'dir', name, path: child, sha: oid(Buffer.from(child)) });
+          }
+          return contents.size ? Response.json([...contents.values()]) : error(404, 'Not Found');
         }
         if (method === 'PUT') {
           log({ type: 'write-attempt', role, file });
@@ -111,6 +153,8 @@ export function installProviderFixture({ origin, trace }) {
       if (path === repoPath + '/branches/main' && method === 'GET') {
         return Response.json({ commit: { sha: head } });
       }
+      if (path === repoPath + '/branches' && method === 'GET') return Response.json([{ name: 'main', commit: { sha: head } }]);
+      if (path === repoPath + '/commits' && method === 'GET') return Response.json([]);
       if (path === workflow + '/dispatches' && method === 'POST') {
         log({ type: 'dispatch-attempt', role });
         if (role !== 'editor') return error(403, 'Write permission required');
@@ -127,6 +171,15 @@ export function installProviderFixture({ origin, trace }) {
         return Response.json({ workflow_runs: lastRun ? [lastRun] : [] });
       }
     }
+
+    if (url.origin === botOrigin && path === '/cms/overview' && method === 'POST') {
+      const { op } = await request.json();
+      if (op === 'navigation') return Response.json({ url: fixtureSite.url, defaultLocale: 'cs', routes: [] });
+      if (op === 'all') return Response.json({ sites: [fixtureSite], alerts: [], checkedForSeconds: 300 });
+      return Response.json({ site: fixtureSite });
+    }
+    if (url.origin === botOrigin && path === '/cms/chat' && method === 'POST') return Response.json({ requests: [], messages: [] });
+    if (url.origin === botOrigin && path === '/api/mobilut/orders/cms' && method === 'POST') return error(404, 'No fixture order');
 
     if (url.origin === botOrigin && path === '/cms/article' && method === 'POST') {
       const body = await request.text();
