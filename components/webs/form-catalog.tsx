@@ -10,7 +10,7 @@ import { useConfig } from "@/contexts/config-context";
 import { useLanguage } from "@/contexts/language-context";
 import { publicProjectPath } from "@/lib/project-url";
 import { getSchemaByName } from "@/lib/schema";
-import { catalogSimulationLink, catalogWebsiteLink, formCatalog, type CatalogForm } from "@/lib/webs/form-catalog";
+import { catalogSimulationLink, catalogWebsiteLink, formCatalog, formDisplayName, type CatalogForm } from "@/lib/webs/form-catalog";
 
 type Evidence = {role:string;forms:{form:string;name:string}[]};
 
@@ -31,16 +31,17 @@ export function FormCatalog({formId}:{formId?:string}) {
   const home=publicProjectPath(`${base}/submissions/forms`);
   const formUrl=(id:string)=>`${home}/${encodeURIComponent(id)}`;
   const editor=publicProjectPath(`${base}/file/kontakt-pole`);
-  const name=(item:{name:string;nameEn?:string})=>language==="en" ? item.nameEn??item.name : item.name;
+  const name=(item:CatalogForm)=>formDisplayName(item.id,language==="en" ? item.nameEn??item.name : item.name,language);
   const modeName=(form:CatalogForm)=>({
     managed:t("Upravitelné v CMS","Editable in CMS"),template:t("Šablona webu","Website template"),paldock:"PalDock",
-    booking:t("Rezervace","Booking"),observed:t("Z evidence","From inbox"),
+    booking:t("Rezervace","Booking"),observed:t("Pouze přijatá podání","Submissions only"),
   })[form.mode];
   const current=items.find(item=>item.id===formId);
   const predecessor=items.find(item=>item.onRejected===formId);
   const next=items.find(item=>item.id===current?.onRejected);
   const simulation=catalogSimulationLink(website,current?.simulation);
-  const action=(item:CatalogForm)=>item.mode==="managed" ? t("Upravit pole","Edit fields") : t("Zobrazit detail","View details");
+  const action=(item:CatalogForm)=>item.mode==="managed" ? t("Upravit pole","Edit fields") : item.mode==="observed" ? t("Přijatá podání","Received submissions") : t("Zobrazit detail","View details");
+  const submissionsUrl=(id:string)=>publicProjectPath(`${base}/submissions?form=${encodeURIComponent(id)}`);
   const position=(item:CatalogForm)=>item.paths.length ? item.paths[0]! : items.some(parent=>parent.onRejected===item.id) ? t("Navazující větev","Follow-up branch") : t("Bez uvedené stránky","No page listed");
   return <section className="space-y-4">
     <h1 className="cms-page-heading"><Inbox aria-hidden />{t("Poptávky","Enquiries")}</h1>
@@ -55,7 +56,7 @@ export function FormCatalog({formId}:{formId?:string}) {
             <th scope="row" className="min-w-0 p-3 text-start font-medium"><Link href={formUrl(item.id)} className="break-words hover:underline">{name(item)}</Link><p className="mt-1 break-words text-xs font-normal text-muted-foreground md:hidden">{modeName(item)}</p></th>
             <td className="hidden p-3 sm:table-cell"><span className="break-all text-muted-foreground">{position(item)}</span>{item.paths.length>1&&<span className="ms-1.5 whitespace-nowrap text-xs text-muted-foreground">+{item.paths.length-1}</span>}</td>
             <td className="hidden p-3 text-muted-foreground md:table-cell">{modeName(item)}</td>
-            <td className="p-3 text-end"><Button asChild size="sm" variant="outline" className="h-auto whitespace-normal text-start"><Link href={item.mode==="managed"?editor:formUrl(item.id)} aria-label={`${action(item)} · ${name(item)}`}>{action(item)}</Link></Button></td>
+            <td className="p-3 text-end"><Button asChild size="sm" variant="outline" className="h-auto whitespace-normal text-start"><Link href={item.mode==="managed"?editor:item.mode==="observed"&&item.inbox?submissionsUrl(item.inbox):formUrl(item.id)} aria-label={`${action(item)} · ${name(item)}`}>{action(item)}</Link></Button></td>
           </tr>)}
         </tbody></table>
       </div></div> : <p role="status" className="rounded-lg border border-dashed p-6 text-sm text-muted-foreground">{isLoading ? t("Načítání formulářů…","Loading forms…") : evidenceError ? t("Výpis z evidence se nepodařilo načíst.","Could not load forms from the inbox.") : t("Web nemá formuláře propojené s CMS.","No website forms are connected to the CMS.")}</p>}
@@ -78,7 +79,7 @@ export function FormCatalog({formId}:{formId?:string}) {
           {predecessor&&<p className="text-sm text-muted-foreground">{t("Na webu se otevře po odmítnutí předchozí žádosti.","Appears after the preceding application is declined.")} <Link href={formUrl(predecessor.id)} className="text-foreground underline underline-offset-2">{name(predecessor)}</Link></p>}
           {next&&<p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted-foreground"><ArrowDown aria-hidden="true" className="size-4"/>{t("Po odmítnutí může následovat","After a decline, the customer may continue with")} <Link href={formUrl(next.id)} className="text-foreground underline underline-offset-2">{name(next)}</Link></p>}
         </section>}
-        {current.steps.length ? <StepOutline key={current.id} item={current} offset={predecessor?.steps.length??0}/> : <p className="text-sm text-muted-foreground">{current.mode==="managed"?t("Kroky a rozložení najdete v editoru polí.","Open the editor to see steps and layout."):t("Formulář je v evidenci podání. Jeho kroky zatím nejsou připojené.","This form is in the inbox. Its steps aren’t connected yet.")}</p>}
+        {current.steps.length ? <StepOutline key={current.id} item={current} offset={predecessor?.steps.length??0}/> : <p className="text-sm text-muted-foreground">{current.mode==="managed"?t("Kroky a rozložení najdete v editoru polí.","Open the editor to see steps and layout."):t("CMS u tohoto formuláře zobrazuje přijatá podání. Rozložení a pole určuje web.","The CMS shows submissions for this form. The website defines its layout and fields.")}</p>}
       </> : <p role="status" className="text-sm text-muted-foreground">{isLoading?t("Načítání formuláře…","Loading form…"):evidenceError?t("Výpis z evidence se nepodařilo načíst.","Could not load forms from the inbox."):t("Formulář nebyl nalezen.","Form not found.")}</p>}
     </>}
   </section>;

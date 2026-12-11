@@ -52,7 +52,7 @@ const category = { name: 'kategorie-cs', label: 'Kategorie', type: 'collection',
 const reusableBlocks = { name: 'opakovatelne-bloky', label: 'Opakovatelné bloky', type: 'file', path: 'nastaveni/bloky.json',
   format: 'json', list: true, fields: [
     { name: 'id', type: 'string' }, { name: 'nazev', type: 'string' }, { name: 'jazyk', type: 'string' },
-    { name: 'text', type: 'rich-text' }, { name: 'aktivni', type: 'boolean' }, { name: 'predH2', type: 'number' },
+    { name: 'text', type: 'rich-text' }, { name: 'mista', type: 'text' }, { name: 'aktivni', type: 'boolean' }, { name: 'predH2', type: 'number' },
   ] };
 const articleBanners = { ...reusableBlocks, name: 'bannery-clanku', label: 'Bannery v článcích', path: 'nastaveni/bannery.json' };
 const pilotNavigationPath = 'nastaveni/navigace.json';
@@ -89,7 +89,7 @@ const seed = {
     page_id: 'd4eae6d9-0630-417e-9af0-42e3533570fe', published_at: publishedAt, body: 'Otevřeno máme každý všední den.' }),
   'stranky/redakcni/cs/planovana.json': JSON.stringify({ title: 'Testovací plánovaná stránka', status: 'published',
     published_at: '2099-11-30T09:00', body: 'Obsah k vydání.' }),
-  [reusableBlocks.path]: JSON.stringify([{ id: 'oteviraci-doba', nazev: 'Otevírací doba', text: '**Všední dny**', jazyk: 'cs' }]),
+  [reusableBlocks.path]: JSON.stringify([{ id: 'oteviraci-doba', nazev: 'Otevírací doba', text: '**Všední dny**', jazyk: 'cs', mista:'/kontakt/ · pozice 2' }]),
   [articleBanners.path]: JSON.stringify([{ id: 'rezervace', nazev: 'Rezervace', jazyk: 'cs', aktivni: true, predH2: 2 }]),
   [pilotNavigationPath]: JSON.stringify([
     {locale:'cs',placement:'header',label:'Kontakt v menu',href:'/kontakt/'},

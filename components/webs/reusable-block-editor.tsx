@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { FormProvider, useForm } from "react-hook-form";
 import useSWR from "swr";
-import { ArrowLeft, Eye, FileStack, MoreHorizontal, Pencil, Plus } from "lucide-react";
+import { ArrowLeft, Eye, FileStack, MoreHorizontal, Pencil, Plus, Search } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -59,6 +59,7 @@ export function ReusableBlockEditor({ name, path, textField }: { name: string; p
   const [richDirty, setRichDirty] = useState(false);
   const [preview, setPreview] = useState(false);
   const [sitePreview, setSitePreview] = useState<string | false | null>(null);
+  const [query, setQuery] = useState("");
   const pendingRichText = useRef(new Map<string, () => void | Promise<void>>());
   const registerBeforeSubmitHook = useCallback((key: string, hook: () => void | Promise<void>) => {
     pendingRichText.current.set(key, hook);
@@ -127,6 +128,8 @@ export function ReusableBlockEditor({ name, path, textField }: { name: string; p
     finally { setBusy(false); }
   }
 
+  const matches = data?.contentObject.map((block, index) => ({ block, index })).filter(({ block }) =>
+    [block.nazev, block.nadpis, block.id, block.mista].some(value => value?.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()))) ?? [];
   if (!editing) return <section className="space-y-4">
     <div className="cms-title-row"><h1 className="cms-page-heading"><FileStack aria-hidden />{kind}</h1>
       <Button type="button" disabled={!data} onClick={() => open(-1)}><Plus aria-hidden />{banners ? t("Nový banner","New banner") : t("Nový blok","New block")}</Button>
@@ -135,9 +138,11 @@ export function ReusableBlockEditor({ name, path, textField }: { name: string; p
       {tabs.map(tab => <Link key={tab.name} href={publicProjectPath(`${project}/file/${tab.name}`)}
         aria-current={tab.name === name ? "page" : undefined}>{tab.label}</Link>)}
     </nav>}
-    <p className="text-sm text-muted-foreground">{banners
-      ? t("Bannery lze vkládat ručně nebo automaticky před nadpis článku.", "Insert banners manually or automatically before an article heading.")
-      : t("Upravte blok jednou a změna se projeví všude, kde je vložený.", "Edit a block once to update it everywhere it is used.")}</p>
+    {!!data?.contentObject.length && <div className="relative max-w-sm">
+      <Search className="pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
+      <Input type="search" className="ps-9" aria-label={t("Hledat bloky","Search blocks")}
+        placeholder={t("Hledat bloky","Search blocks")} value={query} onChange={event => setQuery(event.target.value)} />
+    </div>}
     {notice && <p role="status" className="text-sm text-muted-foreground">{notice}</p>}
     {error ? <p role="alert" className="text-sm text-destructive">{error.message}</p> : !data
       ? <p role="status" className="text-sm text-muted-foreground">{t("Načítání…","Loading…")}</p> : data.contentObject.length
@@ -148,27 +153,35 @@ export function ReusableBlockEditor({ name, path, textField }: { name: string; p
               <th scope="col" className="w-20 px-3 sm:w-[18%]">{t("Jazyk", "Language")}</th>
               <th scope="col" className="hidden px-3 sm:table-cell sm:w-[30%]">{t("Umístění", "Placement")}</th>
             </tr></thead>
-            <tbody className="divide-y">{data.contentObject.map((block, index) => {
-              const placement = !block.aktivni ? (banners ? t("Vypnutý", "Disabled") : t("Ruční vložení", "Manual"))
+            <tbody className="divide-y">{matches.map(({ block, index }) => {
+              const places = (block.mista ?? "").split(/\r?\n/).map(place => place.trim()).filter(Boolean);
+              const placement = !block.aktivni ? (banners ? t("Vypnutý", "Disabled") : t("Ručně", "Manual"))
                 : block.predH2 > 0 ? t(`Před ${block.predH2}. H2`, `Before H2 #${block.predH2}`)
                 : t("Aktivní · ručně", "Active · manual");
               return <tr key={`${block.id}-${index}`} className="hover:bg-muted/40">
-                <td className="px-3 py-1.5">
+                <td className="space-y-0.5 px-3 py-3">
                   <button type="button" className="block text-left font-semibold wrap-anywhere hover:underline" onClick={() => open(index)}>
                     {block.nazev || block.nadpis || block.id}
                   </button>
-                  <code className="block text-xs wrap-anywhere text-muted-foreground">{block.id}</code>
-                  <span className="text-xs text-muted-foreground sm:hidden">{placement}</span>
+                  {block.id!==block.nazev&&<code className="block text-xs wrap-anywhere text-muted-foreground">{block.id}</code>}
+                  {!banners&&!block.text?.trim()&&<p className="text-xs text-muted-foreground">{t("Bez vlastního textu", "No custom text")}</p>}
+                  <p className="text-xs break-all text-muted-foreground sm:hidden">{places[0] ?? placement}{places.length>1?` +${places.length-1}`:""}</p>
                 </td>
-                <td className="px-3 align-middle uppercase">{block.jazyk}</td>
-                <td className="hidden px-3 sm:table-cell"><span className="rounded-full bg-muted px-2 py-1 text-xs">{placement}</span></td>
+                <td className="px-3 align-middle uppercase">{block.jazyk || "—"}</td>
+                <td className="hidden px-3 sm:table-cell">{places.length>0
+                  ? <div className="break-all text-xs text-muted-foreground">{places[0]}{places.length>1?` +${places.length-1}`:""}</div>
+                  : <span className="rounded-full bg-muted px-2 py-1 text-xs">{placement}</span>}</td>
               </tr>;
             })}</tbody>
           </table>
-          <div className="cms-table-footer border-t text-muted-foreground">{data.contentObject.length} {language === "cs"
+          {!matches.length&&<p className="p-6 text-center text-sm text-muted-foreground">{t("Hledání neodpovídá žádný blok.","No blocks match the search.")}</p>}
+          <div className="cms-table-footer border-t text-muted-foreground">{query.trim()?`${matches.length} / ${data.contentObject.length}`:data.contentObject.length} {language === "cs"
             ? data.contentObject.length === 1 ? "položka" : data.contentObject.length < 5 ? "položky" : "položek"
             : data.contentObject.length === 1 ? "item" : "items"}</div>
-        </div> : <p className="text-sm text-muted-foreground">{t("Zatím bez položek.","No items yet.")}</p>}
+        </div> : <div className="rounded-lg border border-dashed px-5 py-9 text-center">
+          <h2 className="font-semibold">{banners?t("Zatím žádné bannery","No banners yet"):t("Zatím žádné bloky v CMS","No CMS blocks yet")}</h2>
+          <p className="mt-1 text-sm text-muted-foreground">{banners?t("Banner můžete vložit do více článků.","You can reuse a banner across articles."):t("Vytvořte blok, který chcete použít ve více článcích nebo stránkách.","Create a block to reuse across articles or pages.")}</p>
+        </div>}
   </section>;
 
   return <section className="mx-auto max-w-5xl space-y-4">

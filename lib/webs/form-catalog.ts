@@ -13,6 +13,15 @@ export const cmsFormCatalogSchema = z.object({
 type ManifestItem = NonNullable<z.infer<typeof cmsFormCatalogSchema>["items"]>[number];
 export type CatalogForm = Omit<ManifestItem,"mode"> & {mode: ManifestItem["mode"] | "managed" | "observed"};
 
+export function formDisplayName(id: string, storedName: string | undefined, language: string) {
+  if (storedName && storedName !== id) return storedName;
+  const known = id === "zadost" || id === "application" ? ["Žádost", "Application"]
+    : id === "kontakt" || id === "contact" ? ["Kontakt", "Contact"] : undefined;
+  if (known) return known[language === "cs" ? 0 : 1]!;
+  const words = id.replace(/[_-]+/g, " ");
+  return words.charAt(0).toLocaleUpperCase(language) + words.slice(1);
+}
+
 export function catalogWebsiteLink(website: string | undefined, target: string) {
   if (!website || !path.safeParse(target).success) return undefined;
   try {
