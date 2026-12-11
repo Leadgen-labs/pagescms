@@ -52,9 +52,12 @@ export function ArticleStatus({
         </span>
         {(busy || changed) && <span className="text-muted-foreground">{busy ? t("Ukládá se…", "Saving…") : t("Neuloženo", "Unsaved")}</span>}
       </div>
-      {(failed || waiting) && !checking ? (
-        <Button type="button" variant="ghost" size="xs" onClick={onRetry}>{t("Ověřit", "Check")}</Button>
-      ) : waiting || failed || scheduled ? null : publicationControl}
+      <div className="flex items-center gap-2">
+        {(failed || waiting) && !checking && (
+          <Button type="button" variant="ghost" size="xs" onClick={onRetry}>{t("Ověřit", "Check")}</Button>
+        )}
+        {!scheduled && publicationControl}
+      </div>
     </div>
   );
 }

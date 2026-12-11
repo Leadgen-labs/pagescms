@@ -90,7 +90,7 @@ export function RepoLayout({ children, visualPageEditor = false }: { children: R
   const { data: navigation } = useSiteNavigation(contentWorkspace ? base : null);
   const file = pathname.match(/\/file\/([a-z0-9_-]+)\/?$/i)?.[1];
   const schema = file ? getSchemaByName(config?.object, file) : null;
-  const fixedPageUrl = staticPageUrl(navigation, schema?.type === "file" ? schema.path : undefined);
+  const fixedPageUrl = staticPageUrl(navigation, schema?.type === "file" ? schema.path : undefined, config?.repo);
   const pilot = visualPageEditor && config && isVisualPage(config.owner, config.repo, config.branch, visualPagePath)
     ? getSchemaByName(config.object,"stranka-cs-index")
     : undefined;

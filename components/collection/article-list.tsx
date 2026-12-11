@@ -43,6 +43,7 @@ const STATUS_DOT = {
 
 type ArticleListProps = {
   name: string;
+  defaultPageLocale?: string;
   entries: ArticleCollectionEntry[];
   authorOptions?: unknown;
   editHref?: (path: string) => string;
@@ -61,7 +62,7 @@ type ArticleListProps = {
 
 export function ArticleList({
   name, entries, authorOptions, editHref, addHref, onFolder, onDelete, onRename, canCreate, canDelete,
-  canRename, loading, refreshing, error, onRefresh,
+  canRename, loading, refreshing, error, onRefresh, defaultPageLocale,
 }: ArticleListProps) {
   const { language, t } = useLanguage();
   const status = useSearchParams().get("status");
@@ -115,6 +116,7 @@ export function ArticleList({
   };
   const isPage = name.startsWith("redakcni-stranky-");
   const showDate = !isPage || filter === "scheduled";
+  const pageLocale = isPage ? name.slice("redakcni-stranky-".length) : null;
   const newArticle = isPage ? t("Nová stránka", "New page") : t("Nový článek", "New article");
   const refresh = t("Obnovit seznam", "Refresh list");
   const search = isPage ? t("Hledat stránky", "Search pages") : t("Hledat články", "Search articles");
@@ -161,12 +163,12 @@ export function ArticleList({
               className="h-10 bg-background pl-9"
             />
           </div>
-          {!templatesOnly && <select value={filter} onChange={(event) => changeFilter(event.target.value as ArticleFilter)}
+          <select value={filter} onChange={(event) => changeFilter(event.target.value as ArticleFilter)}
             aria-label={t("Stav publikace", "Publication status")} className="cms-select cms-collection-status">
             {FILTERS.map(value => <option value={value} key={value}>
               {value === "all" ? t("Všechny stavy", "All statuses") : filterLabels[value]}
             </option>)}
-          </select>}
+          </select>
           <select
             value={templatesOnly && sort === "newest" ? "title-asc" : sort}
             onChange={(event) => { setSort(event.target.value as ArticleSort); setPage(0); }}
@@ -241,9 +243,9 @@ export function ArticleList({
                   }
                   const status = (
                     <span className="inline-flex max-w-full items-baseline gap-2 text-muted-foreground"
-                      title={row.status === "published" ? t("Podle uloženého stavu a data. Nasazení posledních změn se ověřuje v editoru.", "Based on the saved status and date. The editor checks whether the latest changes are live.") : undefined}>
+                      title={row.status === "published" && !row.templateAddress ? t("Podle uloženého stavu a data. Nasazení posledních změn se ověřuje v editoru.", "Based on the saved status and date. The editor checks whether the latest changes are live.") : undefined}>
                       <span className={cn("size-2 shrink-0 self-center rounded-full", STATUS_DOT[row.status])} aria-hidden />
-                      <span className="min-w-0 wrap-anywhere">{statusLabels[row.status]}</span>
+                      <span className="min-w-0 wrap-anywhere">{row.templateAddress ? t("Online", "Online") : statusLabels[row.status]}</span>
                     </span>
                   );
                   const date = row.publishedAt
@@ -251,6 +253,9 @@ export function ArticleList({
                     : null;
                   const author = typeof row.fields?.author === "string" && row.fields.author ? authorLabels.get(row.fields.author) ?? row.fields.author : null;
                   const href = row.templateHref ?? editHref?.(row.path);
+                  const address = pageLocale && !row.templateHref
+                    ? (defaultPageLocale && row.slug ? `${pageLocale === defaultPageLocale ? "" : `/${pageLocale}`}/stranka/${row.slug}/` : "—")
+                    : row.slug;
                   return (
                     <TableRow key={row.templateHref ?? row.path}>
                       <TableCell data-list-field="title" className="cms-list-title">
@@ -259,13 +264,13 @@ export function ArticleList({
                           <span className="line-clamp-3">{row.title}</span>
                         </Link> : row.title}
                         <div className="cms-list-compact @min-[640px]/list:hidden">
-                          <code title={row.slug} className="line-clamp-2">{row.slug}</code>
+                          <code title={address} className="line-clamp-2">{address}</code>
                           <div className="cms-list-secondary flex flex-wrap">{status}{date}</div>
                         </div>
                         {!showDate && date && <span className="sr-only">{date}</span>}
                         {showAuthor && author && <span title={author} className="cms-list-secondary line-clamp-2 @min-[820px]/list:hidden">{author}</span>}
                       </TableCell>
-                      <TableCell data-list-field="slug" className="hidden text-muted-foreground @min-[640px]/list:table-cell"><code title={row.slug} className="line-clamp-2 text-xs">{row.slug}</code></TableCell>
+                      <TableCell data-list-field="slug" className="hidden text-muted-foreground @min-[640px]/list:table-cell"><code title={address} className="line-clamp-2 text-xs">{address}</code></TableCell>
                       <TableCell data-list-field="status" className="hidden @min-[640px]/list:table-cell">{status}</TableCell>
                       {showAuthor && <TableCell data-list-field="author" className="hidden text-muted-foreground @min-[820px]/list:table-cell">
                         {author ? <span className="cms-list-author line-clamp-2" title={author}>{author}</span> : "—"}

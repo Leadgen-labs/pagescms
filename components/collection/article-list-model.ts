@@ -22,14 +22,14 @@ function readArticle(entry: ArticleCollectionEntry, now: string) {
     /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(value) &&
     Number.isFinite(Date.parse(value + "Z"))
     ? value : "";
-  const status: ArticleStatus = entry.templateHref ? "template" : entry.fields?.visibility === "private" ? "private" : entry.fields?.status !== "published"
+  const status: ArticleStatus = entry.templateHref ? entry.templateAddress ? "published" : "template" : entry.fields?.visibility === "private" ? "private" : entry.fields?.status !== "published"
     ? "draft"
     : !publishedAt ? "undated" : publishedAt > now ? "scheduled" : "published";
 
   return {
     ...entry,
     title: typeof title === "string" && title.trim() ? title.trim() : entry.name,
-    slug: entry.templateHref ? entry.templateAddress ?? entry.path : entry.type === "file" ? contentSlug(entry.path) : "",
+    slug: entry.templateHref ? entry.templateAddress ?? "" : entry.type === "file" ? contentSlug(entry.path) : "",
     publishedAt,
     status,
   };

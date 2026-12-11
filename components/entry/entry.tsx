@@ -35,7 +35,8 @@ import { EntryForm } from "./entry-form";
 import { ContentEntryHeader } from "./content-entry-header";
 import { VisualPageEntry } from "@/components/webs/visual-page-entry";
 import { isVisualPage } from "@/lib/webs/visual-page";
-import { openAnnotations, websiteUrl } from "@/lib/webs/site-navigation";
+import { openAnnotations, staticPageUrl, websiteUrl } from "@/lib/webs/site-navigation";
+import { useSiteNavigation } from "@/hooks/use-site-navigation";
 import { ArticlePreview, ArticleStatus, PublishArticleDialog, type ArticleAction } from "./article-workflow";
 import { useArticleReceipt } from "./use-article-receipt";
 import { EntryHistoryDropdown, EntryHistorySubmenu } from "./entry-history";
@@ -168,6 +169,8 @@ function StandardEntry({
     && editorialCollection(config.repo, config.branch, name, path)
     && (!parent || normalizePath(parent) === schema.path);
   const projectPath = `/${config.owner}/${config.repo}/${encodeURIComponent(config.branch)}`;
+  const { data: navigation } = useSiteNavigation(templateLocale ? projectPath : null);
+  const templateUrl = staticPageUrl(navigation, path, config.repo);
   const collectionPath = `${projectPath}/collection/${encodeURIComponent(name)}`;
   const pageLocale = templateLocale ?? (isPage ? editorial?.locale : undefined);
   const backHref = publicProjectPath(pageLocale ? `${projectPath}/pages/${pageLocale}` : collectionPath);
@@ -924,7 +927,7 @@ function StandardEntry({
   }, [annotationPath, articleDirty, backHref, canDelete, canRename, canSetPrivate, entry, error, handleDelete, handleRename, historyData, isPage,
     canSchedule, futurePublication, isBusy, isCreationBlocked, isLoading, isPublishedArticle, isScheduledArticle, name, path, privateSelection, requestArticleAction, savedPreviewUrl, sha, t]);
 
-  useRepoHeader({ header: isArticle ? articleHeader : headerNode, ownsActions: isArticle });
+  useRepoHeader({ header: isArticle ? articleHeader : headerNode, ownsActions: isArticle || Boolean(templateLocale) });
 
   const loadingSkeleton = useMemo(() => (
     <div className="w-full max-w-screen-md mx-auto grid items-start gap-6">
@@ -1041,7 +1044,7 @@ function StandardEntry({
   if (isLoading) return loadingSkeleton;
 
   const editorForm = <EntryForm
-        templatePage={Boolean(templateLocale)}
+        templatePage={templateLocale ? { locale: templateLocale, url: templateUrl } : undefined}
         fields={entryFields}
         contentObject={entryContentObject}
         onSubmit={onSubmit}
@@ -1108,12 +1111,11 @@ function StandardEntry({
           </div>,
           status: <ArticleStatus receipt={publication.receipt} revision={revision} configuredStatus={savedArticleStatus} privateEntry={isPrivateEntry}
             changed={articleDirty} busy={isSaving} failed={publication.failed} checking={publication.checking} onRetry={publication.retry}
-            publicationControl={isPage && !isPrivateEntry && !privateSelection && !isScheduledArticle &&
-              (!isPublishedArticle || publication.receipt?.state === "live") && <Switch type="button" className="editorial-save"
-                aria-label={t("Zveřejnění", "Publication")} checked={publication.receipt?.state === "live"} disabled={isBusy}
+            publicationControl={!isPrivateEntry && !privateSelection && !isScheduledArticle && <Switch type="button" className="editorial-save"
+                aria-label={t("Online", "Online")} checked={isPublishedArticle} disabled={isBusy}
                 onClick={(event) => {
                   publicationTrigger.current = event.currentTarget;
-                  setArticleDialog(publication.receipt?.state === "live" ? "withdraw" : "publish");
+                  setArticleDialog(isPublishedArticle ? "withdraw" : "publish");
                 }} />}
           />,
           dateControl: (canSchedule || formattedDate) && <div className="grid gap-1">
@@ -1130,7 +1132,7 @@ function StandardEntry({
         } : undefined}
       />;
 
-  if (!isArticle) return templateLocale ? <div className="cms-template-editor min-w-0">
+  if (!isArticle) return templateLocale ? <div className="@container/article mx-auto min-w-0 max-w-[1160px]">
     {editorForm}
     {leaveConfirmation}
   </div> : editorForm;

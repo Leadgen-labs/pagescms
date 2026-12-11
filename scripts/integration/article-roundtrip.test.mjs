@@ -386,7 +386,11 @@ test('real CMS renders the Statamic interface across desktop and mobile', { time
         if (name === 'pages') {
           const list = screen.getByRole('table');
           await list.getByRole('link', { name: 'Úvodní stránka', exact: true }).waitFor();
-          assert.equal(await list.locator('[data-list-field="title"] a[href*="/file/stranka-"]').count(), 6);
+          await list.locator('[data-list-field="title"] a[href*="/file/stranka-cs-kontakt"]').waitFor();
+          assert.equal(await list.locator('[data-list-field="title"] a[href*="/file/stranka-"]').count(), 2);
+          assert.equal(await list.locator('code[title^="stranky/"]').count(), 0);
+          const sources = screen.locator('details').filter({ has: screen.getByText('Podklady webu', { exact: true }) });
+          assert.equal(await sources.locator('a[href*="/file/stranka-"]').count(), 4);
           const home = list.getByRole('row').filter({ hasText: 'Úvodní stránka' });
           await home.locator('code[title="/"]').first().waitFor({ state: 'attached' });
           const contact = list.getByRole('link', { name: 'Kontakt', exact: true });
@@ -394,7 +398,15 @@ test('real CMS renders the Statamic interface across desktop and mobile', { time
             ? [base + '/collection/redakcni-stranky-cs/edit/' + encodeURIComponent(pagePath)] : [])];
           for (const href of contactHrefs) await contact.and(screen.locator(`[href="${href}"]`)).waitFor();
           assert.deepEqual((await contact.evaluateAll(links => links.map(link => link.getAttribute('href')))).sort(), contactHrefs.sort());
-          assert.equal(await screen.getByRole('link', { name: 'Nová stránka', exact: true }).count(), legacy ? 0 : 1);
+          assert.equal(await screen.locator('.cms-collection-heading').getByRole('link', { name: 'Nová stránka', exact: true }).count(), legacy ? 0 : 1);
+          const statusFilter = screen.getByRole('combobox', { name: 'Stav publikace' });
+          await statusFilter.getByRole('option', { name: 'Soukromé' }).waitFor({ state: 'attached' });
+          await statusFilter.getByRole('option', { name: 'Naplánované' }).waitFor({ state: 'attached' });
+          if (width === 1440) {
+            const sidebar = screen.locator('.editorial-sidebar');
+            assert.equal(await sidebar.getByRole('link', { name: 'Nový článek', exact: true }).getAttribute('href'), base + '/collection/blog-cs/new');
+            assert.equal(await sidebar.getByRole('link', { name: 'Nová stránka', exact: true }).count(), legacy ? 0 : 1);
+          }
           assert.equal(await screen.getByRole('button', { name: 'Pevné stránky', exact: true }).count(), 0);
           if (width > 767) assert.equal(await screen.getByRole('link', { name: 'Stránky', exact: true }).getAttribute('href'), base + '/pages/cs');
         }
@@ -449,9 +461,12 @@ test('real CMS renders the Statamic interface across desktop and mobile', { time
           if (name === 'template') {
             await screen.getByLabel('Text pod nadpisem').waitFor();
             assert.equal(await screen.getByLabel('Text pod nadpisem').inputValue(), 'Šablonový text');
-            assert.equal(await websiteStyle.count(), 0);
+            await websiteStyle.waitFor();
+            await screen.locator('[data-editor-status]').getByText('Online').waitFor();
+            assert.equal(await screen.getByRole('link', { name: 'Otevřít web', exact: true }).getAttribute('href'), 'https://quality.example.test/kontakt/');
           } else {
             await websiteStyle.waitFor();
+            await screen.getByRole('switch', { name: 'Online', exact: true }).waitFor();
             if (width === 1440) {
               await websiteStyle.click();
               await screen.locator('[data-site-appearance]').waitFor();
