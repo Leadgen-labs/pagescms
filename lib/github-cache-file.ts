@@ -803,17 +803,16 @@ const getCollectionCache = async (
   dirPath : string,
   token: string,
   nodeEntryFilename?: string,
-  options?: { force?: boolean },
+  options?: { force?: boolean; verifyHead?: boolean },
 ) => {
-  void ensureFileCacheFreshness(owner, repo, branch, token).catch(() => {});
+  const checkHead = options?.verifyHead || options?.force;
+  if (!checkHead) void ensureFileCacheFreshness(owner, repo, branch, token).catch(() => {});
   const scope = getFolderScope("collection", dirPath);
-  const { scopeMeta: stableMeta, branchMeta } = await waitForScopeAndBranchMeta(
-    owner,
-    repo,
-    branch,
-    scope,
-  );
-  const hasVerifiedSnapshot = hasVerifiedFolderSnapshot(stableMeta, branchMeta);
+  const [{ scopeMeta: stableMeta, branchMeta }, checkedHead] = await Promise.all([
+    waitForScopeAndBranchMeta(owner, repo, branch, scope),
+    checkHead ? getBranchHeadInfo(owner, repo, branch, token, { force: options?.force }) : null,
+  ]);
+  const hasVerifiedSnapshot = hasVerifiedFolderSnapshot(stableMeta, checkedHead ? { commitSha: checkedHead.sha } : branchMeta);
 
   // Check the cache (no context as we may invalidate media cache)
   let entries = await db.query.cacheFileTable.findMany({
@@ -825,56 +824,22 @@ const getCollectionCache = async (
     )
   });
 
-  let cacheExpired = false;
-  // If set to "-1", the file cache doesn't expire
-  if (entries.length > 0 && !FILE_CACHE_EXPIRY_DISABLED) {
-    const now = new Date();
-    const ttl = parseInt(FILE_CACHE_TTL_MIN, 10) * 60 * 1000; // Defaults to 1 day cache
-    cacheExpired = entries[0].updatedAt.getTime() < now.getTime() - ttl;
-  }
-
-  let octokit;
-  if (stableMeta?.status === "syncing") {
-    const githubEntries = await fetchCollectionDirectoryEntries(owner, repo, branch, dirPath, token);
-    entries = githubEntries.map((entry: any) => ({
-      context: 'collection',
-      owner: owner.toLowerCase(),
-      repo: repo.toLowerCase(),
-      branch,
-      parentPath: dirPath,
-      name: entry.name,
-      path: entry.path,
-      type: entry.type === 'blob' ? 'file' : 'dir',
-      content: entry.type === "blob" ? entry.object.text : null,
-      sha: entry.type === "blob" ? entry.object.oid : null,
-      size: entry.type === "blob" ? entry.object.byteSize : null,
-      downloadUrl: null,
-      updatedAt: new Date(),
-      commitSha: null,
-      commitTimestamp: null,
-    }));
-  }
+  const snapshotUpdatedAt = entries[0]?.updatedAt ?? stableMeta?.updatedAt;
+  const cacheExpired = !FILE_CACHE_EXPIRY_DISABLED && snapshotUpdatedAt
+    && Date.now() - snapshotUpdatedAt.getTime() > parseInt(FILE_CACHE_TTL_MIN, 10) * 60 * 1000;
 
   const shouldRefetch =
     options?.force ||
-    stableMeta?.status === "syncing" ||
-    stableMeta?.status === "error" ||
     !hasVerifiedSnapshot ||
-    !stableMeta ||
-    entries.length === 0 ||
     cacheExpired ||
-    (entries.length > 0 && entries[0].context === 'media');
+    entries[0]?.context === "media";
 
-  if (stableMeta?.status !== "syncing" && shouldRefetch) {
-    await upsertScopedMeta(owner, repo, branch, scope, {
-      status: "syncing",
-      error: null,
-    });
-
+  if (shouldRefetch) {
+    const claimed = await claimFolderScopes(owner, repo, branch, "collection", [dirPath]);
     try {
-      const head = await getBranchHeadInfo(owner, repo, branch, token);
-      const githubEntries = await fetchCollectionDirectoryEntries(owner, repo, branch, dirPath, token);
-      const mappedEntries = githubEntries.map((entry: any) => ({
+      const head = checkedHead ?? await getBranchHeadInfo(owner, repo, branch, token);
+      const githubEntries = await fetchCollectionDirectoryEntries(owner, repo, head.sha, dirPath, token, entries);
+      const mappedEntries = githubEntries.map(entry => ({
         context: 'collection',
         owner: owner.toLowerCase(),
         repo: repo.toLowerCase(),
@@ -883,19 +848,19 @@ const getCollectionCache = async (
         name: entry.name,
         path: entry.path,
         type: entry.type === 'blob' ? 'file' : 'dir',
-        content: entry.type === "blob" ? entry.object.text : null,
-        sha: entry.type === "blob" ? entry.object.oid : null,
-        size: entry.type === "blob" ? entry.object.byteSize : null,
+        content: entry.content,
+        sha: entry.type === "blob" ? entry.oid : null,
+        size: entry.size,
         downloadUrl: null,
         updatedAt: new Date(),
         commitSha: head.sha,
         commitTimestamp: new Date(head.timestamp),
       }));
 
-      await replaceFolderCache(owner, repo, branch, scope, mappedEntries, head);
-      entries = mappedEntries;
+      if (claimed) await replaceFolderCache(owner, repo, branch, scope, mappedEntries, head);
+      entries = mappedEntries.map(entry => ({ ...entry, id: -1 }));
     } catch (error: any) {
-      await markFolderScopeError(
+      if (claimed) await markFolderScopeError(
         owner,
         repo,
         branch,
@@ -908,8 +873,6 @@ const getCollectionCache = async (
   }
 
   if (nodeEntryFilename) {
-    if (!octokit) octokit = createOctokitInstance(token);
-
     const subdirs = entries.filter((entry: any) => entry.type === 'dir');
 
     if (subdirs.length > 0) {
@@ -927,6 +890,7 @@ const getCollectionCache = async (
       const missingSubdirs = subdirs.filter((dir: any) => !nodeEntries.some((entry: any) => entry.path === `${dir.path}/${nodeEntryFilename}`));
 
       if (missingSubdirs.length > 0) {
+        const octokit = createOctokitInstance(token);
         const nodeEntryExpressions = missingSubdirs.map((dir: { path: string }, i: number) => ({
           alias: `nodeFile${i}`,
           expression: `${branch}:${dir.path}/${nodeEntryFilename}`

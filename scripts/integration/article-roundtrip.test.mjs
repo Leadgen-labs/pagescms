@@ -201,6 +201,35 @@ test('authenticated CMS saves a localized article and dispatches the same reposi
     assert.deepEqual(trace.filter(event => event.type === 'write').map(event => event.file), [mediaPath, localizedPaths.en]);
     assert.deepEqual(trace.filter(event => event.type === 'signed-receipt').map(event => event.revision), [saved.revision, en.revision, saved.revision]);
     assert.ok(!trace.some(event => event.type === 'unexpected'), JSON.stringify(trace.filter(event => event.type === 'unexpected')));
+
+    const list = async (name, path, extra = '') => (await expectJson(await request(
+      api + `/collections/${name}?path=${path}&fields=title&metadata=1${extra}`, { cookies: editor },
+    ))).data.contents;
+    const articles = await list('blog-cs', 'blog/cs');
+    assert.ok(articles.length > 1);
+    assert.ok(articles.every(article => !Object.hasOwn(article, 'content')));
+    const warmStart = (await events()).length;
+    assert.deepEqual(await list('blog-cs', 'blog/cs'), articles);
+    assert.ok((await events()).slice(warmStart).every(event => !event.type.startsWith('collection-')));
+
+    // Simulate a cache left by a previous branch revision with one outdated blob.
+    await db.query("update cache_file_meta set commit_sha = $1 where repo = $2 and path = 'blog/cs' and context = 'collection'", ['0'.repeat(40), repo]);
+    await db.query("update cache_file set sha = $1, content = 'stale text' where repo = $2 and path = $3", ['0'.repeat(40), repo, localizedPaths.cs]);
+    const refreshStart = (await events()).length;
+    assert.deepEqual(await list('blog-cs', 'blog/cs'), articles);
+    assert.deepEqual((await events()).slice(refreshStart).filter(event => event.type.startsWith('collection-')), [
+      { type: 'collection-tree', dir: 'blog/cs' },
+      { type: 'collection-blobs', ids: [cs.sha] },
+    ]);
+
+    assert.deepEqual(await list('redakcni-stranky-en', 'stranky/redakcni/en'), []);
+    const emptyStart = (await events()).length;
+    assert.deepEqual(await list('redakcni-stranky-en', 'stranky/redakcni/en'), []);
+    assert.ok((await events()).slice(emptyStart).every(event => !event.type.startsWith('collection-')));
+    assert.deepEqual(await list('redakcni-stranky-en', 'stranky/redakcni/en', '&refresh=1'), []);
+    assert.deepEqual((await events()).slice(emptyStart).filter(event => event.type.startsWith('collection-')), [
+      { type: 'collection-tree', dir: 'stranky/redakcni/en' },
+    ]);
   } catch (error) {
     t.diagnostic(logs());
     throw error;

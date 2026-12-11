@@ -265,17 +265,11 @@ export function Collection({ name, path, templates }: { name: string; path?: str
     [schema],
   );
   const requestedFieldPaths = useMemo(() => {
+    if (isArticleList) return ["title", "status", "visibility", "published_at", "author"];
     const paths = new Set<string>(["name", "path", primaryField]);
     viewFields.forEach((item: any) => paths.add(item.path));
-    if (isArticleList) {
-      paths.add("title");
-      paths.add("status");
-      paths.add("visibility");
-      paths.add("published_at");
-      if (schema.fields?.some((field: { name?: string }) => field.name === "author")) paths.add("author");
-    }
     return Array.from(paths);
-  }, [isArticleList, primaryField, schema.fields, viewFields]);
+  }, [isArticleList, primaryField, viewFields]);
 
   const handleTableSearchChange = useCallback((value: string) => {
     setTableSearch(value);
@@ -287,9 +281,10 @@ export function Collection({ name, path, templates }: { name: string; path?: str
         path: fetchPath,
         fields: requestedFieldPaths.join(","),
       });
+      if (isArticleList) params.set("metadata", "1");
       return `/api/${config.owner}/${config.repo}/${encodeURIComponent(config.branch)}/collections/${encodeURIComponent(name)}?${params.toString()}`;
     },
-    [config.branch, config.owner, config.repo, name, requestedFieldPaths],
+    [config.branch, config.owner, config.repo, isArticleList, name, requestedFieldPaths],
   );
 
   const fetchCollectionByUrl = useCallback(

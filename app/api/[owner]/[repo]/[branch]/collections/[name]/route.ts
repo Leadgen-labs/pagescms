@@ -45,9 +45,10 @@ export async function GET(
       if (normalizedPath !== schema.path) throw createHttpError(`Invalid path "${path}" for collection "${params.name}".`, 400);
     }
 
+    const editorial = editorialCollection(params.repo, params.branch, params.name);
     let entries = await getCollectionCache(params.owner, params.repo, params.branch, normalizedPath, token, schema.view?.node?.filename, {
-      // Editorial lists must reflect commits made outside this CMS as well.
-      force: (params.repo.startsWith("webs-obsah-") && params.name.startsWith("blog-")) || searchParams.get("refresh") === "1",
+      verifyHead: editorial,
+      force: searchParams.get("refresh") === "1",
     });
 
     let data: {
@@ -80,7 +81,6 @@ export async function GET(
     }
 
     if (entries) {
-      const editorial = editorialCollection(params.repo, params.branch, params.name);
       data = parseContents(entries, schema, config, fields, {
         pageReferences: editorial && params.name.startsWith("redakcni-stranky-"),
         editorialVisibility: editorial && fields.includes("visibility"),
@@ -123,7 +123,9 @@ export async function GET(
 
     return Response.json({
       status: "success",
-      data
+      data: editorial && searchParams.get("metadata") === "1"
+        ? { ...data, contents: data.contents.map(({ content, ...entry }) => entry) }
+        : data,
     });
   } catch (error: any) {
     console.error(error);

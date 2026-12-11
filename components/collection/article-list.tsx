@@ -193,7 +193,7 @@ export function ArticleList({
             </div>
           )}
 
-          {loading ? (
+          {loading && !shown.length ? (
             <div className="divide-y" role="status">
               <span className="sr-only">{t("Načítá se seznam…", "Loading list…")}</span>
               {[0, 1, 2, 3, 4].map((index) => (

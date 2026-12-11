@@ -46,11 +46,12 @@ const schemas = ['cs', 'en'].map(locale => ({
 }));
 const page = { ...schemas[0], name: 'redakcni-stranky-cs', label: 'Stránky', path: 'stranky/redakcni/cs',
   extension: 'json', format: 'json' };
+const emptyPageCollection = { ...page, name: 'redakcni-stranky-en', path: 'stranky/redakcni/en' };
 const category = { name: 'kategorie-cs', label: 'Kategorie', type: 'collection', path: 'kategorie/cs', extension: 'md',
   format: 'yaml-frontmatter', fields: [{ name: 'title', label: 'Název', type: 'string' }] };
 const legacyConfig = YAML.parse(readFileSync(new URL('./fixtures/kesek-legacy.pages.yml', import.meta.url), 'utf8'));
 const templateGroup = legacyConfig.content.find(item => item.name === 'stranky');
-const config = YAML.stringify({ settings: { cache: false, content: { merge: true } }, content: [...schemas, page, category, templateGroup],
+const config = YAML.stringify({ settings: { cache: false, content: { merge: true } }, content: [...schemas, page, emptyPageCollection, category, templateGroup],
   media: { label: 'Média', input: 'media', output: '/media', extensions: ['png'] },
   actions: [{ name: 'publish', label: 'Publish', workflow: 'publikovat.yml' }] });
 const pilotNavigationPath = 'nastaveni/navigace.json';
@@ -134,13 +135,24 @@ export function installProviderFixture({ origin, trace, legacy, pilot }) {
       if (path === '/user/installations' && method === 'GET') return Response.json({ total_count: 0, installations: [] });
       if (path === '/user/repos' && method === 'GET') return Response.json([]);
       if (path === '/graphql' && method === 'POST') {
-        const { query, variables: { owner: graphOwner, repo: graphRepo, expression } = {} } = await request.json();
+        const { query, variables: { owner: graphOwner, repo: graphRepo, expression, ...variables } = {} } = await request.json();
         if (role === 'outsider' || graphOwner !== owner || graphRepo !== projectRepo) return error(404, 'Not Found');
-        if (!query.includes('... on Tree') || typeof expression !== 'string' || !expression.startsWith('main:')) return error(422, 'Invalid fixture query');
-        const dir = expression.slice(5);
+        if (query.includes('blob0: object(expression: $oid0)')) {
+          const ids = Object.values(variables);
+          log({ type: 'collection-blobs', ids });
+          const blobs = new Map([...files.values()].map(bytes => [oid(bytes), bytes]));
+          const repository = Object.fromEntries(ids.map((sha, index) => {
+            const bytes = blobs.get(sha);
+            return [`blob${index}`, bytes ? { oid: sha, text: bytes.toString('utf8'), byteSize: bytes.length } : null];
+          }));
+          return Response.json({ data: { repository } });
+        }
+        const prefix = head + ':';
+        if (!query.includes('... on Tree') || !expression?.startsWith(prefix)) return error(422, 'Invalid fixture query');
+        const dir = expression.slice(prefix.length);
+        log({ type: 'collection-tree', dir });
         const entries = [...files].filter(([key]) => key.startsWith(dir + '/') && !key.slice(dir.length + 1).includes('/'))
-          .map(([path, bytes]) => ({ name: path.split('/').at(-1), path, type: 'blob',
-            object: { text: bytes.toString('utf8'), oid: oid(bytes), byteSize: bytes.length } }));
+          .map(([path, bytes]) => ({ name: path.split('/').at(-1), path, type: 'blob', oid: oid(bytes) }));
         return Response.json({ data: { repository: { object: entries.length ? { entries } : null } } });
       }
       if (path === repoPath && method === 'GET') {

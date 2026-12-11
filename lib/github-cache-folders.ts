@@ -200,47 +200,41 @@ const claimFolderScopes = async (
   return true;
 };
 
+type GitTreeEntry = { name: string; path: string; type: string; oid: string };
+type GitBlob = { text: string | null; byteSize: number };
+
 const fetchCollectionDirectoryEntries = async (
   owner: string,
   repo: string,
-  branch: string,
+  commit: string,
   dirPath: string,
   token: string,
+  cachedEntries: (typeof cacheFileTable.$inferSelect)[],
 ) => {
   const octokit = createOctokitInstance(token);
-  const queryEntries = `
+  const { repository } = await octokit.graphql<{
+    repository: { object: { entries?: GitTreeEntry[] } | null } | null;
+  }>(`
     query ($owner: String!, $repo: String!, $expression: String!) {
       repository(owner: $owner, name: $repo) {
         object(expression: $expression) {
           ... on Tree {
-            entries {
-              name
-              path
-              type
-              object {
-                ... on Blob {
-                  text
-                  oid
-                  byteSize
-                }
-              }
-            }
+            entries { name path type oid }
           }
         }
       }
     }
-  `;
-  const responseEntries: any = await octokit.graphql(queryEntries, {
+  `, {
     owner,
     repo,
-    expression: `${branch}:${dirPath}`,
+    expression: `${commit}:${dirPath}`,
   });
 
-  if (!responseEntries.repository) {
+  if (!repository) {
     throw new Error(`Repository "${owner}/${repo}" was not found.`);
   }
 
-  const tree = responseEntries.repository.object;
+  const tree = repository.object;
 
   if (!tree) {
     // Git does not track empty directories. Treat a missing tree object as an empty folder
@@ -252,7 +246,44 @@ const fetchCollectionDirectoryEntries = async (
     throw new Error(`Expected directory entries for "${dirPath}" but GitHub returned an invalid tree response.`);
   }
 
-  return tree.entries;
+  const blobs = new Map<string, { text: string | null; byteSize: number | null }>();
+  for (const entry of cachedEntries) {
+    if (entry.context === "collection" && entry.type === "file" && entry.sha) {
+      blobs.set(entry.sha, { text: entry.content, byteSize: entry.size });
+    }
+  }
+  const missing = [...new Set(tree.entries.filter(entry => entry.type === "blob" && !blobs.has(entry.oid)).map(entry => entry.oid))];
+  const batches: string[][] = [];
+  for (let offset = 0; offset < missing.length; offset += 40) {
+    batches.push(missing.slice(offset, offset + 40));
+  }
+  const fetchBlobs = async (ids: string[]) => {
+    const variables = ids.map((_, index) => `$oid${index}: String!`).join(", ");
+    const selection = ids.map((_, index) =>
+      `blob${index}: object(expression: $oid${index}) { ... on Blob { oid text byteSize } }`
+    ).join("\n");
+    const result = await octokit.graphql<{ repository: Record<string, (GitBlob & { oid: string }) | null> | null }>(
+      `query ($owner: String!, $repo: String!, ${variables}) { repository(owner: $owner, name: $repo) { ${selection} } }`,
+      { owner, repo, ...Object.fromEntries(ids.map((id, index) => [`oid${index}`, id])) },
+    );
+    ids.forEach((id, index) => {
+      const blob = result.repository?.[`blob${index}`];
+      if (blob?.oid !== id) throw new Error(`Missing GitHub blob "${id}" in "${owner}/${repo}".`);
+      blobs.set(id, blob);
+    });
+  };
+  for (let offset = 0; offset < batches.length; offset += 4) {
+    await Promise.all(batches.slice(offset, offset + 4).map(fetchBlobs));
+  }
+
+  return tree.entries.map(entry => {
+    const blob = blobs.get(entry.oid);
+    return {
+      ...entry,
+      content: blob?.text ?? null,
+      size: blob?.byteSize ?? null,
+    };
+  });
 };
 
 const fetchMediaDirectoryEntries = async (
@@ -307,9 +338,9 @@ const replaceFolderCache = async (
       ),
     );
 
-    if (entries.length > 0) {
-      await tx.insert(cacheFileTable).values(entries);
+    if (entries.length > 0) await tx.insert(cacheFileTable).values(entries);
 
+    if (entries.length > 0 || scope.context === "collection") {
       await tx.insert(cacheFileMetaTable).values({
         owner: lowerOwner,
         repo: lowerRepo,
