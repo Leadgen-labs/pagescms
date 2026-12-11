@@ -18,6 +18,9 @@ import {
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuSeparator,
+  DropdownMenuSub,
+  DropdownMenuSubContent,
+  DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { ArrowUpRight, History } from "lucide-react";
@@ -88,6 +91,34 @@ export function EntryHistoryBlock({
   );
 }
 
+function EntryHistoryMenuContents({ path, history }: { path: string; history: EntryHistoryItem[] }) {
+  const { config } = useConfig();
+  return <>
+    {history.slice(0, 3).map((item) => (
+      <DropdownMenuItem key={item.sha} asChild>
+        <a href={item.html_url} target="_blank" rel="noopener noreferrer" className="flex w-full items-center gap-3 truncate">
+          <HistoryItemContent item={item} compact />
+        </a>
+      </DropdownMenuItem>
+    ))}
+    <DropdownMenuSeparator />
+    <DropdownMenuItem asChild>
+      <a href={`https://github.com/${config?.owner}/${config?.repo}/commits/${encodeURIComponent(config!.branch)}/${path}`}
+        target="_blank" rel="noopener noreferrer" className="flex w-full items-center">
+        <UiText text={"View on GitHub"} /> <ArrowUpRight className="ml-auto size-3 text-muted-foreground" />
+      </a>
+    </DropdownMenuItem>
+  </>;
+}
+
+export function EntryHistorySubmenu({ path, history }: { path: string; history: EntryHistoryItem[] }) {
+  if (!history.length) return null;
+  return <DropdownMenuSub>
+    <DropdownMenuSubTrigger><History aria-hidden="true" className="text-muted-foreground" /><UiText text={"History"} /></DropdownMenuSubTrigger>
+    <DropdownMenuSubContent className="max-w-3xs"><EntryHistoryMenuContents path={path} history={history} /></DropdownMenuSubContent>
+  </DropdownMenuSub>;
+}
+
 export function EntryHistoryDropdown({
   path,
   history,
@@ -99,8 +130,6 @@ export function EntryHistoryDropdown({
   triggerVariant?: React.ComponentProps<typeof Button>["variant"];
   triggerSize?: React.ComponentProps<typeof Button>["size"];
 }) {
-  const { config } = useConfig();
-
   if (!history || history.length === 0) return null;
 
   return (
@@ -111,24 +140,7 @@ export function EntryHistoryDropdown({
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="max-w-3xs">
-        {history.slice(0, 3).map((item) => (
-          <DropdownMenuItem key={item.sha} asChild>
-            <a href={item.html_url} target="_blank" rel="noopener noreferrer" className="w-full truncate flex items-center gap-3">
-              <HistoryItemContent item={item} compact />
-            </a>
-          </DropdownMenuItem>
-        ))}
-        <DropdownMenuSeparator/>
-        <DropdownMenuItem asChild>
-          <a
-            href={`https://github.com/${config?.owner}/${config?.repo}/commits/${encodeURIComponent(config!.branch)}/${path}`}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="flex items-center w-full"
-          >
-            <UiText text={"View on GitHub"} /> <ArrowUpRight className="size-3 text-muted-foreground ml-auto" />
-          </a>
-        </DropdownMenuItem>
+        <EntryHistoryMenuContents path={path} history={history} />
       </DropdownMenuContent>
     </DropdownMenu>
   );

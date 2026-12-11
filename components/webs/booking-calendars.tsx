@@ -4,6 +4,7 @@ import {useEffect,useState} from "react";
 import {useConfig} from "@/contexts/config-context";
 import {useLanguage} from "@/contexts/language-context";
 import {Button} from "@/components/ui/button";
+import {CalendarDays} from "lucide-react";
 
 type Calendar = { resource:string; title:string; reads:string[]; write:string; connected:boolean };
 
@@ -50,22 +51,28 @@ export function BookingCalendars() {
     : notice==="cancelled" ? t("Připojení bylo zrušeno.","Connection was cancelled.")
       : notice==="expired" ? t("Připojení vypršelo. Zkuste to znovu.","Connection expired. Please try again.")
         : notice==="unavailable" ? t("Přístup ke kalendářům se nepodařilo ověřit.","Calendar access could not be verified.") : "";
-  return <section className="space-y-4 rounded-lg border p-5" aria-labelledby="booking-calendars-title">
-    <h2 id="booking-calendars-title" className="text-lg font-semibold">{t("Rezervace a Google Kalendář","Bookings and Google Calendar")}</h2>
+  return <section className="space-y-3 rounded-xl border bg-card p-4" aria-labelledby="booking-calendars-title">
+    <h2 id="booking-calendars-title" className="flex items-center gap-2 font-semibold"><CalendarDays aria-hidden="true" className="size-4 text-muted-foreground" />{t("Google Kalendář", "Google Calendar")}</h2>
     {confirmation&&<p role="status" className="text-sm">{confirmation}</p>}
     {error&&<p role="alert" className="text-sm text-destructive">{t("Připojení se nepodařilo spustit. Zkuste to znovu.","Could not start the connection. Please try again.")}</p>}
-    {calendars.map(calendar=><div key={calendar.resource} className="space-y-3">
-      <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <h3 className="font-medium">{calendars.length===1 ? t("Kalendáře webu","Website calendars") : calendar.title}</h3>
-        <span className="text-sm text-muted-foreground">{calendar.connected ? t("Oprávnění uloženo","Access saved") : t("Čeká na připojení","Waiting for connection")}</span>
-      </div>
-      <dl className="grid gap-3 text-sm sm:grid-cols-2">
-        <div className="min-w-0"><dt className="font-medium">{t("Kontrola obsazenosti","Check availability")}</dt><dd className="break-all text-muted-foreground">{calendar.reads.join(", ")}</dd></div>
-        <div className="min-w-0"><dt className="font-medium">{t("Zápis rezervací","Write bookings")}</dt><dd className="break-all text-muted-foreground">{calendar.write}</dd></div>
-      </dl>
-      <Button disabled={!!connecting} onClick={()=>void connect(calendar.resource)}>
-        {connecting===calendar.resource ? t("Otevírám Google…","Opening Google…") : calendar.connected ? t("Znovu připojit Google Kalendář","Reconnect Google Calendar") : t("Připojit Google Kalendář","Connect Google Calendar")}
-      </Button>
-    </div>)}
+    {calendars.map(calendar => {
+      const same = calendar.reads.length === 1 && calendar.reads[0] === calendar.write;
+      return <div key={calendar.resource} className="rounded-lg border px-3 py-2.5">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="min-w-0">
+            {calendars.length > 1 && <h3 className="text-sm font-medium">{calendar.title}</h3>}
+            <p className="text-sm text-muted-foreground">{calendar.connected ? t("Připojeno", "Connected") : t("Nepřipojeno", "Not connected")}</p>
+            {same && <p className="wrap-anywhere text-sm">{calendar.write}</p>}
+          </div>
+          <Button size="sm" variant="outline" disabled={!!connecting} onClick={() => void connect(calendar.resource)}>
+            {connecting===calendar.resource ? t("Otevírám Google…","Opening Google…") : calendar.connected ? t("Znovu připojit","Reconnect") : t("Připojit","Connect")}
+          </Button>
+        </div>
+        {!same && <dl className="mt-2 grid gap-2 text-sm sm:grid-cols-2">
+          <div className="min-w-0"><dt>{t("Obsazenost","Availability")}</dt><dd className="wrap-anywhere text-muted-foreground">{calendar.reads.join(", ")}</dd></div>
+          <div className="min-w-0"><dt>{t("Rezervace","Bookings")}</dt><dd className="wrap-anywhere text-muted-foreground">{calendar.write}</dd></div>
+        </dl>}
+      </div>;
+    })}
   </section>;
 }
