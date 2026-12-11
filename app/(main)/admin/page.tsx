@@ -2,7 +2,7 @@ import { ui } from "@/lib/ui-source";
 import { UiText } from "@/components/ui-text";
 import Link from "next/link";
 import { desc, eq, or, sql } from "drizzle-orm";
-import { ArrowLeft, RefreshCcw } from "lucide-react";
+import { ArrowLeft, RefreshCcw, UsersRound } from "lucide-react";
 import { MainRootLayout } from "../main-root-layout";
 import { requireAdminSession } from "@/lib/admin";
 import { db } from "@/db";
@@ -178,61 +178,13 @@ export default async function Page({
   return (
     <MainRootLayout adminSection="users">
       <DocumentTitle title={ui("User administration")} />
-      <div className="space-y-6">
-        <Link
-          className={cn(
-            buttonVariants({ variant: "outline", size: "xs" }),
-            "inline-flex",
-          )}
-          href="/"
-        >
-          <ArrowLeft />
-          <UiText text={"Go home"} /> </Link>
-
-        <header className="flex flex-wrap items-center justify-between gap-3">
-          <h1 className="cms-page-heading">
-            <UiText text="User administration" /></h1>
-          <Link className={buttonVariants({ variant: "default", size: "sm" })} href="/admin/weby">
-            <UiText text="Superadmin overview" /></Link>
-        </header>
-
-        <div className="space-y-6">
-          <Card>
-            <CardHeader>
-              <CardTitle><UiText text={"Overview"} /></CardTitle>
-              <CardDescription><UiText text={"High-level installation metrics."} /></CardDescription>
-            </CardHeader>
-            <CardContent>
-              <div className="grid gap-4 md:grid-cols-4">
-                <div className="md:pr-4 md:border-r">
-                  <div className="mb-1.5 text-sm text-muted-foreground"><UiText text={"Users"} /></div>
-                  <div className="text-3xl font-semibold tracking-tight">{formatCompactNumber(userCount?.count ?? 0)}</div>
-                </div>
-                <div className="md:px-4 md:border-r">
-                  <div className="mb-1.5 text-sm text-muted-foreground"><UiText text={"Installs"} /></div>
-                  <div className="text-3xl font-semibold tracking-tight">{formatCompactNumber(installCount?.count ?? 0)}</div>
-                </div>
-                <div className="md:px-4 md:border-r">
-                  <div className="mb-1.5 text-sm text-muted-foreground"><UiText text={"Configured repos"} /></div>
-                  <div className="text-3xl font-semibold tracking-tight">{formatCompactNumber(repoCount?.count ?? 0)}</div>
-                </div>
-                <div className="md:pl-4">
-                  <div className="mb-1.5 text-sm text-muted-foreground"><UiText text={"Cached files"} /></div>
-                  <div className="text-3xl font-semibold tracking-tight">{formatCompactNumber(cacheFileCount?.count ?? 0)}</div>
-                </div>
-              </div>
-            </CardContent>
-          </Card>
-
-          <Card>
-            <CardHeader>
-              <CardTitle><UiText text={"Users"} /></CardTitle>
-              <CardDescription>
-                <UiText text={"Search and revoke active sessions for individual users or everyone at once."} /> </CardDescription>
-            </CardHeader>
-            <CardContent>
-              <div className="mb-4 flex items-center justify-between gap-2">
-                <AdminUserSearch initialQuery={query} />
+      <section className="cms-user-admin" data-cms-users>
+        <header className="cms-title-row cms-collection-heading">
+          <h1 className="cms-page-heading"><UsersRound aria-hidden /><UiText text="User administration" /></h1>
+          <div className="flex flex-wrap gap-2">
+            <Link className={buttonVariants({ variant: "outline", size: "sm" })} href="/admin/weby">
+              <ArrowLeft aria-hidden /><UiText text="Superadmin overview" />
+            </Link>
                 <AdminConfirmActionButton
                   action={logoutAllUsers}
                   label={ui("Log out all users")}
@@ -242,16 +194,18 @@ export default async function Page({
                   variant="outline"
                   size="sm"
                 />
-              </div>
+          </div>
+        </header>
+        <div className="mb-[15px]"><AdminUserSearch initialQuery={query} /></div>
+        <section className="cms-well" aria-label={ui("Users")}>
+          <div className="cms-table">
               <Table>
                 <TableHeader>
                   <TableRow>
-                    <TableHead className="w-10 min-w-10" />
-                    <TableHead><UiText text={"Name"} /></TableHead>
-                    <TableHead><UiText text={"Email"} /></TableHead>
-                    <TableHead>GitHub</TableHead>
-                    <TableHead className="w-24 min-w-24"><UiText text={"Created"} /></TableHead>
-                    <TableHead className="w-24 min-w-24"><UiText text={"Updated"} /></TableHead>
+                    <TableHead className="px-3"><UiText text={"Name"} /> / <UiText text={"Email"} /></TableHead>
+                    <TableHead className="hidden sm:table-cell">GitHub</TableHead>
+                    <TableHead className="hidden w-28 md:table-cell"><UiText text={"Created"} /></TableHead>
+                    <TableHead className="hidden w-28 md:table-cell"><UiText text={"Updated"} /></TableHead>
                     <TableHead className="w-12 min-w-12" />
                   </TableRow>
                 </TableHeader>
@@ -259,28 +213,22 @@ export default async function Page({
                   {users.length > 0 ? (
                     users.map((user) => (
                       <TableRow key={user.id}>
-                        <TableCell className="w-10 min-w-10">
-                          <Avatar size="sm">
-                            <AvatarImage
-                              src={
-                                user.githubUsername
-                                  ? `https://github.com/${user.githubUsername}.png`
-                                  : `https://unavatar.io/${user.email}?fallback=false`
-                              }
-                              alt={user.name || user.email}
-                            />
-                            <AvatarFallback>
-                              {getInitialsFromName(user.name || user.email)}
-                            </AvatarFallback>
-                          </Avatar>
+                        <TableCell className="px-3 py-1 whitespace-normal">
+                          <div className="flex min-w-0 items-center gap-2">
+                            <Avatar size="sm" className="hidden sm:inline-flex">
+                              <AvatarImage
+                                src={user.githubUsername ? `https://github.com/${user.githubUsername}.png` : `https://unavatar.io/${user.email}?fallback=false`}
+                                alt=""
+                              />
+                              <AvatarFallback>{getInitialsFromName(user.name || user.email)}</AvatarFallback>
+                            </Avatar>
+                            <div className="min-w-0 wrap-anywhere">
+                              <p className="font-medium">{user.name || "—"}</p>
+                              <p className="text-muted-foreground">{user.email}</p>
+                            </div>
+                          </div>
                         </TableCell>
-                        <TableCell className="max-w-0">
-                          <span className="truncate font-medium">{user.name || "-"}</span>
-                        </TableCell>
-                        <TableCell className="max-w-0">
-                          <div className="truncate text-sm">{user.email}</div>
-                        </TableCell>
-                        <TableCell>
+                        <TableCell className="hidden sm:table-cell">
                           {user.githubUsername ? (
                             <Link
                               href={`https://github.com/${user.githubUsername}`}
@@ -292,13 +240,13 @@ export default async function Page({
                             </Link>
                           ) : "-"}
                         </TableCell>
-                        <TableCell className="w-24 min-w-24">
+                        <TableCell className="hidden w-28 md:table-cell">
                           <AdminTimeAgo
                             label={formatTimeAgoLabel(user.createdAt, nowMs)}
                             fullDate={formatDateTime(user.createdAt)}
                           />
                         </TableCell>
-                        <TableCell className="w-24 min-w-24">
+                        <TableCell className="hidden w-28 md:table-cell">
                           <AdminTimeAgo
                             label={formatTimeAgoLabel(user.updatedAt, nowMs)}
                             fullDate={formatDateTime(user.updatedAt)}
@@ -314,13 +262,14 @@ export default async function Page({
                     ))
                   ) : (
                     <TableRow>
-                      <TableCell colSpan={7} className="text-center text-muted-foreground">
+                      <TableCell colSpan={5} className="text-center text-muted-foreground">
                         <UiText text={"No users found."} /> </TableCell>
                     </TableRow>
                   )}
                 </TableBody>
               </Table>
-              <div className="mt-4 flex items-center justify-between gap-4 text-sm text-muted-foreground">
+          </div>
+              <div className="cms-table-footer text-muted-foreground">
                 <div>
                   <UiText text="Showing {0} of {1} users" values={[users.length, filteredUserCount?.count ?? 0]} />
                 </div>
@@ -350,10 +299,10 @@ export default async function Page({
                   </PaginationContent>
                 </Pagination>
               </div>
-            </CardContent>
-          </Card>
+        </section>
 
-          <Card>
+        <div className="mt-4 space-y-4">
+          <div className="cms-well"><Card className="cms-panel">
             <CardHeader>
               <CardTitle><UiText text={"Cache"}/></CardTitle>
               <CardDescription>
@@ -399,9 +348,39 @@ export default async function Page({
                 icon={<RefreshCcw className="size-4" />}
               />
             </CardFooter>
+          </Card></div>
+          <details className="cms-well">
+            <summary className="cursor-pointer px-3 py-2 font-semibold"><UiText text={"Overview"} /></summary>
+          <Card>
+            <CardHeader>
+              <CardTitle><UiText text={"Overview"} /></CardTitle>
+              <CardDescription><UiText text={"High-level installation metrics."} /></CardDescription>
+            </CardHeader>
+            <CardContent>
+              <div className="grid gap-4 md:grid-cols-4">
+                <div className="md:pr-4 md:border-r">
+                  <div className="mb-1.5 text-sm text-muted-foreground"><UiText text={"Users"} /></div>
+                  <div className="text-3xl font-semibold tracking-tight">{formatCompactNumber(userCount?.count ?? 0)}</div>
+                </div>
+                <div className="md:px-4 md:border-r">
+                  <div className="mb-1.5 text-sm text-muted-foreground"><UiText text={"Installs"} /></div>
+                  <div className="text-3xl font-semibold tracking-tight">{formatCompactNumber(installCount?.count ?? 0)}</div>
+                </div>
+                <div className="md:px-4 md:border-r">
+                  <div className="mb-1.5 text-sm text-muted-foreground"><UiText text={"Configured repos"} /></div>
+                  <div className="text-3xl font-semibold tracking-tight">{formatCompactNumber(repoCount?.count ?? 0)}</div>
+                </div>
+                <div className="md:pl-4">
+                  <div className="mb-1.5 text-sm text-muted-foreground"><UiText text={"Cached files"} /></div>
+                  <div className="text-3xl font-semibold tracking-tight">{formatCompactNumber(cacheFileCount?.count ?? 0)}</div>
+                </div>
+              </div>
+            </CardContent>
           </Card>
+
+          </details>
         </div>
-      </div>
+      </section>
     </MainRootLayout>
   );
 }

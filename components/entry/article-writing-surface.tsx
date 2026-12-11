@@ -2,7 +2,6 @@
 
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
-import { Globe2, PanelTop } from "lucide-react";
 import { useConfig } from "@/contexts/config-context";
 import { useLanguage } from "@/contexts/language-context";
 import { fetchArticleAppearance } from "@/lib/webs/article-appearance";
@@ -113,17 +112,17 @@ export function ArticleWritingSurface({ locale, page, children }: { locale: stri
     setEnabled(useWebsite);
   }
 
-  return <section className="cms-panel editorial-manuscript relative px-3.5 py-4 text-card-foreground"
+  return <section className="cms-panel editorial-manuscript cms-writing-surface"
     aria-labelledby="article-writing-title" data-site-appearance={enabled && appearance ? "" : undefined} style={enabled ? appearance ?? undefined : undefined}>
     <h2 id="article-writing-title" className="sr-only">{page ? t("Obsah stránky", "Page content") : t("Obsah článku", "Article content")}</h2>
-    <div className="mb-4 flex flex-wrap items-center gap-2" role="group" aria-label={t("Jak chcete psát", "Writing mode")}>
-      <Button size="sm" type="button" variant={!enabled ? "secondary" : "ghost"} aria-pressed={!enabled} onClick={() => chooseWebsiteMode(false)}><PanelTop aria-hidden="true" />{t("Formulář", "Form")}</Button>
-      <Button size="sm" type="button" variant={enabled ? "secondary" : "ghost"} aria-pressed={enabled} onClick={() => chooseWebsiteMode(true)}><Globe2 aria-hidden="true" />{t("Ve vzhledu webu", "In website style")}</Button>
+    <div className="cms-writing-modes" role="group" aria-label={t("Jak chcete psát", "Writing mode")}>
+      <Button size="sm" type="button" variant={!enabled ? "secondary" : "ghost"} aria-pressed={!enabled} onClick={() => chooseWebsiteMode(false)}>{t("Formulář", "Form")}</Button>
+      <Button size="sm" type="button" variant={enabled ? "secondary" : "ghost"} aria-pressed={enabled} onClick={() => chooseWebsiteMode(true)}>{t("Ve vzhledu webu", "In website style")}</Button>
       {enabled && !appearance && <span role="status" className="text-sm text-muted-foreground">{error
         ? t("Šablona webu není dostupná.", "Website template unavailable.")
         : t("Načítá se vzhled webu…", "Loading website appearance…")}</span>}
     </div>
-    <div className="article-writing-column w-full space-y-5">{children}</div>
+    <div className="article-writing-column w-full space-y-4">{children}</div>
     {enabled && html && <iframe srcDoc={html} sandbox="allow-same-origin" referrerPolicy="no-referrer" tabIndex={-1}
       aria-hidden="true" title={t("Šablona článku", "Article template")}
       className="pointer-events-none invisible absolute inset-x-0 top-0 h-px w-full border-0" onLoad={event => load(event.currentTarget)} />}

@@ -48,7 +48,7 @@ export function AdminUserSearch({
   }, [debouncedValue, pathname, router, searchParams]);
 
   return (
-    <InputGroup className="h-8 w-full max-w-xs rounded-full">
+    <InputGroup className="h-10 w-full max-w-[385px] rounded-lg">
       <InputGroupAddon align="inline-start">
         <InputGroupText>
           <Search className="size-3.5" />
@@ -59,7 +59,8 @@ export function AdminUserSearch({
         value={value}
         onChange={(event) => setValue(event.target.value)}
         placeholder={ui("Search users")}
-        className="h-8"
+        aria-label={ui("Search users")}
+        className="h-10"
       />
     </InputGroup>
   );

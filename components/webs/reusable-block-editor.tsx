@@ -1,9 +1,10 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import Link from "next/link";
 import { FormProvider, useForm } from "react-hook-form";
 import useSWR from "swr";
-import { ArrowLeft, ChevronRight, Eye, MoreHorizontal, Pencil, Plus } from "lucide-react";
+import { ArrowLeft, Eye, FileStack, MoreHorizontal, Pencil, Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -11,6 +12,8 @@ import { useConfig } from "@/contexts/config-context";
 import { useLanguage } from "@/contexts/language-context";
 import { EditComponent as RichText } from "@/fields/core/rich-text/edit-component";
 import { requireApiSuccess } from "@/lib/api-client";
+import { getSchemaByName } from "@/lib/schema";
+import { publicProjectPath } from "@/lib/project-url";
 import { fetchArticleAppearance } from "@/lib/webs/article-appearance";
 import type { Field } from "@/types/field";
 
@@ -29,10 +32,18 @@ const isUrl = (value: string) => {
 
 export function ReusableBlockEditor({ name, path, textField }: { name: string; path: string; textField?: Field }) {
   const { config } = useConfig();
-  const { t } = useLanguage();
+  const { t, language } = useLanguage();
   const banners = name === "bannery-clanku";
-  const kind = banners ? t("Bannery v článcích","Article banners") : t("Sdílené bloky","Shared blocks");
-  const base = config && `/api/${config.owner}/${config.repo}/${encodeURIComponent(config.branch)}`;
+  const kind = t("Opakovatelné bloky","Reusable blocks");
+  const project = config && `/${config.owner}/${config.repo}/${encodeURIComponent(config.branch)}`;
+  const base = project && `/api${project}`;
+  const tabs = [
+    { name: "opakovatelne-bloky", label: t("Sdílený obsah", "Shared content") },
+    { name: "bannery-clanku", label: t("Bannery v článcích", "Article banners") },
+  ].filter(tab => {
+    const schema = getSchemaByName(config?.object, tab.name);
+    return schema?.type === "file" && schema.list && schema.format === "json";
+  });
   const { data, error, mutate } = useSWR(base ? `${base}/entries/${encodeURIComponent(path)}?name=${encodeURIComponent(name)}` : null,
     async url => {
       const { data } = await requireApiSuccess<{ status:"success"; data:Data }>(await fetch(url, { cache: "no-store" }), t("Bloky se nepodařilo načíst.","Could not load blocks."));
@@ -116,19 +127,48 @@ export function ReusableBlockEditor({ name, path, textField }: { name: string; p
     finally { setBusy(false); }
   }
 
-  if (!editing) return <section className="mx-auto max-w-4xl space-y-4">
-    <div className="cms-title-row"><h1 className="cms-page-heading">{kind}</h1>
+  if (!editing) return <section className="space-y-4">
+    <div className="cms-title-row"><h1 className="cms-page-heading"><FileStack aria-hidden />{kind}</h1>
       <Button type="button" disabled={!data} onClick={() => open(-1)}><Plus aria-hidden />{banners ? t("Nový banner","New banner") : t("Nový blok","New block")}</Button>
     </div>
+    {project && tabs.length > 1 && <nav className="cms-tabs" aria-label={kind}>
+      {tabs.map(tab => <Link key={tab.name} href={publicProjectPath(`${project}/file/${tab.name}`)}
+        aria-current={tab.name === name ? "page" : undefined}>{tab.label}</Link>)}
+    </nav>}
+    <p className="text-sm text-muted-foreground">{banners
+      ? t("Bannery lze vkládat ručně nebo automaticky před nadpis článku.", "Insert banners manually or automatically before an article heading.")
+      : t("Upravte blok jednou a změna se projeví všude, kde je vložený.", "Edit a block once to update it everywhere it is used.")}</p>
     {notice && <p role="status" className="text-sm text-muted-foreground">{notice}</p>}
     {error ? <p role="alert" className="text-sm text-destructive">{error.message}</p> : !data
       ? <p role="status" className="text-sm text-muted-foreground">{t("Načítání…","Loading…")}</p> : data.contentObject.length
-        ? <ul className="divide-y rounded-xl border bg-card">{data.contentObject.map((block, index) => <li key={block.id}>
-          <button type="button" className="flex w-full items-center gap-3 px-4 py-3 text-left hover:bg-muted/50" onClick={() => open(index)}>
-            <span className="min-w-0 flex-1 truncate text-sm font-medium">{block.nazev || block.nadpis || block.id}</span>
-            <span className="text-xs text-muted-foreground">{block.jazyk}</span><ChevronRight aria-hidden="true" className="size-4 text-muted-foreground" />
-          </button>
-        </li>)}</ul> : <p className="text-sm text-muted-foreground">{t("Zatím bez položek.","No items yet.")}</p>}
+        ? <div className="cms-table">
+          <table className="w-full table-fixed text-left text-sm">
+            <thead><tr>
+              <th scope="col" className="px-3">{t("Název a ID", "Name and ID")}</th>
+              <th scope="col" className="w-20 px-3 sm:w-[18%]">{t("Jazyk", "Language")}</th>
+              <th scope="col" className="hidden px-3 sm:table-cell sm:w-[30%]">{t("Umístění", "Placement")}</th>
+            </tr></thead>
+            <tbody className="divide-y">{data.contentObject.map((block, index) => {
+              const placement = !block.aktivni ? (banners ? t("Vypnutý", "Disabled") : t("Ruční vložení", "Manual"))
+                : block.predH2 > 0 ? t(`Před ${block.predH2}. H2`, `Before H2 #${block.predH2}`)
+                : t("Aktivní · ručně", "Active · manual");
+              return <tr key={`${block.id}-${index}`} className="hover:bg-muted/40">
+                <td className="px-3 py-1.5">
+                  <button type="button" className="block text-left font-semibold wrap-anywhere hover:underline" onClick={() => open(index)}>
+                    {block.nazev || block.nadpis || block.id}
+                  </button>
+                  <code className="block text-xs wrap-anywhere text-muted-foreground">{block.id}</code>
+                  <span className="text-xs text-muted-foreground sm:hidden">{placement}</span>
+                </td>
+                <td className="px-3 align-middle uppercase">{block.jazyk}</td>
+                <td className="hidden px-3 sm:table-cell"><span className="rounded-full bg-muted px-2 py-1 text-xs">{placement}</span></td>
+              </tr>;
+            })}</tbody>
+          </table>
+          <div className="cms-table-footer border-t text-muted-foreground">{data.contentObject.length} {language === "cs"
+            ? data.contentObject.length === 1 ? "položka" : data.contentObject.length < 5 ? "položky" : "položek"
+            : data.contentObject.length === 1 ? "item" : "items"}</div>
+        </div> : <p className="text-sm text-muted-foreground">{t("Zatím bez položek.","No items yet.")}</p>}
   </section>;
 
   return <section className="mx-auto max-w-5xl space-y-4">

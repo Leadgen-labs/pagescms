@@ -600,7 +600,7 @@ const MediaView = ({
   }, [handleNavigate, mediaConfig.input, mediaConfig.label, mediaConfig.name, path, usePageHeader]);
 
   const headerNode = useMemo(() => (
-    <div className="cms-title-row">
+    <div className="cms-title-row" data-media-heading>
       <div className="min-w-0">
         <h1 className="cms-page-heading"><Images aria-hidden />{mediaConfig.label || t("Média", "Media")}</h1>
         {path !== mediaConfig.input && <div className="mt-1 truncate">{breadcrumbNode}</div>}
@@ -709,11 +709,12 @@ const MediaView = ({
     }
   }
 
+  const fileCount = !onSelect && <p className="cms-table-footer text-muted-foreground" role="status">{t(`${gridItems.length} z ${filteredData?.length ?? 0} souborů`, `${gridItems.length} of ${filteredData?.length ?? 0} files`)}</p>;
   const mediaGrid = (
     <MediaUpload.DropZone className="flex-1 overflow-auto scrollbar">
       <div className="h-full relative flex flex-col" ref={filesGridRef}>
-        {!onSelect && <div role="group" aria-label={t("Zobrazení médií", "Media view")} className="mb-4 flex flex-wrap items-center gap-2">
-          <label className="relative min-w-40 flex-1 sm:max-w-sm">
+        {!onSelect && <div role="group" aria-label={t("Zobrazení médií", "Media view")} className="cms-media-tools" data-media-tools>
+          <label className="cms-media-search">
             <Search aria-hidden="true" className="pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
             <Input type="search" className="h-10 ps-9" placeholder={t("Hledat soubory", "Search files")} aria-label={t("Hledat soubory", "Search files")} value={mediaQuery} onChange={event => setMediaQuery(event.target.value)} />
           </label>
@@ -728,12 +729,12 @@ const MediaView = ({
             <option value="reverse">{t("Název Z–A", "Name Z–A")}</option>
             <option value="size">{t("Největší", "Largest first")}</option>
           </select>
-          <div className="flex gap-1 sm:ms-auto">
-            <Button type="button" className="h-10" variant={mediaLayout === "list" ? "secondary" : "outline"} aria-pressed={mediaLayout === "list"} onClick={() => chooseLayout("list")}>
-              <List aria-hidden="true" />{t("Seznam", "List")}
+          <div className="cms-media-switch">
+            <Button type="button" size="icon-sm" variant="ghost" aria-label={t("Seznam", "List")} title={t("Seznam", "List")} aria-pressed={mediaLayout === "list"} onClick={() => chooseLayout("list")}>
+              <List aria-hidden="true" />
             </Button>
-            <Button type="button" className="h-10" variant={mediaLayout === "grid" ? "secondary" : "outline"} aria-pressed={mediaLayout === "grid"} onClick={() => chooseLayout("grid")}>
-              <LayoutGrid aria-hidden="true" />{t("Karty", "Grid")}
+            <Button type="button" size="icon-sm" variant="ghost" aria-label={t("Karty", "Grid")} title={t("Karty", "Grid")} aria-pressed={mediaLayout === "grid"} onClick={() => chooseLayout("grid")}>
+              <LayoutGrid aria-hidden="true" />
             </Button>
           </div>
         </div>}
@@ -741,15 +742,14 @@ const MediaView = ({
           ? loadingSkeleton
           : gridItems.length > 0
             ? !onSelect && mediaLayout === "list" ? <div className="cms-well"><div className="cms-table">
-              <Table className="table-fixed">
+              <Table className="cms-media-table table-fixed">
                 <TableHeader className="bg-muted/40"><TableRow>
                   <TableHead scope="col" className="px-3">{t("Název", "Name")}</TableHead>
-                  <TableHead scope="col" className="hidden w-24 sm:table-cell">{t("Typ", "Type")}</TableHead>
-                  <TableHead scope="col" className="hidden w-28 sm:table-cell">{t("Velikost", "Size")}</TableHead>
+                  <TableHead scope="col" className="hidden w-[22%] sm:table-cell">{t("Typ", "Type")}</TableHead>
                   <TableHead scope="col" className="w-12"><span className="sr-only">{t("Akce", "Actions")}</span></TableHead>
                 </TableRow></TableHeader>
                 <TableBody>{gridItems.map(({ item,isImage,displaySize }) => <TableRow key={item.path}>
-                  <TableCell className="px-3 py-2">
+                  <TableCell className="px-3 py-1">
                     <button type="button" className="flex w-full min-w-0 items-center gap-3 rounded-sm text-left focus-visible:outline-2 focus-visible:outline-ring"
                       onClick={() => item.type === "dir" ? handleNavigate(item.path) : inspect(item,isImage)}>
                       <span className="grid size-9 shrink-0 place-items-center overflow-hidden rounded-md border bg-muted">
@@ -758,20 +758,19 @@ const MediaView = ({
                           : <File aria-hidden="true" className="size-4 text-muted-foreground" />}
                       </span>
                       <span className="min-w-0">
-                        <span className="block truncate text-sm font-medium">{item.name}</span>
-                        {displaySize && <span className="block text-xs text-muted-foreground sm:hidden">{item.extension?.toUpperCase()} · {displaySize}</span>}
+                        <span className="block truncate text-[13px] font-medium" title={item.name}>{item.name}</span>
+                        {displaySize && <span className="sr-only">{displaySize}</span>}
                       </span>
                     </button>
                   </TableCell>
                   <TableCell className="hidden text-xs text-muted-foreground sm:table-cell">{item.type === "dir" ? t("Složka", "Folder") : item.extension?.toUpperCase()}</TableCell>
-                  <TableCell className="hidden text-xs tabular-nums text-muted-foreground sm:table-cell">{displaySize}</TableCell>
                   <TableCell>{item.type === "file" && <FileOptions path={item.path} sha={item.sha || ""} type="media" name={mediaConfig.name}
                     onDelete={handleDelete} onRename={handleRename}>
-                    <Button type="button" variant="ghost" size="icon-sm" aria-label={`${t("Akce", "Actions")} · ${item.name}`}><EllipsisVertical aria-hidden="true" /></Button>
+                    <Button type="button" variant="ghost" size="icon-sm" aria-label={`${t("Akce", "Actions")} · ${item.name}`}><EllipsisVertical className="rotate-90" aria-hidden="true" /></Button>
                   </FileOptions>}</TableCell>
                 </TableRow>)}</TableBody>
               </Table>
-            </div><p className="px-4 py-3 text-xs text-muted-foreground" role="status">{t(`Soubory: ${gridItems.length}`, `Files: ${gridItems.length}`)}</p></div> : <ul className="grid grid-cols-2 gap-3 p-1 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5">
+            </div>{fileCount}</div> : <div className={cn(!onSelect && "cms-well")}><ul className="grid grid-cols-2 gap-3 p-1 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5">
                 {gridItems.map(({ item, isImage, displaySize }) =>
                   <li key={item.path}>
                     {item.type === "dir"
@@ -793,7 +792,7 @@ const MediaView = ({
 
                   </li>
                 )}
-              </ul>
+              </ul>{fileCount}</div>
             : <Empty className="border-0 shadow-none">
                 <EmptyHeader>
                   <EmptyTitle>{mediaQuery || mediaFilter !== "all" ? t("Žádné výsledky", "No results") : <UiText text={"Empty folder"} />}</EmptyTitle>

@@ -16,15 +16,17 @@ export function WebsiteSwitcher({ compact = false }: { compact?: boolean }) {
   const { config } = useConfig();
   const { data, isLoading } = useWebsites();
   const { setOpenMobile } = useSidebar();
+  const currentWebsite = data?.websites.find(site => site.owner.toLowerCase() === owner.toLowerCase() && site.repo.toLowerCase() === repo.toLowerCase());
+  const displayName = currentWebsite?.displayName || projectName(repo, config?.object);
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
         {compact ? <button type="button" className="cms-project-switch" aria-label={ui("Switch website")}>
-          <span>{projectName(repo, config?.object)}</span><ChevronsUpDown className="size-3 shrink-0" aria-hidden="true" />
+          <span>{displayName}</span><ChevronsUpDown className="size-3 shrink-0" aria-hidden="true" />
         </button> : <SidebarMenuButton size="lg" aria-label={ui("Switch website")}>
           <LayoutDashboard className="size-8 shrink-0 rounded-md bg-sidebar-accent p-1.5" />
           <span className="grid min-w-0 flex-1 text-left text-sm leading-tight">
-            <span className="truncate font-medium">{projectName(repo, config?.object)}</span>
+            <span className="truncate font-medium">{displayName}</span>
             <span className="text-xs text-muted-foreground">{ui("Switch website")}</span>
           </span>
           <ChevronsUpDown className="ml-auto size-4" />

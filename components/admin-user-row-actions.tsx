@@ -2,14 +2,8 @@
 
 import { UiText } from "@/components/ui-text";
 import { useState } from "react";
-import { MoreHorizontal, LogOut } from "lucide-react";
+import { useUi } from "@/components/use-ui";
 import { Button } from "@/components/ui/button";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -19,6 +13,7 @@ import {
   AlertDialogFooter,
   AlertDialogHeader,
   AlertDialogTitle,
+  AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
 
 export function AdminUserRowActions({
@@ -28,30 +23,15 @@ export function AdminUserRowActions({
   name: string;
   action: () => Promise<unknown>;
 }) {
+  const ui = useUi();
   const [confirmOpen, setConfirmOpen] = useState(false);
 
   return (
     <>
-      <DropdownMenu>
-        <DropdownMenuTrigger asChild>
-          <Button variant="outline" size="icon-sm" aria-label={`User actions for ${name}`}>
-            <MoreHorizontal className="size-4" />
-          </Button>
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align="end">
-          <DropdownMenuItem
-            variant="destructive"
-            onSelect={(event) => {
-              event.preventDefault();
-              setConfirmOpen(true);
-            }}
-          >
-            <LogOut className="size-4" />
-            <UiText text={"Log out"} /> </DropdownMenuItem>
-        </DropdownMenuContent>
-      </DropdownMenu>
-
       <AlertDialog open={confirmOpen} onOpenChange={setConfirmOpen}>
+        <AlertDialogTrigger asChild>
+          <Button variant="outline" size="sm" aria-label={`${ui("Log out")} · ${name}`}><UiText text="Log out" /></Button>
+        </AlertDialogTrigger>
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle><UiText text={"Log out user?"} /></AlertDialogTitle>
