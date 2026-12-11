@@ -75,8 +75,28 @@ export function FormInbox({ settings = false, initialForm = "" }: { settings?: b
   name:t("Partner","Partner"),status:t("Stav","Status"),origin_id:t("ID u partnera","Partner ID"),
   process_id:t("ID procesu","Process ID"),redirect_url:t("Cíl přesměrování","Redirect destination"),
   http_status:t("HTTP stav","HTTP status"),reason_code:t("Důvod","Reason"),
+  diagnostics:t("Průběh předání","Delivery trace"),offer:t("Nabídka","Offer"),
+  autozastava:t("Autozástava","Car-backed loan"),offer2:t("Půjčka bez zástavy","Unsecured loan"),
+  attempt_id:t("ID pokusu","Attempt ID"),reason:t("Důvod","Reason"),
+  follow_up_offered:t("Nabídnuto pokračování bez zástavy","Offered an unsecured loan instead"),
+  post_at:t("Zahájení POST (UTC)","POST started (UTC)"),post_ms:t("Trvání POST (ms)","POST duration (ms)"),
+  post:t("Odpověď na POST","POST response"),poll_count:t("Počet dotazů na stav","Status checks"),
+  last_poll_at:t("Poslední dotaz (UTC)","Last status check (UTC)"),last_poll:t("Poslední odpověď na dotaz","Last status response"),
+  is_finished:t("Proces dokončen","Process finished"),successful_items:t("Úspěšné položky","Successful items"),
+  has_origin_id:t("Obsahuje ID u partnera","Contains partner ID"),has_process_id:t("Obsahuje ID procesu","Contains process ID"),
+  has_redirect:t("Obsahuje přesměrování","Contains a redirect"),
+  'site-vehicle-mileage':t("Limit nájezdu. Kešek nabídl půjčku bez zástavy.","Mileage limit. Kešek offered an unsecured loan instead."),
+  'submission-id-missing':t("Chybí ID podání.","Submission ID missing."),
+  'partner-timeout':t("Vypršel čas čekání na PalDock.","PalDock timed out."),
+  'partner-fetch-failed':t("Spojení s PalDockem selhalo.","Connection to PalDock failed."),
+  'partner-status-unavailable':t("Stav procesu v PalDocku se nepodařilo načíst.","Could not retrieve the PalDock process status."),
+  'partner-response-invalid':t("Odpověď PalDocku nepotvrdila výsledek.","The PalDock response did not confirm the result."),
+  'partner-receipt-missing':t("Odpověď PalDocku neobsahuje ID žádosti ani ID procesu.","The PalDock response contains no application or process ID."),
   validation_fields:t("Pole k opravě","Fields to correct"),true:t("Ano","Yes"),false:t("Ne","No"),
  };
+ const {diagnostics,...partnerReceipt}=detail?.provider ?? {};
+ const trace=diagnostics as {post_at?:string;post?:{http_status?:number}} | undefined;
+ const partnerAttempt=Array.isArray(detail?.delivery.webhooks) && detail.delivery.webhooks.length>0;
  return <section className="space-y-4">
   <div className="flex flex-wrap items-center justify-between gap-4">
     <h1 className="cms-page-heading">{t("Poptávky", "Enquiries")}</h1>
@@ -93,7 +113,25 @@ export function FormInbox({ settings = false, initialForm = "" }: { settings?: b
    {fieldEditor&&<Button asChild size="sm" variant="outline"><Link href={fieldEditor}>{t("Pole formuláře","Form fields")}</Link></Button>}
    {!settings&&<>
    <div className="flex flex-wrap gap-3"><label className="grid gap-1 text-sm"><UiText text={"Formulář"} /><select className={inputClass} value={form} onChange={e=>{setForm(e.target.value);setDetail(null);}}><option value=""><UiText text={"Všechny"} /></option>{form&&!selectedForm&&<option value={form}>{t("Vybraný formulář","Selected form")}</option>}{forms.map(f=><option key={f.form} value={f.form}>{f.name} ({f.count})</option>)}</select></label><label className="grid gap-1 text-sm"><UiText text={"Výsledek"} /><select className={inputClass} value={status} onChange={e=>setStatus(e.target.value)}><option value=""><UiText text={"Všechny"} /></option>{['received','processing','accepted','rejected','validation_error','delivery_error','unknown'].map(s=><option key={s} value={s}>{labels[s]}</option>)}</select></label><label className="grid gap-1 text-sm"><UiText text={"Od"} /><Input type="date" value={from} onChange={e=>setFrom(e.target.value)}/></label><label className="grid gap-1 text-sm"><UiText text={"Do (bez tohoto dne)"} /><Input type="date" value={to} onChange={e=>setTo(e.target.value)}/></label></div>
-   {detail&&<section className="space-y-4 rounded-lg border p-5" aria-label={ui("Detail podání")}><div className="flex justify-between gap-4"><h2 ref={detailTitle} tabIndex={-1} className="text-lg font-semibold"><UiText text={"Detail podání"} /></h2><Button variant="outline" onClick={closeDetail}><UiText text={"Zavřít"} /></Button></div><p className="break-all text-xs text-muted-foreground">ID: {detail.id}</p><p>{labels[detail.processingStatus]} · {detail.anonymized?t("Osobní údaje byly anonymizovány.","Personal data has been anonymized."):`Anonymizace: ${detail.anonymizeAt} UTC`}</p><dl className="grid gap-3 sm:grid-cols-2">{Object.entries(detail.fields).map(([k,v])=><div key={k} className="min-w-0"><dt className="text-sm text-muted-foreground">{detail.definition.fields[k]?.label??k}</dt><dd className="whitespace-pre-wrap break-words">{value(v)}</dd></div>)}</dl>{role==='reader'&&<p className="text-sm text-muted-foreground"><UiText text={"Vaše role nezpřístupňuje osobní údaje."} /></p>}{role!=='reader'&&<label className="grid max-w-xs gap-1 text-sm"><UiText text={"Vyřízení"} /><select className={inputClass} value={detail.workStatus} disabled={busy} onChange={e=>{const next=e.target.value,request=detailRequest.current;void action(async()=>{await api('status',{id:detail.id,status:next});if(request!==detailRequest.current)return;setDetail(current=>current?.id===detail.id?{...current,workStatus:next}:current);await load();});}}>{['new','in_progress','done','archived'].map(s=><option key={s} value={s}>{labels[s]}</option>)}</select></label>}<details><summary className="cursor-pointer"><UiText text={"Párování s partnerem a doručení"} /></summary><div className="mt-2 grid gap-3 text-sm sm:grid-cols-2"><div><h3 className="font-medium">{t("Partner","Partner")}</h3><Metadata data={detail.provider} labels={detailLabels}/></div><div><h3 className="font-medium">{t("Doručení","Delivery")}</h3><Metadata data={detail.delivery} labels={detailLabels}/></div></div></details><details><summary className="cursor-pointer"><UiText text={"Časová osa"} /></summary><ol className="mt-2 space-y-2 text-sm">{detail.events.map((e,i)=><li key={i}><p>{e.at} UTC · {detailLabels[e.kind]??e.kind.replaceAll("_"," ")}</p><Metadata data={e.data} labels={detailLabels}/></li>)}</ol></details></section>}
+   {detail&&<section className="space-y-4 rounded-lg border p-5" aria-label={ui("Detail podání")}><div className="flex justify-between gap-4"><h2 ref={detailTitle} tabIndex={-1} className="text-lg font-semibold"><UiText text={"Detail podání"} /></h2><Button variant="outline" onClick={closeDetail}><UiText text={"Zavřít"} /></Button></div><p className="break-all text-xs text-muted-foreground">ID: {detail.id}</p><p>{labels[detail.processingStatus]} · {detail.anonymized?t("Osobní údaje byly anonymizovány.","Personal data has been anonymized."):`Anonymizace: ${detail.anonymizeAt} UTC`}</p><dl className="grid gap-3 sm:grid-cols-2">{Object.entries(detail.fields).map(([k,v])=><div key={k} className="min-w-0"><dt className="text-sm text-muted-foreground">{detail.definition.fields[k]?.label??k}</dt><dd className="whitespace-pre-wrap break-words">{value(v)}</dd></div>)}</dl>{role==='reader'&&<p className="text-sm text-muted-foreground"><UiText text={"Vaše role nezpřístupňuje osobní údaje."} /></p>}{role!=='reader'&&<label className="grid max-w-xs gap-1 text-sm"><UiText text={"Vyřízení"} /><select className={inputClass} value={detail.workStatus} disabled={busy} onChange={e=>{const next=e.target.value,request=detailRequest.current;void action(async()=>{await api('status',{id:detail.id,status:next});if(request!==detailRequest.current)return;setDetail(current=>current?.id===detail.id?{...current,workStatus:next}:current);await load();});}}>{['new','in_progress','done','archived'].map(s=><option key={s} value={s}>{labels[s]}</option>)}</select></label>}
+   <details key={detail.id} open={Boolean(trace || Object.keys(partnerReceipt).length || partnerAttempt)}>
+    <summary className="cursor-pointer font-medium"><UiText text={"Párování s partnerem a doručení"} /></summary>
+    <div className="mt-3 space-y-3 text-sm">
+     {trace && <div className="space-y-2">
+      {!trace.post_at && <p>{t("Kešek neodeslal žádost do PalDocku.","Kešek did not send the application to PalDock.")}</p>}
+      {trace.post_at && !trace.post?.http_status && <p>{t("Pokus o odeslání je zaznamenaný. Odpověď PalDocku chybí.","The delivery attempt is recorded. There is no response from PalDock.")}</p>}
+      <Metadata data={trace} labels={detailLabels}/>
+     </div>}
+     <div className="grid gap-3 sm:grid-cols-2">
+      <div className="min-w-0"><h3 className="font-medium">{t("Partner","Partner")}</h3>
+       {Object.keys(partnerReceipt).length>0 ? <Metadata data={partnerReceipt} labels={detailLabels}/>
+        : !detail.anonymized && role!=='reader' && <p className="text-muted-foreground">{t("U podání chybí potvrzení partnera.","No partner receipt is stored for this submission.")}</p>}
+      </div>
+      <div className="min-w-0"><h3 className="font-medium">{t("Doručení","Delivery")}</h3><Metadata data={detail.delivery} labels={detailLabels}/></div>
+     </div>
+    </div>
+   </details>
+   <details><summary className="cursor-pointer"><UiText text={"Časová osa"} /></summary><ol className="mt-2 space-y-2 text-sm">{detail.events.map((e,i)=><li key={i}><p>{e.at} UTC · {detailLabels[e.kind]??e.kind.replaceAll("_"," ")}</p><Metadata data={e.data} labels={detailLabels}/></li>)}</ol></details></section>}
    <div className="overflow-x-auto rounded-lg border"><table className="w-full text-left text-sm"><thead className="bg-muted"><tr>{['Datum','Formulář','Výsledek','Vyřízení',''].map((h,i)=><th key={i} className="p-3"><UiText text={h}/></th>)}</tr></thead><tbody>{items.map(i=><tr key={i.id} className="border-t"><td className="whitespace-nowrap p-3">{new Date(i.created_at.replace(' ','T')+'Z').toLocaleString(language==='cs'?'cs-CZ':'en-GB')}</td><td className="p-3">{forms.find(f=>f.form===i.form)?.name??i.form}</td><td className="p-3">{labels[i.processing_status]??i.processing_status}</td><td className="p-3">{labels[i.work_status]}</td><td className="p-3"><Button variant="outline" onClick={event=>{detailTrigger.current=event.currentTarget;const request=++detailRequest.current;void action(async()=>{const opened=await api('detail',{id:i.id});if(request===detailRequest.current)setDetail(opened);});}}><UiText text={"Detail"}/></Button></td></tr>)}</tbody></table>{!items.length&&<p className="p-8 text-center text-muted-foreground">{busy?t("Načítání…","Loading…"):t("Žádná podání pro tento výběr.","No submissions match these filters.")}</p>}</div>
    {cursor&&<Button disabled={busy} variant="outline" onClick={()=>void load(cursor)}><UiText text={"Načíst další"} /></Button>}
 
