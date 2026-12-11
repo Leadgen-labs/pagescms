@@ -77,8 +77,6 @@ export function FormInbox({ settings = false, initialForm = "" }: { settings?: b
   has_redirect:t("Obsahuje přesměrování","Contains a redirect"),
   'site-vehicle-mileage':t("Limit nájezdu. Kešek nabídl půjčku bez zástavy.","Mileage limit. Kešek offered an unsecured loan instead."),
   'submission-id-missing':t("Chybí ID podání.","Submission ID missing."),
-  'partner-timeout':t("Vypršel čas čekání na PalDock.","PalDock timed out."),
-  'partner-fetch-failed':t("Spojení s PalDockem selhalo.","Connection to PalDock failed."),
   'partner-status-unavailable':t("Stav procesu v PalDocku se nepodařilo načíst.","Could not retrieve the PalDock process status."),
   'partner-response-invalid':t("Odpověď PalDocku nepotvrdila výsledek.","The PalDock response did not confirm the result."),
   'partner-receipt-missing':t("Odpověď PalDocku neobsahuje ID žádosti ani ID procesu.","The PalDock response contains no application or process ID."),
@@ -100,9 +98,6 @@ export function FormInbox({ settings = false, initialForm = "" }: { settings?: b
   const storedName=forms.find(f=>f.form===id)?.name;
   return formDisplayName(id,definition?(language==="en"?definition.nameEn??definition.name:definition.name):storedName,language);
  };
- const {diagnostics,...partnerReceipt}=detail?.provider ?? {};
- const trace=diagnostics as {post_at?:string;post?:{http_status?:number}} | undefined;
- const partnerAttempt=Array.isArray(detail?.delivery.webhooks) && detail.delivery.webhooks.length>0;
  return <section className="space-y-4">
   <div className="flex flex-wrap items-center justify-between gap-4">
     <h1 className="cms-page-heading">{t("Poptávky", "Enquiries")}</h1>

@@ -59,11 +59,14 @@ export function SubmissionDrawer({ detail, name, role, labels, busy, onClose, on
 }) {
   const { t, language } = useLanguage();
   const title = useRef<HTMLHeadingElement>(null);
-  const partner = detail && Object.fromEntries(Object.entries(detail.provider).filter(([key, value]) => key !== "responses" && value != null));
+  const partner = detail && Object.fromEntries(Object.entries(detail.provider).filter(([key, value]) => key !== "responses" && key !== "diagnostics" && value != null));
   const storedResponses = detail && Array.isArray(detail.provider.responses) ? detail.provider.responses.filter(isRecord) : [];
-  const latestAttempts = [...(detail?.events ?? [])].reverse().find(event => isRecord(event.data) && Array.isArray(event.data.attempts))?.data;
+  const recentEvents = [...(detail?.events ?? [])].reverse();
+  const latestAttempts = recentEvents.find(event => isRecord(event.data) && Array.isArray(event.data.attempts))?.data;
   const responseSummaries = isRecord(latestAttempts) && Array.isArray(latestAttempts.attempts) ? latestAttempts.attempts.filter(isRecord) : [];
   const responses = storedResponses.length > 0 ? storedResponses : responseSummaries;
+  const traceEvent = recentEvents.find(event => isRecord(event.data) && isRecord(event.data.diagnostics))?.data;
+  const trace = detail?.provider.diagnostics ?? (role !== "reader" && isRecord(traceEvent) ? traceEvent.diagnostics : undefined);
   const delivery = detail && Object.fromEntries(Object.entries(detail.delivery).filter(([, value]) => value != null && (!Array.isArray(value) || value.length > 0)));
   const eventLabels: Record<string, string> = {
     received: t("Přijetí podání", "Submission received"),
@@ -95,7 +98,7 @@ export function SubmissionDrawer({ detail, name, role, labels, busy, onClose, on
         <section className="space-y-3" aria-label={t("Odpověď partnera", "Partner response")}>
           <h3 className="font-semibold">{t("Odpověď partnera", "Partner response")}</h3>
           {partner && Object.keys(partner).length > 0 && <div className="rounded-lg border p-4 text-sm"><Values data={partner} labels={labels}/></div>}
-          {(!partner || Object.keys(partner).length === 0) && !responses.length && <p className="text-sm text-muted-foreground">
+          {(!partner || Object.keys(partner).length === 0) && !responses.length && !isRecord(trace) && <p className="text-sm text-muted-foreground">
             {detail.anonymized ? t("Uložené údaje byly anonymizovány.", "Stored data was anonymized.")
               : role === "reader" ? t("Údaje partnera jsou dostupné operátorům a správcům.", "Partner data is available to operators and managers.")
               : t("U tohoto podání není uložená odpověď partnera.", "There is no stored partner response for this submission.")}
@@ -108,6 +111,10 @@ export function SubmissionDrawer({ detail, name, role, labels, busy, onClose, on
             </div>
             {response.body != null && <div className="rounded-md bg-muted/50 p-3"><Values data={response.body} labels={labels}/></div>}
           </article>)}
+          {isRecord(trace) && <article className="space-y-2 rounded-lg border p-4 text-sm">
+            <h4 className="font-medium">{t("Průběh předání","Delivery trace")}</h4>
+            <Values data={trace} labels={labels}/>
+          </article>}
         </section>
         {Object.keys(detail.fields).length > 0 && <section className="space-y-3">
           <h3 className="font-semibold">{t("Údaje z formuláře", "Form data")}</h3>
@@ -122,7 +129,7 @@ export function SubmissionDrawer({ detail, name, role, labels, busy, onClose, on
           <ol className="divide-y rounded-lg border px-4 text-sm">{[...detail.events].reverse().map((entry, index) => <li key={index} className="space-y-1 py-3">
             <p className="font-medium">{eventLabels[entry.kind] ?? entry.kind.replaceAll("_", " ")}</p>
             <p className="text-xs text-muted-foreground">{submissionDate(entry.at, language)}</p>
-            <Values data={isRecord(entry.data) ? Object.fromEntries(Object.entries(entry.data).filter(([key]) => key !== "attempts")) : entry.data} labels={labels}/>
+            <Values data={isRecord(entry.data) ? Object.fromEntries(Object.entries(entry.data).filter(([key]) => key !== "attempts" && key !== "diagnostics")) : entry.data} labels={labels}/>
           </li>)}</ol>
         </section>}
         <details className="rounded-lg border p-4 text-sm">
