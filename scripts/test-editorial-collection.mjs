@@ -32,7 +32,7 @@ export function harness({ denied = false, filename = '{title}.md', dateReader = 
     '@/lib/github-cache-file': { getCollectionCache: async (...args) => {
       calls.push(args);
       // Simulate stale cache containing only a placeholder, despite an external article commit.
-      return args[6]?.force ? [{type:'file',name:'clanek.md',path:'blog/cs/clanek.md',content,sha:'article'}] : [{type:'file',name:'.gitkeep',path:'blog/cs/.gitkeep',content:''}];
+      return args[6]?.verifyHead || args[6]?.force ? [{type:'file',name:'clanek.md',path:'blog/cs/clanek.md',content,sha:'article'}] : [{type:'file',name:'.gitkeep',path:'blog/cs/.gitkeep',content:''}];
     } },
     '@/lib/api-error': { createHttpError:(message,status)=>Object.assign(new Error(message),{status}),toErrorResponse: error => Response.json({error:error.message},{status:error.status??500}) },
   };
@@ -51,9 +51,9 @@ test('a legacy page can be linked before the first save and carries its identity
   assert.equal(editorialPageIdentity('blog/cs/moje-sluzba.md',{}),undefined);
 });
 
-test('editorial list refreshes stale cache and returns the published article',async()=>{
+test('editorial list checks the branch head and requests an incremental refresh only when needed',async()=>{
  const h=harness(); const result=await h.get(request(),context('webs-obsah-kesek')); const body=await result.json();
- assert.equal(result.status,200); assert.equal(h.calls[0][6].force,true);
+ assert.equal(result.status,200); assert.deepEqual(h.calls[0][6],{verifyHead:true,force:false});
  assert.equal(body.data.contents.length,1); assert.equal(body.data.contents[0].fields.title,'Existující článek');
 });
 test('other repositories retain cached reads unless refresh is requested',async()=>{
@@ -87,8 +87,8 @@ test('forced folder refresh replaces an otherwise valid but stale snapshot', asy
     ensureFileCacheFreshness:async()=>{},getFolderScope:()=>({}),
     waitForScopeAndBranchMeta:async()=>({scopeMeta:{status:'ok'},branchMeta:{}}),
     hasVerifiedFolderSnapshot:()=>true,FILE_CACHE_EXPIRY_DISABLED:true,
-    upsertScopedMeta:async()=>{},getBranchHeadInfo:async()=>({sha:'head',timestamp:Date.now()}),
-    fetchCollectionDirectoryEntries:async()=>{reads++;return [{name:'clanek.md',path:'blog/cs/clanek.md',type:'blob',object:{text:'content',oid:'sha',byteSize:7}}];},
+    claimFolderScopes:async()=>true,getBranchHeadInfo:async()=>({sha:'head',timestamp:Date.now()}),
+    fetchCollectionDirectoryEntries:async(owner,repo,commit,dirPath,token,cached)=>{reads++;assert.equal(commit,'head');assert.equal(cached,stale);return [{name:'clanek.md',path:'blog/cs/clanek.md',type:'blob',content:'content',oid:'sha',size:7}];},
     replaceFolderCache:async()=>{replacements++;},markFolderScopeError:async()=>{},
   };
   const compiledModule = {exports:{}};
