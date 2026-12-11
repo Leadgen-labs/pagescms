@@ -177,7 +177,7 @@ const CollectionHeaderActions = memo(function CollectionHeaderActions({
   );
 });
 
-export function Collection({ name, path }: { name: string; path?: string }) {
+export function Collection({ name, path, templates }: { name: string; path?: string; templates?: ArticleCollectionEntry[] }) {
   const ui = useUi();
   const [tableSearch, setTableSearch] = useState("");
   const [isRefreshing, setIsRefreshing] = useState(false);
@@ -1026,7 +1026,7 @@ export function Collection({ name, path }: { name: string; path?: string }) {
       <ArticleList
         key={name + ":" + collectionPath}
         name={name}
-        entries={data as ArticleCollectionEntry[]}
+        entries={templates?.length ? [...data as ArticleCollectionEntry[], ...templates] : data as ArticleCollectionEntry[]}
         authorOptions={schema.fields?.find((field: { name?: string }) => field.name === "author")?.options?.values}
         addHref={publicProjectPath(addEntryHref)}
         editHref={(entryPath) => publicProjectPath(

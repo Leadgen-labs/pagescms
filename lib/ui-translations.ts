@@ -339,6 +339,7 @@ export const uiTranslations: Record<string, string> = {
   "Choose a name for the folder to create": "Zvolte název nové složky",
   "Create": "Vytvořit",
   "Create content": "Vytvořit obsah",
+  "Request a new page": "Požádat o novou stránku",
   "Annotate a preview": "Anotovat náhled",
   "Annotations": "Anotace",
   "View page": "Zobrazit stránku",

@@ -6,10 +6,11 @@ export type ArticleCollectionEntry = {
   path: string;
   sha?: string;
   fields?: Record<string, unknown>;
+  templateHref?: string;
 };
 
-export type ArticleStatus = "draft" | "private" | "scheduled" | "published";
-export type ArticleFilter = "all" | ArticleStatus;
+export type ArticleFilter = "all" | "draft" | "private" | "scheduled" | "published" | "undated";
+export type ArticleStatus = Exclude<ArticleFilter, "all"> | "template";
 export type ArticleSort = "newest" | "oldest" | "title-asc" | "title-desc";
 
 function readArticle(entry: ArticleCollectionEntry, now: string) {
@@ -20,14 +21,14 @@ function readArticle(entry: ArticleCollectionEntry, now: string) {
     /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(value) &&
     Number.isFinite(Date.parse(value + "Z"))
     ? value : "";
-  const status: ArticleStatus = entry.fields?.visibility === "private" ? "private" : entry.fields?.status !== "published"
+  const status: ArticleStatus = entry.templateHref ? "template" : entry.fields?.visibility === "private" ? "private" : entry.fields?.status !== "published"
     ? "draft"
-    : publishedAt > now ? "scheduled" : "published";
+    : !publishedAt ? "undated" : publishedAt > now ? "scheduled" : "published";
 
   return {
     ...entry,
     title: typeof title === "string" && title.trim() ? title.trim() : entry.name,
-    slug: entry.type === "file" ? contentSlug(entry.path) : "",
+    slug: entry.templateHref ? entry.path : entry.type === "file" ? contentSlug(entry.path) : "",
     publishedAt,
     status,
   };
@@ -50,7 +51,7 @@ export function selectArticleRows(
   const needle = searchText(query.trim(), locale);
   const collator = new Intl.Collator(locale, { sensitivity: "base", numeric: true });
   const rows = entries.map((entry) => readArticle(entry, now));
-  const counts = { all: 0, draft: 0, private: 0, scheduled: 0, published: 0 };
+  const counts = { all: 0, draft: 0, private: 0, scheduled: 0, published: 0, undated: 0, template: 0 };
 
   for (const row of rows) {
     if (row.type === "file") {

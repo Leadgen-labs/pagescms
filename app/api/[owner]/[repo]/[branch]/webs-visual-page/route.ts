@@ -15,8 +15,6 @@ export async function POST(
     const session = await requireApiUserSession();
     if ("response" in session) return session.response;
     const { owner, repo, branch } = await context.params;
-    const { token, source } = await getToken(session.user, owner, repo, true);
-    if (!token || !session.user.email) throw createHttpError("K tomuto webu nemáte přístup.", 403);
     const body = await request.json().catch(() => null);
     if (typeof body?.path !== "string" || typeof body?.command?.op !== "string") {
       throw createHttpError("Neplatný požadavek.", 400);
@@ -24,6 +22,8 @@ export async function POST(
     if (!requiresVisualPageDraft(owner, repo, branch, body.path)) {
       return Response.json({ enabled: false }, { headers: { "cache-control": "no-store" } });
     }
+    const { token, source } = await getToken(session.user, owner, repo, true);
+    if (!token || !session.user.email) throw createHttpError("K tomuto webu nemáte přístup.", 403);
     if (source === "user") {
       const { data: repository } = await createOctokitInstance(token).rest.repos.get({ owner, repo });
       if (!repository.permissions?.push) throw createHttpError("K úpravám tohoto webu nemáte oprávnění.", 403);

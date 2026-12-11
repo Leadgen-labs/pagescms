@@ -8,6 +8,7 @@ import { getSchemaByName } from "@/lib/schema";
 import { ReusableBlockEditor } from "@/components/webs/reusable-block-editor";
 import { ManagedSiteEditor } from "@/components/webs/managed-site-editor";
 import type { Field } from "@/types/field";
+import { templatePageLocale } from "@/lib/webs/content-language";
 
 export default function Page({
   params
@@ -25,6 +26,9 @@ export default function Page({
   
   const schema = useMemo(() => getSchemaByName(config?.object, decodeURIComponent(resolvedParams.name)), [config, resolvedParams.name]);
   if (!schema) throw new Error(`Schema not found for ${decodeURIComponent(resolvedParams.name)}.`);
+  const templateLocale = config.repo.toLowerCase().startsWith("webs-obsah-") && config.branch === "main" && schema.type === "file"
+    ? templatePageLocale(schema.name)
+    : undefined;
   
   return (
     <>
@@ -35,7 +39,7 @@ export default function Page({
         ? <ManagedSiteEditor key={schema.name} name={schema.name} path={schema.path} />
         : config.repo.startsWith("webs-obsah-") && ["opakovatelne-bloky", "bannery-clanku"].includes(schema.name) && schema.list && schema.format === "json"
         ? <ReusableBlockEditor key={schema.name} name={schema.name} path={schema.path} textField={schema.fields?.find((field: Field) => field.name === "text")} />
-        : <Entry name={resolvedParams.name} path={schema.path} title={schema.label || schema.name}/>}
+        : <Entry key={schema.name} name={schema.name} path={schema.path} title={schema.label || schema.name} templateLocale={templateLocale}/>}
     </>
   );
 }

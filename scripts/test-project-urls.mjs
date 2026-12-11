@@ -52,6 +52,13 @@ test('short URLs rewrite to existing authorized pages and preserve login return 
   assert.equal(response.headers.get('x-middleware-request-x-return-to'),'/kesek/?view=all');
 });
 
+test('the unified page list short URL keeps the full locale tag', () => {
+  const short = '/kesek/pages/pt-br';
+  const response = proxy(new NextRequest('https://cms.mobilut.com' + short));
+  assert.equal(response.headers.get('x-middleware-rewrite'), 'https://cms.mobilut.com' + base + '/pages/pt-br');
+  assert.equal(publicProjectPath(base + '/pages/pt-br'), short);
+});
+
 test('entries with file extensions are rewritten, assets are not', () => {
   const response=proxy(new NextRequest('https://cms.mobilut.com/kesek/file/nastaveni/web.json'));
   assert.equal(response.headers.get('x-middleware-rewrite'),'https://cms.mobilut.com'+base+'/file/nastaveni/web.json');

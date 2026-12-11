@@ -92,6 +92,7 @@
   background: var(--cms-paper);
 }
 .cms-context-bar { top: var(--cms-top); border-radius: 15px 15px 0 0; }
+.cms-context-bar[data-template-editor] :is([data-cms-context-content], [data-content-entry-header]) { display: contents; }
 .cms-page {
   padding: 31px clamp(19px, 3.8vw, 48px) 44px;
 }
@@ -155,6 +156,11 @@
 .cms-table thead, .cms-table [data-cms-table-head] { background: var(--cms-well); }
 .cms-table th { height: 39px; color: var(--foreground); font-weight: 650; }
 .cms-table td { min-height: 46px; }
+.cms-editorial-list :is(th, [data-list-field]) {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.cms-editorial-list [data-list-field="title"] a { min-height: 44px; align-content: center; }
 .cms-project .editorial-sidebar [data-slot="sidebar-content"] { gap: 19px; padding: 16px 12px 12px; }
 .editorial-sidebar [data-slot="sidebar-group"] { padding: 0; }
 .editorial-sidebar [data-slot="sidebar-group-label"] {

@@ -1093,6 +1093,7 @@ const EntryForm = ({
   onDirtyChange,
   onChangeRegistered,
   article,
+  templatePage,
 }: {
   fields: Field[];
   contentObject?: Record<string, unknown>;
@@ -1100,6 +1101,7 @@ const EntryForm = ({
   filePath?: React.ReactNode;
   onDirtyChange?: (isDirty: boolean) => void;
   onChangeRegistered?: () => void;
+  templatePage?: boolean;
   article?: {
     busy: boolean;
     locale: string;
@@ -1295,7 +1297,7 @@ const EntryForm = ({
         id="entry-form"
         onSubmit={handleFormSubmit}
         noValidate={editorial}
-        className={cn("mx-auto grid w-full items-start", article ? "min-w-0 gap-4 @min-[740px]/article:grid-cols-[minmax(0,1fr)_minmax(232px,27%)] @min-[980px]/article:gap-6" : "max-w-screen-md gap-6")}
+        className={cn("grid w-full items-start", article ? "mx-auto min-w-0 gap-4 @min-[740px]/article:grid-cols-[minmax(0,1fr)_minmax(232px,27%)] @min-[980px]/article:gap-6" : templatePage ? "min-w-0 max-w-screen-md" : "mx-auto max-w-screen-md gap-6")}
         inert={article?.busy || undefined}
       >
         {article ? (
@@ -1370,6 +1372,11 @@ const EntryForm = ({
             </EntrySettings>
             </div>
           </>
+        ) : templatePage ? (
+          <section data-editor-section="content" className="cms-well min-w-0">
+            <h2 className="cms-section-label px-3 py-2">{t("Hlavní obsah", "Main content")}</h2>
+            <div className="cms-panel space-y-5 p-4 sm:p-5">{render(fields)}</div>
+          </section>
         ) : (
           <>
             {filename}

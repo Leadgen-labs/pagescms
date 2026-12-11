@@ -17,6 +17,24 @@ Nekopíruje ilustrační záznamy ani nefunkční ovládání z prototypu.
 - Vizuální editor skutečného webu si zachovává vlastní plátno a stávající
   omezení na pilotní stránku. Změna stylů CMS toto omezení nemění.
 
+## Vizuální úpravy a jejich rozsah
+
+Vizuální plátno na pilotní české úvodní stránce používá HTML skutečného webu.
+Upravitelné jsou bloky označené šablonou a napojené na zdroj stránky.
+**Uložit koncept** uloží rozpracovanou stránku. **Odeslat ke schválení**
+připraví náhled před zveřejněním. **Anotace** otevřou připomínky k úvodní
+stránce a samy obsah nemění.
+
+Pokud web podporuje redakční navigaci, **Navigace** otevře uvnitř plátna
+stejný editor hlavičky a patičky jako v CMS. **Uložit menu** uloží sdílenou
+navigaci odděleně od konceptu stránky. Změna se projeví po nasazení.
+
+Nejnovější články se skládají automaticky ze zveřejněných článků.
+Vizuální plátno zatím neumí měnit vzhled ani konfiguraci tohoto výpisu.
+Vizuální režim redakčního článku nebo stránky upravuje jeho vlastní obsah,
+ne globální části webu. Rozšíření plátna mimo pilot vyžaduje mapování
+upravitelných prvků na zdroje, které používá konkrétní šablona.
+
 Vizuální zkouška v `scripts/integration/article-roundtrip.test.mjs` spouští
 skutečné stránky Next.js na místním serveru s izolovanými účty a obsahem.
 `CMS_VISUAL_OUTPUT` zapíná snímky a kontrolu layoutu ve velikostech 1440,

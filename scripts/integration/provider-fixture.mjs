@@ -1,13 +1,17 @@
 import { createHash, createHmac } from 'node:crypto';
-import { appendFileSync } from 'node:fs';
+import { appendFileSync, readFileSync } from 'node:fs';
 import YAML from 'yaml';
 
 export const owner = 'leadgen-labs-cz';
 export const repo = 'webs-obsah-quality-fixture';
+export const pilotRepo = 'webs-obsah-demo';
 export const botOrigin = 'https://quality-bot.example.test';
 export const botSecret = 'isolated-cms-receipt-fixture';
 export const localizedPaths = { cs: 'blog/cs/pripadova-studie.md', en: 'blog/en/case-study.md' };
 export const pagePath = 'stranky/redakcni/cs/kontakt.json';
+export const longArticlePath = 'blog/cs/' + 'nezalomitelna-adresa'.repeat(7) + '.md';
+export const longTitle = 'Průvodce ' + 'DlouhýČeskýNadpis'.repeat(16);
+export const longAuthor = 'Tým ' + 'DlouhéJménoAutora'.repeat(12);
 const fixtureSite = {
   slug: 'quality-fixture', name: 'Kavárna U Mlýna', domain: 'quality.example.test',
   status: 'live', url: 'https://quality.example.test', domainActive: true, reachable: true, indexable: true,
@@ -33,6 +37,8 @@ const schemas = ['cs', 'en'].map(locale => ({
     { name: 'translation_key', type: 'string' },
     { name: 'published_at', type: 'date', options: { time: true } },
     { name: 'image', type: 'image' },
+    { name: 'visibility', type: 'select', options: { values: ['public', 'private'] } },
+    { name: 'author', type: 'select', options: { values: [{ value: 'team', label: longAuthor }] } },
     { name: 'body', label: 'Obsah', type: 'rich-text' },
     { name: 'seo_title', label: 'SEO titulek', type: 'string' },
     { name: 'seo_description', label: 'SEO popis', type: 'text' },
@@ -42,13 +48,27 @@ const page = { ...schemas[0], name: 'redakcni-stranky-cs', label: 'Stránky', pa
   extension: 'json', format: 'json' };
 const category = { name: 'kategorie-cs', label: 'Kategorie', type: 'collection', path: 'kategorie/cs', extension: 'md',
   format: 'yaml-frontmatter', fields: [{ name: 'title', label: 'Název', type: 'string' }] };
-const config = YAML.stringify({ settings: { cache: false, content: { merge: true } }, content: [...schemas, page, category],
+const legacyConfig = YAML.parse(readFileSync(new URL('./fixtures/kesek-legacy.pages.yml', import.meta.url), 'utf8'));
+const templateGroup = legacyConfig.content.find(item => item.name === 'stranky');
+const config = YAML.stringify({ settings: { cache: false, content: { merge: true } }, content: [...schemas, page, category, templateGroup],
   media: { label: 'Média', input: 'media', output: '/media', extensions: ['png'] },
   actions: [{ name: 'publish', label: 'Publish', workflow: 'publikovat.yml' }] });
+const pilotNavigationPath = 'nastaveni/navigace.json';
+const pilotNavigation = { name:'navigace-webu', label:'Navigace', type:'file', path:pilotNavigationPath, format:'json', list:true,
+  fields:[{name:'locale',type:'string'},{name:'placement',type:'string'},{name:'label',type:'string'},
+    {name:'href',type:'string'},{name:'pageRef',type:'string'}] };
 const frontmatter = (data, body) => `---\n${YAML.stringify(data)}---\n\n${body}\n`;
 export const publishedAt = '2026-07-14T12:15:35.561Z';
 const seed = {
   '.pages.yml': config,
+  ...Object.fromEntries(templateGroup.items.map(({ path }) => [path, JSON.stringify({
+    ...(path.endsWith('/index.json') ? { hero: { nadpis: 'Vítejte' } } : { nadpis: 'Původní nadpis', text: 'Šablonový text' }),
+  })])),
+  [longArticlePath]: `---\ntitle: ${longTitle}\nstatus: published\nauthor: team\npublished_at: !!timestamp 2021-10-29T15:27:35.561Z\n---\n\nČeský text.`,
+  'blog/cs/koncept.md': frontmatter({ title: 'Testovací koncept', status: 'draft' }, 'Text.'),
+  'blog/cs/soukromy.md': frontmatter({ title: 'Testovací soukromý článek', status: 'published', visibility: 'private', published_at: publishedAt }, 'Text.'),
+  'blog/cs/naplanovany.md': frontmatter({ title: 'Testovací plánovaný článek', status: 'published', published_at: '2099-12-01T10:00' }, 'Text.'),
+  'blog/cs/bez-data.md': frontmatter({ title: 'Testovací článek bez data', status: 'published' }, 'Text.'),
   [localizedPaths.cs]: frontmatter({ title: 'Původní případová studie', status: 'published',
     translation_key: 'paired-example', published_at: publishedAt, custom_source: 'cs-original' }, 'Český text před úpravou.'),
   [localizedPaths.en]: frontmatter({ title: 'Original case study', status: 'published',
@@ -67,11 +87,25 @@ const fileInfo = (path, buffer) => ({
   content: buffer.toString('base64'), encoding: 'base64',
 });
 
-export function installProviderFixture({ origin, trace }) {
+export function installProviderFixture({ origin, trace, legacy, pilot }) {
   const files = new Map(Object.entries(seed).map(([path, text]) => [path, Buffer.from(text)]));
+  const projectRepo = pilot ? pilotRepo : repo;
+  if (legacy) {
+    files.set('.pages.yml', Buffer.from(YAML.stringify(legacyConfig)));
+    files.delete(pagePath);
+  }
+  if (pilot) {
+    const schema = YAML.parse(config);
+    schema.content.push(pilotNavigation);
+    files.set('.pages.yml', Buffer.from(YAML.stringify(schema)));
+    files.set(pilotNavigationPath, Buffer.from(JSON.stringify([
+      {locale:'cs',placement:'header',label:'Kontakt v menu',href:'/kontakt/'},
+      {locale:'cs',placement:'footer',label:'Právní údaje',href:'/podminky/'},
+    ])));
+  }
   files.set('media/kavarna.png', Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Y9ZlWQAAAAASUVORK5CYII=', 'base64'));
   const publishedFiles = new Map(files);
-  const repoPath = `/repos/${owner}/${repo}`;
+  const repoPath = `/repos/${owner}/${projectRepo}`;
   const workflow = `${repoPath}/actions/workflows/publikovat.yml`;
   let head = 'a'.repeat(40);
   let lastRun;
@@ -101,7 +135,7 @@ export function installProviderFixture({ origin, trace }) {
       if (path === '/user/repos' && method === 'GET') return Response.json([]);
       if (path === '/graphql' && method === 'POST') {
         const { query, variables: { owner: graphOwner, repo: graphRepo, expression } = {} } = await request.json();
-        if (role === 'outsider' || graphOwner !== owner || graphRepo !== repo) return error(404, 'Not Found');
+        if (role === 'outsider' || graphOwner !== owner || graphRepo !== projectRepo) return error(404, 'Not Found');
         if (!query.includes('... on Tree') || typeof expression !== 'string' || !expression.startsWith('main:')) return error(422, 'Invalid fixture query');
         const dir = expression.slice(5);
         const entries = [...files].filter(([key]) => key.startsWith(dir + '/') && !key.slice(dir.length + 1).includes('/'))
@@ -111,7 +145,7 @@ export function installProviderFixture({ origin, trace }) {
       }
       if (path === repoPath && method === 'GET') {
         if (role === 'outsider') return error(404, 'Not Found');
-        return Response.json({ id: 42, name: repo, owner: { login: owner, id: 4401 }, private: true, default_branch: 'main',
+        return Response.json({ id: 42, name: projectRepo, owner: { login: owner, id: 4401 }, private: true, default_branch: 'main',
           permissions: { push: role === 'editor', pull: true } });
       }
       if (!path.startsWith(repoPath + '/')) {
@@ -172,9 +206,15 @@ export function installProviderFixture({ origin, trace }) {
       }
     }
 
+    if (pilot && url.origin === botOrigin && path === '/cms/visual-page' && method === 'POST') {
+      return Response.json({ baseSha: 'b'.repeat(40),
+        current: {version:1,blocks:[{id:'home-heading',type:'heading',heading:'Kavárna'}]},
+        html:'<!doctype html><main data-visual-base data-visual-flow="root"><section data-visual-block="home-heading"><h2 data-visual-field="heading">Kavárna</h2></section></main><template data-visual-template="group"><div></div></template>',
+        draft:null,proposal:null });
+    }
     if (url.origin === botOrigin && path === '/cms/overview' && method === 'POST') {
       const { op } = await request.json();
-      if (op === 'navigation') return Response.json({ url: fixtureSite.url, defaultLocale: 'cs', routes: [] });
+      if (op === 'navigation') return Response.json({ url: fixtureSite.url, defaultLocale: 'cs', routes: ['/', '/kontakt/'] });
       if (op === 'all') return Response.json({ sites: [fixtureSite], alerts: [], checkedForSeconds: 300 });
       return Response.json({ site: fixtureSite });
     }
@@ -188,13 +228,14 @@ export function installProviderFixture({ origin, trace }) {
       if (!/^\d{10}$/.test(timestamp ?? '') || Math.abs(Date.now() / 1000 - Number(timestamp)) > 60
           || request.headers.get('x-webs-signature') !== signature) return error(401, 'Invalid fixture signature');
       const receipt = JSON.parse(body);
+      if (receipt.appearance) return Response.json({ html: '<style>h1 {color:#35535f}</style><h1>WEBSTOKEN_TITLE</h1><p>WEBSTOKEN_DESCRIPTION</p><article data-editorial-site-body>Text</article>' });
       const file = files.get(receipt.path);
-      if (receipt.owner !== owner || receipt.repo !== repo || receipt.branch !== 'main' || !file) {
+      if (receipt.owner !== owner || receipt.repo !== projectRepo || receipt.branch !== 'main' || !file) {
         return error(404, 'Wrong receipt identity');
       }
       log({ type: 'signed-receipt', path: receipt.path, revision: receipt.revision });
       const published = publishedFiles.get(receipt.path);
-      const live = published && receipt.revision === revision(file) && receipt.revision === revision(published);
+      const live = receipt.path !== longArticlePath && published && receipt.revision === revision(file) && receipt.revision === revision(published);
       return Response.json({ state: live ? 'live' : 'pending', publishedAt: live ? publishedAt : null,
         previewUrl: null, publicUrl: live ? 'https://quality.example.test/' + receipt.path.replace(/\.md$/, '/') : null });
     }

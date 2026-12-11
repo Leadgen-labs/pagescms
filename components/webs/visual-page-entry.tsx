@@ -1,8 +1,8 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { Editor } from "@tiptap/core";
-import { ArrowDown, ArrowUp, Columns2, Copy, Heading, Image, Images, List, ListOrdered, ListTree, Minus, Monitor, PanelTop, Pilcrow, Plus, Redo2, Smartphone, Table, Trash2, Undo2 } from "lucide-react";
+import { ArrowDown, ArrowUp, Columns2, Copy, Heading, Image, Images, List, ListOrdered, ListTree, MessageSquare, Minus, Monitor, PanelTop, Pilcrow, Plus, Redo2, Smartphone, Table, Trash2, Undo2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -10,6 +10,10 @@ import { Textarea } from "@/components/ui/textarea";
 import { MediaDialog, type MediaDialogHandle } from "@/components/media/media-dialog";
 import { useConfig } from "@/contexts/config-context";
 import { useLanguage } from "@/contexts/language-context";
+import { getSchemaByName } from "@/lib/schema";
+import { openAnnotations } from "@/lib/webs/site-navigation";
+import { useUnsavedNavigation } from "@/components/unsaved-navigation";
+import { ManagedSiteEditor } from "./managed-site-editor";
 import { VisualPageCanvas } from "./visual-page-canvas";
 import { allBlocks, blockFields, blockSlot, blockType, branchBlocks, changeSlot, cloneBlock, createBlock, editableFields, hasContent, hasSlot, isChildBlock, isEmptyParagraph, isRichBlock, layoutFits, photosIn, serialize, slotBlocks, spacingOptions, textValue, updateTextValue, withoutEmptyParagraphs, type Block, type Insertable, type PageDocument, type Photo, type RichDocument, type Spacing, type VisualSlot } from "./visual-page-model";
 import { columnCount, reshapeColumns, type ColumnLayout } from "@/components/ui/editor/article-columns";
@@ -46,6 +50,13 @@ export function VisualPageEntry({ endpoint, path, title, fallback }: {
 }) {
   const { t } = useLanguage();
   const { config } = useConfig();
+  const navigationPath = useMemo(() => {
+    const schema = getSchemaByName(config?.object, "navigace-webu");
+    return schema?.type === "file" && schema.list && schema.format === "json" && typeof schema.path === "string" ? schema.path : null;
+  }, [config?.object]);
+  const [navigationOpen, setNavigationOpen] = useState(false);
+  const [navigationOpened, setNavigationOpened] = useState(false);
+  const [navigationDirty, setNavigationDirty] = useState(false);
   const [data, setData] = useState<Data | false | null>(null);
   const [document, setDocument] = useState<PageDocument>();
   const current = useRef<PageDocument | undefined>(undefined);
@@ -126,12 +137,7 @@ export function VisualPageEntry({ endpoint, path, title, fallback }: {
     if (mediaTarget && libraryAvailable) canvasLibrary.current?.open();
   }, [mediaTarget, libraryAvailable]);
 
-  useEffect(() => {
-    if (!dirty) return;
-    const guard = (event: BeforeUnloadEvent) => { event.preventDefault(); };
-    window.addEventListener("beforeunload", guard);
-    return () => window.removeEventListener("beforeunload", guard);
-  }, [dirty]);
+  const { confirmation: leaveConfirmation } = useUnsavedNavigation(dirty || navigationDirty);
 
   function change(update: (document: PageDocument) => PageDocument, group = "") {
     if (!current.current || locked || busy) return;
@@ -613,6 +619,9 @@ export function VisualPageEntry({ endpoint, path, title, fallback }: {
         <p className="text-sm text-muted-foreground">{t("Čeština", "Czech")}</p>
       </div>
       <div className="flex flex-wrap items-center gap-2">
+        <Button type="button" variant="outline" onClick={() => openAnnotations("/")}>
+          <MessageSquare aria-hidden />{t("Anotace", "Annotations")}
+        </Button>
         {!locked && <>
           <Button variant="outline" disabled={busy || (!dirty && !stale)}
             onClick={() => action(async () => { await save(); })}>
@@ -663,6 +672,11 @@ export function VisualPageEntry({ endpoint, path, title, fallback }: {
         onClick={() => setMode("split")}>{t("Vedle formuláře", "Side by side")}</Button>
       <Button type="button" size="sm" variant={mode === "preview" ? "secondary" : "ghost"} disabled={!data.html} aria-pressed={mode === "preview"}
         onClick={() => setMode("preview")}>{t("Čistý náhled", "Clean preview")}</Button>
+      {navigationPath && <Button type="button" size="sm" variant={navigationOpen ? "secondary" : "ghost"}
+        aria-expanded={navigationOpen} aria-controls={navigationOpened ? "visual-page-navigation" : undefined}
+        onClick={() => { setNavigationOpened(true); setNavigationOpen(open => !open); }}>
+        {t("Navigace", "Navigation")}
+      </Button>}
       <Button variant="ghost" size="icon" disabled={busy || locked || !history.current.past.length} onClick={() => undo(false)} aria-label={t("Zpět", "Undo")}><Undo2 /></Button>
       <Button variant="ghost" size="icon" disabled={busy || locked || !history.current.next.length} onClick={() => undo(true)} aria-label={t("Znovu", "Redo")}><Redo2 /></Button>
       {showCanvas && <div className="ml-auto flex gap-1">
@@ -713,6 +727,10 @@ export function VisualPageEntry({ endpoint, path, title, fallback }: {
         placement: t("Umístění vůči cíli", "Placement relative to target"),
         before: t("Před cílový blok", "Before target"), after: t("Za cílový blok", "After target"),
       }} />}
+    <div className={navigationOpen ? "grid min-w-0 items-start gap-4 2xl:grid-cols-[minmax(0,1fr)_minmax(340px,31%)]" : "min-w-0"}>
+    {navigationPath && navigationOpened && <aside id="visual-page-navigation" hidden={!navigationOpen} className="cms-panel min-w-0 p-4 2xl:order-last">
+      <ManagedSiteEditor name="navigace-webu" path={navigationPath} embedded onDirtyChange={setNavigationDirty} />
+    </aside>}
     <div className={mode === "split" ? "grid min-w-0 items-start gap-5 xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]" : "min-w-0"}>
     {showCanvas && data.html && <VisualPageCanvas html={data.html} document={mode === "preview" ? cleanDocument : document} resetKey={resetKey} images={images} selected={selected}
       reveal={reveal} mediaEnabled={libraryAvailable}
@@ -739,6 +757,7 @@ export function VisualPageEntry({ endpoint, path, title, fallback }: {
       </div>}
     </div>
     </div>
+    </div>
     {libraryBlock && libraryAvailable && <MediaDialog key={libraryBlock.id} ref={canvasLibrary}
       maxSelected={mediaCapacity(libraryBlock)} extensions={["jpg", "jpeg", "png", "webp"]}
       onOpenChange={open => { if (!open) closeCanvasLibrary(); }}
@@ -746,5 +765,6 @@ export function VisualPageEntry({ endpoint, path, title, fallback }: {
         await applyLibrarySelection(libraryBlock.id, selection);
         closeCanvasLibrary();
       }} />}
+    {leaveConfirmation}
   </section>;
 }
