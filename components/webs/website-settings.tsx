@@ -10,15 +10,12 @@ import { useConfig } from "@/contexts/config-context";
 import { useLanguage } from "@/contexts/language-context";
 import { requireApiSuccess } from "@/lib/api-client";
 import { getSchemaByName } from "@/lib/schema";
+import { useUnsavedNavigation } from "@/components/unsaved-navigation";
 
 type Settings = Record<string, unknown>;
 type Snapshot = { sha: string; contentObject: Settings };
 
-function SettingGroup({ name, title, children }: {
-  name: string;
-  title: string;
-  children: (values: Settings, change: (key: string, value: unknown) => void) => ReactNode;
-}) {
+function useSettingGroup(name: string) {
   const { config } = useConfig();
   const { t } = useLanguage();
   const schema = getSchemaByName(config?.object, name);
@@ -30,20 +27,18 @@ function SettingGroup({ name, title, children }: {
     return (await requireApiSuccess<{ status: "success"; data: Snapshot }>(response, t("Nastavení se nepodařilo načíst.", "Could not load settings."))).data;
   }, { revalidateOnFocus: false, revalidateOnReconnect: false });
   const [draft, setDraft] = useState<{ sha: string; values: Settings } | null>(null);
-  const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState("");
-  const [saved, setSaved] = useState(false);
-  if (!base) return null;
-
-  return <div className="cms-well"><section className="cms-panel p-4 sm:p-5">
-    <h2 className="mb-4 text-base font-semibold">{title}</h2>
-    {!snapshot ? <p role={error ? "alert" : "status"} className="text-sm text-muted-foreground">
-      {error ? t("Nastavení se nepodařilo načíst.", "Could not load settings.") : t("Načítání…", "Loading…")}
-      {error && <Button variant="link" onClick={() => void mutate()}>{t("Zkusit znovu", "Try again")}</Button>}
-    </p> : <form className="space-y-4" onSubmit={async event => {
-      event.preventDefault();
-      if (!draft || busy) return;
-      setBusy(true); setProblem("");
+  return {
+    available: Boolean(base), snapshot, error, problem, dirty: Boolean(draft), reload: () => void mutate(),
+    values: draft?.values ?? snapshot?.contentObject ?? {},
+    change(key: string, value: unknown) {
+      if (!snapshot) return;
+      setProblem("");
+      setDraft(old => ({ sha: old?.sha ?? snapshot.sha, values: { ...(old?.values ?? snapshot.contentObject), [key]: value } }));
+    },
+    async save() {
+      if (!draft || !base) return false;
+      setProblem("");
       try {
         const response = await fetch(`${base}/files/${encodeURIComponent(schema.path)}`, {
           method: "POST", headers: { "content-type": "application/json" },
@@ -51,38 +46,75 @@ function SettingGroup({ name, title, children }: {
         });
         const result = await requireApiSuccess<{ status: "success"; data: { sha?: string } }>(response, t("Nastavení se nepodařilo uložit.", "Could not save settings."));
         await mutate({ sha: result.data.sha ?? draft.sha, contentObject: draft.values }, { revalidate: false });
-        setDraft(null); setSaved(true);
-      } catch (error) { setProblem(error instanceof Error ? error.message : String(error)); }
-      finally { setBusy(false); }
-    }}>
-      <fieldset disabled={busy} className="space-y-4">
-        {children(draft?.values ?? snapshot.contentObject, (key, value) => {
-          setSaved(false);
-          setDraft(old => ({ sha: old?.sha ?? snapshot.sha, values: { ...(old?.values ?? snapshot.contentObject), [key]: value } }));
-        })}
-      </fieldset>
-      <div className="flex flex-wrap items-center gap-3">
-        <Button type="submit" size="sm" disabled={!draft || busy}>{busy ? t("Ukládá se…", "Saving…") : t("Uložit", "Save")}</Button>
-        {saved && <span role="status" className="text-sm text-muted-foreground">{t("Uloženo", "Saved")}</span>}
-        {problem && <span role="alert" className="text-sm text-destructive">{problem}</span>}
-      </div>
-    </form>}
+        setDraft(null);
+        return true;
+      } catch (error) {
+        setProblem(error instanceof Error ? error.message : String(error));
+        return false;
+      }
+    },
+  };
+}
+
+function SettingGroup({ state, title, children }: {
+  state: ReturnType<typeof useSettingGroup>;
+  title: string;
+  children: (values: Settings, change: (key: string, value: unknown) => void) => ReactNode;
+}) {
+  const { t } = useLanguage();
+  if (!state.available) return null;
+
+  return <div className="cms-well"><section className="cms-panel p-4 sm:p-5">
+    <h2 className="mb-4 text-base font-semibold">{title}</h2>
+    {!state.snapshot ? <p role={state.error ? "alert" : "status"} className="text-sm text-muted-foreground">
+      {state.error ? t("Nastavení se nepodařilo načíst.", "Could not load settings.") : t("Načítání…", "Loading…")}
+      {state.error && <Button type="button" variant="link" onClick={state.reload}>{t("Zkusit znovu", "Try again")}</Button>}
+    </p> : <div className="space-y-4">{children(state.values, state.change)}</div>}
+    {state.problem && <p role="alert" className="mt-3 text-sm text-destructive">{state.problem}</p>}
   </section></div>;
 }
 
 const str = (v: unknown) => typeof v === "string" ? v : "";
 const list = (v: unknown) => Array.isArray(v) ? v : [];
+function exampleTitleSuffix(values: Settings, defaultName: string) {
+  if (values.brand === false) return "";
+  const suffix = str(values.suffix).trim() || defaultName;
+  return /^[|\-–·:]/.test(suffix) ? ` ${suffix}` : ` | ${suffix}`;
+}
 
 export function WebsiteSettings() {
   const { t } = useLanguage();
+  const firm = useSettingGroup("nastaveni-firma");
+  const brand = useSettingGroup("nastaveni-web");
+  const [busy, setBusy] = useState(false);
+  const [saved, setSaved] = useState("");
+  const dirty = firm.dirty || brand.dirty;
+  const { confirmation } = useUnsavedNavigation(dirty);
+  const firmTitle = t("Údaje o firmě", "Company details");
+  const brandTitle = t("Výchozí titulky", "Default page titles");
   const fields = [
     ["company", t("Název firmy", "Company name")], ["ico", t("IČO", "Company number")], ["dic", t("DIČ", "Tax number")],
     ["address", t("Adresa", "Address")], ["phone", t("Telefon", "Phone")], ["email", t("E-mail", "Email")],
     ["registry", t("Zápis v rejstříku", "Company register")],
   ];
-  return <div className="space-y-4">
-    <h1 className="cms-page-heading"><Settings2 aria-hidden />{t("Nastavení webu", "Website settings")}</h1>
-    <SettingGroup name="nastaveni-firma" title={t("Údaje o firmě", "Company details")}>
+  return <form className="space-y-4" onSubmit={async event => {
+    event.preventDefault();
+    if (!dirty || busy) return;
+    setBusy(true); setSaved("");
+    try {
+      const completed = [];
+      if (firm.dirty && await firm.save()) completed.push(firmTitle);
+      if (brand.dirty && await brand.save()) completed.push(brandTitle);
+      if (completed.length) setSaved(completed.join(", "));
+    } finally { setBusy(false); }
+  }}>
+    <div className="cms-title-row">
+      <h1 className="cms-page-heading"><Settings2 aria-hidden />{t("Nastavení webu", "Website settings")}</h1>
+      {(firm.available || brand.available) && <Button type="submit" disabled={!dirty || busy}>{busy ? t("Ukládá se…", "Saving…") : t("Uložit změny", "Save changes")}</Button>}
+    </div>
+    {saved && <p role="status" className="text-sm text-muted-foreground">{t(`Uloženo · ${saved}`, `Saved · ${saved}`)}</p>}
+    <fieldset disabled={busy} onChange={() => setSaved("")} className="min-w-0 space-y-4">
+    <SettingGroup state={firm} title={firmTitle}>
       {(values, change) => <>
         <div className="grid gap-3 sm:grid-cols-2">{fields.map(([key, label]) => <label key={key} className="grid gap-1 text-sm font-medium">
           {label}<Input value={str(values[key])} onChange={event => change(key, event.target.value)} />
@@ -101,7 +133,7 @@ export function WebsiteSettings() {
         </fieldset>
       </>}
     </SettingGroup>
-    <SettingGroup name="nastaveni-web" title={t("Výchozí titulky", "Default page titles")}>
+    <SettingGroup state={brand} title={brandTitle}>
       {(values, change) => <>
         <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={values.brand !== false} onChange={event => change("brand", event.target.checked)} />
           {t("Přidávat značku k výchozímu titulku", "Append the brand to the default title")}
@@ -110,7 +142,13 @@ export function WebsiteSettings() {
           <Input value={str(values.suffix)} maxLength={60} onChange={event => change("suffix", event.target.value)} />
         </label>
         <p className="text-sm text-muted-foreground">{t("Vlastní SEO titulek stránky má přednost.", "A page’s own SEO title takes precedence.")}</p>
+        <div className="space-y-1 rounded-lg bg-muted px-3 py-2 text-sm">
+          <p className="text-xs text-muted-foreground">{t("Příklad výsledného titulku", "Resulting title example")}</p>
+          <output>{t("Kontakt", "Contact")}{exampleTitleSuffix(values, t("název webu", "website name"))}</output>
+        </div>
       </>}
     </SettingGroup>
-  </div>;
+    </fieldset>
+    {confirmation}
+  </form>;
 }

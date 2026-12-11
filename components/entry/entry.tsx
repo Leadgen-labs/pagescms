@@ -854,7 +854,11 @@ function StandardEntry({
   ) : null, [canDelete, canRename, filenameChanged, filenameFieldMode, filenameValue, handleDelete, handleRename, hasRegisteredChanges, headerActionsNode, historyData, isBusy, isFilenameUnlocked, isFormDirty, isLoading, name, path, schemaType, sha, showFilenameField, showHeaderActions, ui]);
 
   const headerNode = useMemo(() => templateLocale ? (
-    <ContentEntryHeader backHref={backHref} title={title || displayTitle}>{standardActions}</ContentEntryHeader>
+    <ContentEntryHeader backHref={backHref} title={title || displayTitle}>
+      <Button type="button" size="icon-sm" variant="ghost" title={t("Anotace", "Annotations")} aria-label={t("Anotace", "Annotations")}
+        onClick={() => openAnnotations(websiteUrl(templateUrl)?.pathname)}><MessageSquare aria-hidden /></Button>
+      {standardActions}
+    </ContentEntryHeader>
   ) : (
     <div className="flex min-w-0 items-center gap-2">
       <div className="flex min-w-0 flex-1 items-center gap-2 overflow-hidden">
@@ -865,7 +869,7 @@ function StandardEntry({
       </div>
       {standardActions && <div className="flex shrink-0 items-center gap-x-2">{standardActions}</div>}
     </div>
-  ), [backHref, breadcrumbNode, displayTitle, headerMeta, standardActions, templateLocale, title]);
+  ), [backHref, breadcrumbNode, displayTitle, headerMeta, standardActions, t, templateLocale, templateUrl, title]);
 
   const articleHeader = useMemo(() => {
     const moreLabel = isPage ? t("Další akce stránky", "More page actions") : t("Další akce článku", "More article actions");

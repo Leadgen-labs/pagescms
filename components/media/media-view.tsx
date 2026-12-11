@@ -765,7 +765,8 @@ const MediaView = ({
                   </TableCell>
                   <TableCell className="hidden text-xs text-muted-foreground sm:table-cell">{item.type === "dir" ? t("Složka", "Folder") : item.extension?.toUpperCase()}</TableCell>
                   <TableCell>{item.type === "file" && <FileOptions path={item.path} sha={item.sha || ""} type="media" name={mediaConfig.name}
-                    onDelete={handleDelete} onRename={handleRename}>
+                    onDelete={handleDelete} onRename={handleRename}
+                    extraActions={<DropdownMenuItem onSelect={() => inspect(item, isImage)}>{t("Detail souboru", "File details")}</DropdownMenuItem>}>
                     <Button type="button" variant="ghost" size="icon-sm" aria-label={`${t("Akce", "Actions")} · ${item.name}`}><EllipsisVertical className="rotate-90" aria-hidden="true" /></Button>
                   </FileOptions>}</TableCell>
                 </TableRow>)}</TableBody>

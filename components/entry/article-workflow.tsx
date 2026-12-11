@@ -63,13 +63,14 @@ export function ArticleStatus({
 }
 
 export function ArticlePreview({
-  values, bodyField, imageField, onClose, returnFocus, locale, page,
+  values, bodyField, imageField, onClose, returnFocus, locale, page, contentOnly = false,
 }: {
   values: Record<string, unknown> | null;
   bodyField?: Field;
   imageField?: Field;
   locale: string;
   page?: boolean;
+  contentOnly?: boolean;
   onClose: () => void;
   returnFocus: () => void;
 }) {
@@ -106,12 +107,13 @@ export function ArticlePreview({
       >
         <DialogHeader className="shrink-0 gap-2 border-b px-4 py-4 pr-12 text-left sm:px-6 sm:pr-12">
           <DialogTitle className="flex items-center gap-2"><Eye aria-hidden="true" className="size-4" />{page ? t("Náhled stránky", "Page preview") : t("Náhled článku", "Article preview")}</DialogTitle>
-          <DialogDescription>{t("Včetně neuložených změn.", "Includes unsaved changes.")}</DialogDescription>
+          <DialogDescription>{contentOnly ? t("Rozpracovaný obsah bez šablony webu.", "Draft content without the website template.")
+            : t("Včetně neuložených změn.", "Includes unsaved changes.")}</DialogDescription>
           <div className="flex flex-wrap gap-1.5 pt-1">
             <Button type="button" variant={mobile ? "ghost" : "secondary"} size="sm" aria-pressed={!mobile} onClick={() => setMobile(false)}><Monitor aria-hidden="true" />{t("Počítač", "Desktop")}</Button>
             <Button type="button" variant={mobile ? "secondary" : "ghost"} size="sm" aria-pressed={mobile} onClick={() => setMobile(true)}><Smartphone aria-hidden="true" />{t("Mobil", "Mobile")}</Button>
-            <Button type="button" variant={sitePreview ? "secondary" : "ghost"} size="sm" aria-pressed={sitePreview}
-              onClick={() => { setSiteHtml(null); setSitePreview(!sitePreview); }}><Globe2 aria-hidden="true" />{t("Šablona webu", "Website template")}</Button>
+            {!contentOnly && <Button type="button" variant={sitePreview ? "secondary" : "ghost"} size="sm" aria-pressed={sitePreview}
+              onClick={() => { setSiteHtml(null); setSitePreview(!sitePreview); }}><Globe2 aria-hidden="true" />{t("Šablona webu", "Website template")}</Button>}
           </div>
         </DialogHeader>
         <div className="min-h-0 overflow-y-auto bg-muted/40 p-3 sm:p-6">
@@ -135,7 +137,8 @@ export function ArticlePreview({
               <div className="mt-5 min-w-0 [&_.tiptap]:min-h-0 [&_.tiptap]:border-0 [&_.tiptap]:bg-transparent [&_.tiptap]:p-0 [&_.tiptap]:wrap-anywhere [&_.tiptap]:shadow-none [&_.tiptap_img]:max-w-full [&_.tiptap_table]:table-fixed">
                 <ArticleRichText value={body} field={readonlyBodyField} onChange={() => {}} />
               </div>
-            ) : <p className="mt-5 text-sm text-muted-foreground">{t("Zatím bez textu.", "No body text yet.")}</p>}
+            ) : body.trim() ? <p className="mt-5 whitespace-pre-wrap break-words leading-7">{body}</p>
+              : <p className="mt-5 text-sm text-muted-foreground">{t("Zatím bez textu.", "No body text yet.")}</p>}
           </article>
           </>}
         </div>

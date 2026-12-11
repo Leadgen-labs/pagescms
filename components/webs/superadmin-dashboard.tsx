@@ -18,10 +18,10 @@ import { dashboardSummary, filterDashboardSites, groupWebsiteAlerts, type Websit
 import { formatDate, SiteChecklist, type SiteAlert, type SiteOverviewData } from "./site-checklist";
 
 function StatCard({ label, value, note }: {label:string;value:ReactNode;note:ReactNode}) {
-  return <div className="min-w-0 rounded-xl border bg-card p-3.5">
+  return <div className="min-w-0 rounded-xl border bg-card p-3 sm:p-3.5">
     <div className="text-[13px]">{label}</div>
     <div className="mt-1 text-[21px] font-semibold tracking-tight tabular-nums">{value}</div>
-    <div className="mt-0.5 text-xs text-muted-foreground">{note}</div>
+    <div className="mt-0.5 hidden text-xs text-muted-foreground sm:block">{note}</div>
   </div>;
 }
 
@@ -69,7 +69,7 @@ export function SuperadminDashboard({ sites, alerts, checkedForSeconds, error }:
         <h1 className="cms-page-heading"><ShieldCheck aria-hidden />{t("Portfolio webů", "Website portfolio")}</h1>
         <div className="flex gap-2">
           <Link href="/admin" className={cn(buttonVariants({variant:"outline",size:"sm"}),"h-9 bg-background")}><Settings2 className="size-4"/>{ui("User administration")}</Link>
-          <Button variant="outline" size="sm" className="h-9 bg-background" onClick={refresh} disabled={refreshing}><RefreshCw className={cn("size-4",refreshing && "animate-spin")}/>{ui("Refresh")}</Button>
+          <Button variant="outline" size="sm" className="hidden h-9 bg-background sm:inline-flex" onClick={refresh} disabled={refreshing}><RefreshCw aria-hidden className={cn("size-4",refreshing && "animate-spin")}/>{ui("Refresh")}</Button>
         </div>
       </header>
 
@@ -85,16 +85,20 @@ export function SuperadminDashboard({ sites, alerts, checkedForSeconds, error }:
         </section>
 
         {groups.length > 0 && <details className="cms-panel">
-          <summary className="cursor-pointer px-4 py-3 text-sm font-medium">{ui("Needs attention")} <span className="text-xs text-muted-foreground">· {ui("websites: {0}",groups.length)}</span></summary>
+          <summary className="cursor-pointer px-3 py-2 text-sm font-medium">{ui("Needs attention")} <span className="text-xs text-muted-foreground">· {ui("websites: {0}",groups.length)}</span></summary>
           <div className={cn("grid gap-px overflow-hidden rounded-b-2xl bg-border/50 md:grid-cols-2",groups.length>2&&"xl:grid-cols-3")}>{groups.map(group=><div key={group.slug} className="flex gap-3 bg-background p-5 last:rounded-b-2xl">
             <span className={cn("mt-0.5 size-2 shrink-0 rounded-full",group.level==="error"?"bg-rose-500":"bg-amber-400")}/>
             <div className="min-w-0 flex-1"><Link href={websitePath(group.slug)} className="text-sm font-semibold hover:text-primary">{group.name}<ArrowUpRight className="ml-1 inline size-3.5 text-muted-foreground"/></Link><ul className="mt-2 space-y-1.5">{group.alerts.map((alert,index)=><li key={index} className={cn("text-xs leading-5",alert.level==="error"?"text-rose-600 dark:text-rose-400":"text-muted-foreground")}>{alertText(alert.text)}</li>)}</ul></div>
           </div>)}</div>
         </details>}
-        <div className="cms-tabs" role="group" aria-label={ui("Filter websites")}>{filters.map(item=><button key={item.key} type="button" aria-pressed={filter===item.key} onClick={()=>setFilter(item.key)}>{item.label}</button>)}</div>
-        <div className="relative w-full max-w-[385px]"><Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground"/><Input value={search} onChange={event=>setSearch(event.target.value)} placeholder={ui("Search name or domain…")} aria-label={ui("Search name or domain…")} className="h-10 pl-9 pr-8"/>{search&&<button type="button" aria-label={ui("Clear search")} onClick={()=>setSearch("")} className="absolute top-1/2 right-2 -translate-y-1/2 rounded p-1 text-muted-foreground hover:text-foreground"><X className="size-3.5"/></button>}</div>
+        <div className="cms-tabs cms-portfolio-filters" role="group" aria-label={ui("Filter websites")}>{filters.map(item=><button className="shrink-0 whitespace-nowrap" key={item.key} type="button" aria-pressed={filter===item.key} onClick={()=>setFilter(item.key)}>{item.label}</button>)}</div>
+        <div className="flex gap-2">
+          <div className="relative w-full min-w-0 max-w-[385px]"><Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground"/><Input value={search} onChange={event=>setSearch(event.target.value)} placeholder={ui("Search name or domain…")} aria-label={ui("Search name or domain…")} className="h-10 pl-9 pr-8"/>{search&&<button type="button" aria-label={ui("Clear search")} onClick={()=>setSearch("")} className="absolute top-1/2 right-2 -translate-y-1/2 rounded p-1 text-muted-foreground hover:text-foreground"><X className="size-3.5"/></button>}</div>
+          <Button variant="outline" size="icon" className="size-10 shrink-0 sm:hidden" aria-label={ui("Refresh")} title={ui("Refresh")} onClick={refresh} disabled={refreshing}><RefreshCw aria-hidden className={cn("size-4",refreshing && "animate-spin")}/></Button>
+        </div>
         <section className="cms-well" aria-label={ui("Websites")}>
           <div className="cms-table">
+          <div data-cms-table-head className="grid grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)] items-center gap-2 px-3 py-2 text-[13px] font-semibold sm:hidden"><span>{ui("Website")}</span><span>{ui("Status")}</span></div>
           <div data-cms-table-head className="hidden grid-cols-[minmax(0,1.65fr)_minmax(0,1fr)_minmax(0,.65fr)_minmax(0,1fr)_minmax(0,.8fr)_7rem] items-center gap-3 px-4 py-3 text-[13px] font-semibold lg:grid"><span>{ui("Website")}</span><span>{ui("Status")}</span><span>{ui("Enquiries")}</span><span>{ui("Analytics")}</span><span>{ui("Checklist")}</span><span className="sr-only">{ui("Actions")}</span></div>
           <ul className="divide-y divide-border/60">{visible.map(site=>{
             const open=expanded===site.slug;
@@ -104,13 +108,22 @@ export function SuperadminDashboard({ sites, alerts, checkedForSeconds, error }:
             const status=live?ui("Live"):site.status==="paused"?ui("Paused"):site.status==="draft"?ui("In preparation"):site.status;
             const toolLinks: [string,string|null|undefined][] = [[ui("Website"),site.links.site],[ui("Preview"),site.links.preview],["GA4",site.links.ga4],["GTM",site.links.gtm],["Search Console",site.links.gsc]];
             return <li key={site.slug} className={cn("transition-colors",open&&"bg-muted/20")}>
-              <div className="grid items-center gap-3 px-4 py-3 lg:grid-cols-[minmax(0,1.65fr)_minmax(0,1fr)_minmax(0,.65fr)_minmax(0,1fr)_minmax(0,.8fr)_7rem]">
+              <div className="grid min-h-13 grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)] items-center gap-2 px-3 py-2 sm:hidden">
+                <div className="min-w-0"><Link className="block truncate text-[13px] font-semibold hover:underline" href={websitePath(site.slug)}>{site.name}</Link>
+                  <a className="block truncate text-xs text-muted-foreground hover:underline" href={site.url} target="_blank" rel="noreferrer">{site.domain??site.slug}</a></div>
+                <button type="button" aria-label={ui("Show details for {0}",site.name)} aria-expanded={open} aria-controls={open?`website-details-${site.slug}`:undefined}
+                  className="flex min-h-8 min-w-0 items-center gap-1.5 rounded text-left text-xs hover:text-primary" onClick={()=>setExpanded(open?null:site.slug)}>
+                  <span className={cn("size-1.5 shrink-0 rounded-full",live?"bg-emerald-500":"bg-muted-foreground")} aria-hidden />
+                  <span className="min-w-0 flex-1 wrap-anywhere">{status}</span><ChevronDown aria-hidden className={cn("size-3.5 shrink-0",open&&"rotate-180")}/>
+                </button>
+              </div>
+              <div className={cn("items-center gap-3 px-4 py-3 sm:grid lg:grid-cols-[minmax(0,1.65fr)_minmax(0,1fr)_minmax(0,.65fr)_minmax(0,1fr)_minmax(0,.8fr)_7rem]",open?"grid":"hidden")}>
                 <div className="min-w-0"><h3 className="truncate text-[13px] font-semibold"><Link href={websitePath(site.slug)} className="hover:text-primary hover:underline">{site.name}</Link></h3><a href={site.url} target="_blank" rel="noopener noreferrer" className="mt-1 inline-flex max-w-full items-center gap-1 text-xs text-muted-foreground hover:text-foreground"><span className="truncate">{site.domain??site.slug}</span><ArrowUpRight className="size-3 shrink-0"/></a></div>
                 <div className="flex items-center justify-between gap-2 lg:block"><span className={cn("inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-[11px] font-medium",live?"bg-emerald-50 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300":site.status==="paused"?"bg-muted text-muted-foreground":"bg-sky-50 text-sky-700 dark:bg-sky-950 dark:text-sky-300")}><span className={cn("size-1.5 rounded-full",live?"bg-emerald-500":site.status==="paused"?"bg-muted-foreground":"bg-sky-500")}/>{status}</span><p className={cn("text-[11px] leading-5 lg:mt-1",siteAlerts.some(alert=>alert.level==="error")?"text-rose-600 dark:text-rose-400":"text-muted-foreground")}>{site.leads.failed30?ui("Undelivered: {0}",site.leads.failed30):live&&site.reachable===false?ui("Website not responding"):ui("Deployed: {0}",formatDate(site.lastDeployAt,language))}</p></div>
                 <div className="grid grid-cols-2 items-center gap-3 sm:grid-cols-3 lg:contents">
                   <div><span className="mb-1 block text-[10px] uppercase tracking-wide text-muted-foreground lg:hidden">{ui("Enquiries")}</span><span className="text-sm font-semibold tabular-nums">{count(site.leads.last30)}</span><span className="ml-1 text-[10px] text-muted-foreground">{ui("30 days")}</span><p className="mt-1 text-[11px] text-muted-foreground">{ui("7 days: {0}",count(site.leads.last7))}</p></div>
                   <div><span className="mb-1 block text-[10px] uppercase tracking-wide text-muted-foreground lg:hidden">{ui("Analytics")}</span><div className="flex flex-wrap gap-1">{([['GTM',site.measurement.gtm],['GA4',site.measurement.ga4],['GSC',site.measurement.gsc]] as const).map(([label,ready])=><span key={label} title={ready?ui("Connected: {0}",label):ui("Not connected: {0}",label)} className={cn("inline-flex items-center gap-0.5 rounded border px-1 py-0.5 text-[10px] font-medium",ready?"border-border text-muted-foreground":"border-amber-200 bg-amber-50 text-amber-700 dark:border-amber-900 dark:bg-amber-950 dark:text-amber-300")}><span className="sr-only">{ready?ui("Connected"):ui("Not connected")}</span>{ready?<Check className="size-2.5"/>:<X className="size-2.5"/>}{label}</span>)}</div></div>
-                  <div className="col-span-2 flex items-center justify-between gap-2 sm:col-span-1 lg:block"><button type="button" aria-label={ui("Show details for {0}",site.name)} aria-expanded={open} aria-controls={open?`website-details-${site.slug}`:undefined} onClick={()=>setExpanded(open?null:site.slug)} className="inline-flex min-h-8 items-center gap-1 rounded-md text-xs text-muted-foreground hover:text-foreground">{missing?<><span className="size-1.5 rounded-full bg-amber-400"/>{ui("To complete: {0}",missing)}</>:<><CircleCheck className="size-3.5 text-primary"/>{ui("Complete")}</>}<ChevronDown className={cn("ml-1 size-3.5 transition-transform",open&&"rotate-180")}/></button><Link href={websitePath(site.slug)} className={cn(buttonVariants({variant:"outline",size:"sm"}),"lg:hidden")}>{ui("Manage")}<ArrowRight className="size-3.5"/></Link></div>
+                  <div className="col-span-2 flex items-center justify-between gap-2 sm:col-span-1 lg:block"><button type="button" aria-label={ui("Show details for {0}",site.name)} aria-expanded={open} aria-controls={open?`website-details-${site.slug}`:undefined} onClick={()=>setExpanded(open?null:site.slug)} className="hidden min-h-8 items-center gap-1 rounded-md text-xs text-muted-foreground hover:text-foreground sm:inline-flex">{missing?<><span className="size-1.5 rounded-full bg-amber-400"/>{ui("To complete: {0}",missing)}</>:<><CircleCheck className="size-3.5 text-primary"/>{ui("Complete")}</>}<ChevronDown className={cn("ml-1 size-3.5 transition-transform",open&&"rotate-180")}/></button><Link href={websitePath(site.slug)} className={cn(buttonVariants({variant:"outline",size:"sm"}),"lg:hidden")}>{ui("Manage")}<ArrowRight className="size-3.5"/></Link></div>
                 </div>
                 <Link href={websitePath(site.slug)} aria-label={ui("Manage {0}",site.name)} className={cn(buttonVariants({variant:"outline",size:"sm"}),"hidden justify-between text-xs lg:inline-flex")}>{ui("Manage")}<ArrowRight className="size-3.5"/></Link>
               </div>
