@@ -401,7 +401,7 @@ test('real CMS renders the Statamic interface across desktop and mobile', { time
           assert.equal(await screen.locator('.cms-collection-heading').getByRole('link', { name: 'Nová stránka', exact: true }).count(), legacy ? 0 : 1);
           const statusFilter = screen.getByRole('combobox', { name: 'Stav publikace' });
           await statusFilter.getByRole('option', { name: 'Soukromé' }).waitFor({ state: 'attached' });
-          await statusFilter.getByRole('option', { name: 'Naplánované' }).waitFor({ state: 'attached' });
+          await statusFilter.getByRole('option', { name: 'Plánované' }).waitFor({ state: 'attached' });
           if (width === 1440) {
             const sidebar = screen.locator('.editorial-sidebar');
             assert.equal(await sidebar.getByRole('link', { name: 'Nový článek', exact: true }).getAttribute('href'), base + '/collection/blog-cs/new');
