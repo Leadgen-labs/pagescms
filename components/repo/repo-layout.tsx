@@ -96,13 +96,12 @@ export function RepoLayout({ children, visualPageEditor = false }: { children: R
     : undefined;
   const visualEditorUrl = pilot?.type === "file" && pilot.path === visualPagePath ? publicProjectPath(`${base}/file/${encodeURIComponent(pilot.name)}`) : null;
   const templatePage = Boolean(contentWorkspace && file && schema?.type === "file" && templatePageLocale(file));
-  const editorial = contentWorkspace && (templatePage || /\/collection\/(?:blog|redakcni-stranky)-[a-z]{2}(?:-[a-z]{2})?(?:\/|$)/.test(pathname) || /\/(?:pages|scheduled)\/[a-z]{2}(?:-[a-z]{2})?$/.test(pathname));
+  const editorial = contentWorkspace && (templatePage || /\/collection\/(?:blog|redakcni-stranky)-[a-z]{2}(?:-[a-z]{2})?(?:\/|$)/.test(pathname) || /\/pages\/[a-z]{2}(?:-[a-z]{2})?$/.test(pathname));
   const route = pathname.slice(base.length + 1);
   const editing = editorial && (/\/(?:edit|new)(?:\/|$)/.test(route) || templatePage);
   const navigationSite = websiteUrl(navigation?.url);
   const crumb = route.startsWith("collection/blog-") ? t("Články", "Articles")
     : route.startsWith("collection/redakcni-stranky-") || templatePage || route.startsWith("pages/") ? t("Stránky", "Pages")
-    : route.startsWith("scheduled/") ? t("Plánované", "Scheduled")
     : route.startsWith("collection/kategorie-") ? t("Kategorie", "Categories")
     : route.startsWith("media/") ? t("Média", "Media")
     : route.startsWith("submissions/settings") ? t("Nastavení poptávek", "Enquiry settings")

@@ -323,7 +323,6 @@ test('real CMS renders the Statamic interface across desktop and mobile', { time
     ['editor', base + '/collection/blog-cs/edit/' + encodeURIComponent(localizedPaths.cs), '[data-editor-section="content"] h2', 'Hlavní obsah'],
     ['draft', base + '/collection/blog-cs/edit/' + encodeURIComponent('blog/cs/koncept.md'), '[data-editor-section="content"] h2', 'Hlavní obsah'],
     ['pages', base + '/pages/cs', '#articles-heading', 'Stránky'],
-    ['scheduled', base + '/scheduled/cs', 'h1.cms-page-heading', 'Plánované'],
     ['template', base + '/file/stranka-cs-kontakt', '[data-editor-section="content"] h2', 'Hlavní obsah'],
     ...(!legacy ? [
     ['page', base + '/collection/redakcni-stranky-cs/edit/' + encodeURIComponent(pagePath), '[data-editor-section="content"] h2', 'Hlavní obsah'],
@@ -352,23 +351,6 @@ test('real CMS renders the Statamic interface across desktop and mobile', { time
         const result = await screen.goto(origin + url, { timeout: 90000, waitUntil: 'domcontentloaded' });
         assert.ok(result?.ok(), `${name}: HTTP ${result?.status()}`);
         await screen.locator(selector).filter({ hasText: title }).waitFor({ state: 'visible', timeout: 25000 });
-        if (name === 'scheduled') {
-          const articles = screen.getByRole('region', { name: 'Články', exact: true });
-          await articles.getByRole('link', { name: 'Testovací plánovaný článek', exact: true }).waitFor();
-          assert.equal(await articles.locator('tbody a').count(), 1);
-          await articles.locator('time:visible').waitFor();
-          if (!legacy) {
-            const pages = screen.getByRole('region', { name: 'Stránky', exact: true });
-            const page = pages.getByRole('link', { name: 'Testovací plánovaná stránka', exact: true });
-            await page.waitFor();
-            assert.equal(await pages.locator('tbody a').count(), 1);
-            assert.equal(await pages.locator('time:visible').getAttribute('datetime'), '2099-11-30T09:00');
-            assert.equal(await page.getAttribute('href'), base + '/collection/redakcni-stranky-cs/edit/' + encodeURIComponent('stranky/redakcni/cs/planovana.json'));
-          }
-          if (width > 767) {
-            assert.equal(await screen.getByRole('link', { name: 'Plánované', exact: true }).getAttribute('href'), base + '/scheduled/cs');
-          }
-        }
         if (name === 'articles') {
           const row = screen.getByRole('row').filter({ hasText: longTitle });
           const state = width <= 520 ? 'attached' : 'visible';
@@ -415,6 +397,30 @@ test('real CMS renders the Statamic interface across desktop and mobile', { time
           assert.equal(await screen.getByRole('link', { name: 'Nová stránka', exact: true }).count(), legacy ? 0 : 1);
           assert.equal(await screen.getByRole('button', { name: 'Pevné stránky', exact: true }).count(), 0);
           if (width > 767) assert.equal(await screen.getByRole('link', { name: 'Stránky', exact: true }).getAttribute('href'), base + '/pages/cs');
+        }
+        if (name === 'articles' || name === 'pages') {
+          const tabs = screen.getByRole('group', { name: 'Stav obsahu' });
+          assert.deepEqual((await tabs.getByRole('button').allTextContents()).slice(-3), ['Soukromé', 'Plánované', 'Publikované']);
+          assert.equal(await screen.getByRole('link', { name: 'Plánované', exact: true }).count(), 0);
+          await tabs.getByRole('button', { name: 'Plánované', exact: true }).click();
+          await tabs.getByRole('button', { name: 'Plánované', pressed: true }).waitFor();
+          assert.equal(new URL(screen.url()).pathname, base + (name === 'pages' ? '/pages/cs' : '/collection/blog-cs'));
+          assert.equal(new URL(screen.url()).searchParams.get('status'), 'scheduled');
+          if (legacy && name === 'pages') {
+            await screen.getByRole('heading', { name: 'Žádné plánované stránky' }).waitFor();
+          } else {
+            const title = name === 'pages' ? 'Testovací plánovaná stránka' : 'Testovací plánovaný článek';
+            await screen.getByRole('link', { name: title, exact: true }).waitFor();
+            assert.equal(await screen.locator('tbody tr').count(), 1);
+            await screen.locator('tbody time:visible').waitFor();
+          }
+          if (name === 'articles' && width === 1440) {
+            await screen.goto(origin + base + '/scheduled/cs');
+            await screen.waitForURL(`**${base}/collection/blog-cs?status=scheduled`);
+            await tabs.getByRole('button', { name: 'Plánované', pressed: true }).waitFor();
+          }
+          await tabs.getByRole('button', { name: 'Vše', exact: true }).click();
+          await tabs.getByRole('button', { name: 'Vše', pressed: true }).waitFor();
         }
         if (['template', 'editor', 'draft', 'page'].includes(name)) {
           const header = screen.locator('.cms-context-bar');
