@@ -77,6 +77,16 @@ test('API origin checks and original API paths remain in effect', () => {
   assert.equal(safe.headers.get('x-middleware-rewrite'),null);
 });
 
+test('repository file routes enforce the same origin policy as other API writes', () => {
+  const path = '/api' + base + '/files/' + encodeURIComponent('blog/cs/editorial.md');
+  for (const [origin, status] of [[undefined, 403], ['https://other.example', 403], ['https://cms.mobilut.com', 200]]) {
+    const request = new NextRequest('https://cms.mobilut.com' + path, {
+      method: 'POST', headers: { host: 'cms.mobilut.com', ...(origin ? { origin } : {}) },
+    });
+    assert.equal(proxy(request).status, status);
+  }
+});
+
 test('export/import short URLs reach the original authorized project route', () => {
   for (const slug of ['kesek', 'demo']) {
     const internal = `/leadgen-labs-cz/webs-obsah-${slug}/main/transfer`;

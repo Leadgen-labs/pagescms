@@ -20,12 +20,12 @@ import { isContentRepoName, isContentRepoOwner } from "@/lib/webs/content-reposi
 
 const installationTokenRefreshInFlight = new Map<number, Promise<string>>();
 
-// Get a token for a user (including collagborators who need to provide an owner/repo scope).
+// Get a token for a user (including collaborators who need to provide an owner/repo scope).
 const getToken = cache(async (
   user: User,
   owner: string,
   repo: string,
-  verifyGithubAccess: boolean = false,
+  requireWriteAccess: boolean = false,
 ) => {
   if (hasAdminAccess(user) && isContentRepoOwner(owner) && isContentRepoName(repo)) {
     try {
@@ -37,7 +37,7 @@ const getToken = cache(async (
 
   const githubAccount = await getGithubAccount(user.id);
   if (githubAccount?.accessToken) {
-    const hasGithubAccess = await canAccessRepoWithToken(githubAccount.accessToken, owner, repo);
+    const hasGithubAccess = await canAccessRepoWithToken(githubAccount.accessToken, owner, repo, requireWriteAccess);
     if (hasGithubAccess) return {
       token: githubAccount.accessToken,
       source: "user" as const,
@@ -54,13 +54,6 @@ const getToken = cache(async (
       token: installationToken,
       source: "installation" as const,
     };
-  }
-
-  if (githubAccount?.accessToken && verifyGithubAccess) {
-    throw createHttpError(
-      `You do not have permission to access "${owner}/${repo}".`,
-      403,
-    );
   }
 
   throw createHttpError(
@@ -193,11 +186,12 @@ const canAccessRepoWithToken = async (
   token: string,
   owner: string,
   repo: string,
+  requireWriteAccess: boolean,
 ) => {
   try {
     const octokit = createOctokitInstance(token);
-    await octokit.rest.repos.get({ owner, repo });
-    return true;
+    const { data } = await octokit.rest.repos.get({ owner, repo });
+    return !requireWriteAccess || data.permissions?.push === true;
   } catch {
     return false;
   }

@@ -31,6 +31,19 @@ Use that if you want to:
 
 ## Local development
 
+### Tests
+
+Run `npm test` to execute all of the `scripts/test-*.mjs` suites. Run
+`npm run test:integration` for the HTTP article round trip. It starts Next.js
+and an ephemeral PostgreSQL-compatible fixture on loopback, runs the database
+migrations, and signs in fixture accounts through the application's OAuth
+callback. It checks localized Markdown, media, revision conflicts, repository
+permissions, workflow dispatch, and signed publication receipts.
+
+The integration test requires no GitHub credentials or existing database. It
+simulates provider responses at the GitHub and bot HTTP boundaries. It does not
+run a browser, a real GitHub workflow, or publication on the live site.
+
 ### What you need
 
 - PostgreSQL
