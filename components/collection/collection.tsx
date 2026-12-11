@@ -36,6 +36,7 @@ import { EmptyCreate } from "@/components/empty-create";
 import { FileOptions } from "@/components/file/file-options";
 import { CollectionTable } from "./collection-table";
 import { ArticleList } from "./article-list";
+import { contentSlug } from "@/lib/content-slug";
 import type { ArticleCollectionEntry } from "./article-list-model";
 import { FolderCreate } from "@/components/folder-create";
 import { resolveContentOperations } from "@/lib/operations";
@@ -117,7 +118,7 @@ const CollectionHeaderActions = memo(function CollectionHeaderActions({
   onSearchChange: (value: string) => void;
 }) {
   const ui = useUi();
-  const createLabel = name.startsWith("blog-") ? ui("Nový článek") : name.startsWith("kategorie-") ? ui("Nová kategorie") : ui("Přidat záznam");
+  const createLabel = name.startsWith("blog-") ? ui("Nový článek") : name.startsWith("redakcni-stranky-") ? ui("Nová stránka") : name.startsWith("kategorie-") ? ui("Nová kategorie") : ui("Přidat záznam");
   const [searchInput, setSearchInput] = useState("");
 
   useEffect(() => {
@@ -269,6 +270,7 @@ export function Collection({ name, path }: { name: string; path?: string }) {
     if (isArticleList) {
       paths.add("title");
       paths.add("status");
+      paths.add("visibility");
       paths.add("published_at");
     }
     return Array.from(paths);
@@ -563,6 +565,15 @@ export function Collection({ name, path }: { name: string; path?: string }) {
           };
         })
         .filter(Boolean) || [];
+
+    if (config.repo.startsWith("webs-obsah-") && /^kategorie-[a-z]{2}(?:-[a-z]{2})?$/.test(name)) {
+      tableColumns.splice(1, 0, {
+        id: "slug",
+        header: "Slug",
+        accessorFn: (row: { type: string; path: string }) => row.type === "file" ? contentSlug(row.path) : "",
+        cell: ({ getValue }: { getValue: () => string }) => <code className="break-all text-xs text-muted-foreground">{getValue()}</code>,
+      });
+    }
 
     tableColumns.push({
       accessorKey: "actions",

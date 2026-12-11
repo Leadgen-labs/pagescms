@@ -15,8 +15,14 @@ import { createHttpError, toErrorResponse } from "@/lib/api-error";
 import mergeWith from "lodash.mergewith";
 import { buildCommitTokens, resolveCommitIdentity, resolveCommitMessage } from "@/lib/commit-message";
 import { requireApiUserSession } from "@/lib/session-server";
-import { editorialArticlePath, editorialCollection } from "@/lib/editorial-article";
+import { editorialEntryPath, editorialCollection } from "@/lib/editorial-article";
+import { editorialPageIdentity } from "@/lib/editorial-page-reference";
 import { articleRevision } from "@/lib/editorial-revision";
+import { requiresVisualPageDraft } from "@/lib/webs/visual-page";
+import { readBoundedRequestBody } from "@/lib/bounded-request-body";
+import { managedMediaImageType, MEDIA_JSON_BODY_LIMIT } from "@/lib/webs/media-image";
+import { mediaPathInFolder } from "@/lib/webs/media-metadata";
+import { decodeMediaBase64, optimizeMediaImage } from "@/lib/webs/optimize-media-image";
 
 /**
  * Create, update and delete individual files in a GitHub repository.
@@ -41,13 +47,20 @@ export async function POST(
     if (!token) throw new Error("Token not found");
 
     const normalizedPath = normalizePath(params.path);
+    if (requiresVisualPageDraft(params.owner, params.repo, params.branch, normalizedPath)) {
+      throw createHttpError("Tato stránka se ukládá přes koncept. Otevřete editor stránky znovu.", 409);
+    }
 
     const config = await getConfig(params.owner, params.repo, params.branch, {
       getToken: async () => token,
     });
     if (!config && normalizedPath !== ".pages.yml") throw new Error(`Configuration not found for ${params.owner}/${params.repo}/${params.branch}.`);
 
-    const data: any = await request.json();
+    const imageType = managedMediaImageType(params.owner, params.repo, normalizedPath);
+    const body = imageType ? await readBoundedRequestBody(request, MEDIA_JSON_BODY_LIMIT) : undefined;
+    const data: any = await (body ? new Response(body) : request).json().catch(() => {
+      throw createHttpError("Invalid file request JSON.", 400);
+    });
     const onConflict = data.onConflict === "error" ? "error" : "rename";
 
     let contentBase64;
@@ -64,7 +77,7 @@ export async function POST(
         if (!data.sha && !isContentOperationAllowed("create", { schema })) {
           throw createHttpError(`Creating entries isn't allowed for "${data.name}".`, 403);
         }
-        if (!data.sha && editorialCollection(params.repo, params.branch, data.name) && !editorialArticlePath(normalizedPath, data.name)) {
+        if (!data.sha && editorialCollection(params.repo, params.branch, data.name) && !editorialEntryPath(normalizedPath, data.name)) {
           throw createHttpError("Articles must be saved directly in the language folder.", 400);
         }
         schemaCommitTemplates = schema?.commit?.templates;
@@ -157,6 +170,16 @@ export async function POST(
               });
             }
             
+            if (data.name?.startsWith("redakcni-stranky-") && editorialCollection(params.repo, params.branch, data.name, normalizedPath)) {
+              if (!editorialPageIdentity(normalizedPath, null)) throw createHttpError("Neplatná adresa redakční stránky.", 400);
+              let pageId: string = crypto.randomUUID();
+              if (data.sha) {
+                const { data: previous } = await createOctokitInstance(token).rest.git.getBlob({ owner:params.owner, repo:params.repo, file_sha:data.sha });
+                const original = JSON.parse(Buffer.from(previous.content,"base64").toString("utf8").replace(/^\uFEFF/,""));
+                pageId = editorialPageIdentity(normalizedPath,original)!;
+              }
+              finalContentObject.page_id = pageId;
+            }
             const stringifiedContentObject = stringify(
               sanitizeObject(finalContentObject),
               {
@@ -189,7 +212,13 @@ export async function POST(
             !schema.extensions.includes(getFileExtension(normalizedPath))
           ) throw new Error(`Invalid extension "${getFileExtension(normalizedPath)}" for media.`);
 
-          contentBase64 = data.content;
+          if (imageType) {
+            if (!mediaPathInFolder(normalizedPath, schema.input)) throw createHttpError("Invalid media path.", 400);
+            const image = await optimizeMediaImage(decodeMediaBase64(data.content), imageType);
+            contentBase64 = image.toString("base64");
+          } else {
+            contentBase64 = data.content;
+          }
         }
         break;
       case "settings":
@@ -266,7 +295,7 @@ export async function POST(
           type: data.sha ? 'modify' : 'add',
           path: response.data.content.path!,
           sha: response.data.content.sha!,
-          content: Buffer.from(contentBase64, 'base64').toString('utf-8'),
+          content: data.type === 'media' ? undefined : Buffer.from(contentBase64, 'base64').toString('utf-8'),
           size: response.data.content.size,
           downloadUrl: response.data.content.download_url,
           commit: {
@@ -490,6 +519,9 @@ export async function DELETE(
     if (!config) throw new Error(`Configuration not found for ${params.owner}/${params.repo}/${params.branch}.`);
 
     const normalizedPath = normalizePath(params.path);
+    if (requiresVisualPageDraft(params.owner, params.repo, params.branch, normalizedPath)) {
+      throw createHttpError("Stránku zapojenou do vizuálního editoru nelze smazat.", 409);
+    }
     let schema;
     let schemaCommitTemplates: Record<string, string> | undefined;
     let schemaCommitIdentity: "app" | "user" | undefined;

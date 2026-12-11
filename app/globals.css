@@ -132,8 +132,13 @@
   font-weight: 600;
 }
 
-.editorial-manuscript :is(.editorial-title textarea, .editorial-lead textarea, .editorial-prose) {
-  font-family: var(--font-editorial-serif, Georgia, serif);
+.editorial-save {
+  --primary: #4331cc;
+  --primary-foreground: white;
+}
+
+.dark .editorial-save {
+  --primary: #6449e8;
 }
 
 .editorial-manuscript .editorial-prose :is(h1, h2, h3, h4) {
@@ -183,3 +188,101 @@
     @apply bg-background text-foreground;
   }
 }
+.article-block-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .375rem;
+  margin-block: .4rem;
+  color: var(--muted-foreground);
+  font: 500 .875rem var(--font-sans), sans-serif;
+}
+.article-block-actions::after {
+  content: "";
+  flex: 1;
+  border-top: 1px solid var(--border);
+}
+.article-block-actions button {
+  display: grid;
+  place-items: center;
+  min-width: 2rem;
+  min-height: 2rem;
+  cursor: pointer;
+  border: 1px solid var(--border);
+  border-radius: .375rem;
+  background: var(--background);
+}
+.article-block-actions button:hover,
+.article-block-actions button[aria-expanded="true"] {
+  background: var(--accent);
+  color: var(--accent-foreground);
+}
+.article-block-actions button:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+@media (hover: hover) and (pointer: fine) {
+  .article-block-actions:not(:hover):not(:focus-within) button:not([data-insert-block]):not([aria-expanded="true"]) {
+    opacity: 0;
+  }
+}
+.tiptap [data-article-columns] {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1rem;
+  margin-block: 1rem;
+  align-items: start;
+  container-type: inline-size;
+}
+.tiptap [data-article-columns="33-67"] { grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); }
+.tiptap [data-article-columns="67-33"] { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); }
+.tiptap [data-article-columns="33-33-33"] { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.tiptap [data-article-column] { min-width: 0; overflow-wrap: anywhere; }
+.tiptap[contenteditable="true"] [data-article-column] {
+  padding: .5rem;
+  border: 1px dashed var(--border);
+  border-radius: .375rem;
+}
+@media (max-width: 640px) {
+  .tiptap [data-article-columns][data-article-columns] { grid-template-columns: minmax(0, 1fr); }
+}
+.editorial-manuscript[data-site-appearance] {
+  background: var(--article-site-background, var(--card));
+}
+.editorial-manuscript[data-site-appearance] .article-writing-column {
+  max-width: var(--article-site-width, 42rem);
+}
+.editorial-manuscript[data-site-appearance] .editorial-title textarea {
+  font-family: var(--article-site-title-font-family);
+  font-size: var(--article-site-title-font-size);
+  font-weight: var(--article-site-title-font-weight);
+  line-height: var(--article-site-title-line-height);
+  letter-spacing: var(--article-site-title-letter-spacing);
+  color: var(--article-site-title-color);
+}
+.editorial-manuscript[data-site-appearance] .editorial-lead textarea {
+  font-family: var(--article-site-lead-font-family, var(--article-site-body-font-family));
+  font-size: var(--article-site-lead-font-size, var(--article-site-body-font-size));
+  line-height: var(--article-site-lead-line-height, var(--article-site-body-line-height));
+  color: var(--article-site-lead-color, var(--article-site-body-color));
+}
+.editorial-manuscript[data-site-appearance] .editorial-prose {
+  font-family: var(--article-site-body-font-family);
+  font-size: var(--article-site-body-font-size);
+  line-height: var(--article-site-body-line-height);
+  color: var(--article-site-body-color);
+}
+.editorial-manuscript[data-site-appearance] .editorial-prose h2 {
+  font-family: var(--article-site-heading-font-family);
+  font-size: var(--article-site-heading-font-size);
+  font-weight: var(--article-site-heading-font-weight);
+  line-height: var(--article-site-heading-line-height);
+  color: var(--article-site-heading-color);
+}
+.editorial-manuscript[data-site-appearance] .editorial-prose a {
+  color: var(--article-site-link-color);
+}
+.dark .tiptap [data-webs-tone="blue"] { color: #a4bbff !important; }
+.dark .tiptap [data-webs-tone="green"] { color: #8dd8b1 !important; }
+.dark .tiptap [data-webs-tone="red"] { color: #fda9a2 !important; }
+.dark .tiptap [data-webs-tone="purple"] { color: #d7adff !important; }

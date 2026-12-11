@@ -12,6 +12,8 @@ import {
 } from "react";
 import { useLanguage } from "@/contexts/language-context";
 import { LanguageSwitcher } from "@/components/webs/language-switcher";
+import { editorialLanguageMenu, editorialLocales, switchEditorialRoute } from "@/lib/webs/content-language";
+import { useContentLanguage } from "@/contexts/use-content-language";
 import Link from "next/link";
 import { internalProjectPath, publicProjectPath } from "@/lib/project-url";
 import { usePathname, useRouter } from "next/navigation";
@@ -23,7 +25,6 @@ import { hasGithubIdentity } from "@/lib/authz-shared";
 import { isCacheEnabled, isConfigEnabled } from "@/lib/config";
 import { getRootActions } from "@/lib/actions";
 import { getVisits } from "@/lib/tracker";
-import { CreateContent } from "@/components/webs/create-content";
 import { WebsiteSwitcher } from "@/components/webs/website-switcher";
 import { RepoActionButtons } from "@/components/repo/repo-action-buttons";
 import { RepoBranches } from "@/components/repo/repo-branches";
@@ -58,6 +59,7 @@ import {
   useSidebar,
 } from "@/components/ui/sidebar";
 import { cn } from "@/lib/utils";
+import { openAnnotations } from "@/lib/webs/site-navigation";
 import {
   Dialog,
   DialogContent,
@@ -78,7 +80,9 @@ import {
   LayoutDashboard,
   ListVideo,
   LogOut,
+  MessageSquare,
   Moon,
+  PencilLine,
   Settings,
   Sun,
   Users,
@@ -89,6 +93,7 @@ type NavItem = {
   label: string;
   href: string;
   icon: React.ReactNode;
+  active?: boolean;
 };
 
 type NavigationNode = {
@@ -283,7 +288,11 @@ function RepoHeader() {
     </div>
   );
 }
-export function RepoSidebar({ editorial = false }: { editorial?: boolean }) {
+export function RepoSidebar({ editorial = false, siteUrl, visualEditorUrl }: {
+  editorial?: boolean;
+  siteUrl?: string;
+  visualEditorUrl?: string | null;
+}) {
   const ui = useUi();
   const { t } = useLanguage();
   const pathname = internalProjectPath(usePathname());
@@ -291,6 +300,7 @@ export function RepoSidebar({ editorial = false }: { editorial?: boolean }) {
   const { config } = useConfig();
   const { isMobile, setOpenMobile } = useSidebar();
   const [expandedGroups, setExpandedGroups] = useState<Record<string, boolean>>({});
+  const projectBase = config ? `/${config.owner}/${config.repo}/${encodeURIComponent(config.branch)}` : "";
 
   useEffect(() => {
     if (isMobile) {
@@ -360,7 +370,11 @@ export function RepoSidebar({ editorial = false }: { editorial?: boolean }) {
     const items: NavItem[] = [];
     if (user?.isAdmin) items.push({key:"superadmin",label:ui("Superadmin overview"),href:"/admin/weby",icon:<LayoutDashboard className="size-4"/>});
     if (config.repo.startsWith("webs-obsah-")) items.push({key:"prehled",label:t("Přehled webu", "Website overview"),href:`/${config.owner}/${config.repo}/${encodeURIComponent(config.branch)}/prehled`,icon:<LayoutDashboard className="size-4"/>});
-    if (config.repo.startsWith("webs-obsah-")) items.push({key:"submissions",label:t("Formuláře a poptávky", "Forms and enquiries"),href:`/${config.owner}/${config.repo}/${encodeURIComponent(config.branch)}/submissions`,icon:<Database className="size-4"/>});
+    if (config.repo.startsWith("webs-obsah-")) {
+      const base=`/${config.owner}/${config.repo}/${encodeURIComponent(config.branch)}/submissions`;
+      items.push({key:"submissions",label:t("Přijaté poptávky", "Received enquiries"),href:base,icon:<Database className="size-4"/>},
+        {key:"form-catalog",label:t("Formuláře", "Forms"),href:`${base}/forms`,icon:<FileText className="size-4"/>});
+    }
 
     const configObject = (config.object as any) ?? {};
 
@@ -573,23 +587,29 @@ export function RepoSidebar({ editorial = false }: { editorial?: boolean }) {
     );
   }
 
-  const renderNavigationGroup = (label: string, nodes: NavigationNode[]) => {
-    if (nodes.length === 0) return null;
+  const renderNavigationGroup = (label: string, nodes: NavigationNode[], extra: NavItem[] = [], headingControl?: React.ReactNode) => {
+    if (nodes.length === 0 && !extra.length && !headingControl) return null;
 
     return (
       <SidebarGroup>
         <SidebarGroupLabel>{label}</SidebarGroupLabel>
+        {headingControl}
         <SidebarGroupContent>
           <SidebarMenu>
             {nodes.map((node) => renderNavigationNode(node, `${label}-${node.name}`))}
+            {extra.map(item => <SidebarMenuItem key={item.key}>
+              <SidebarMenuButton asChild isActive={item.active || pathname === item.href}>
+                <Link href={publicProjectPath(item.href)} onClick={handleNavigation}>{item.icon}<span>{item.label}</span></Link>
+              </SidebarMenuButton>
+            </SidebarMenuItem>)}
           </SidebarMenu>
         </SidebarGroupContent>
       </SidebarGroup>
     );
   };
 
-  const renderFlatGroup = (label: string, items: NavItem[]) => {
-    if (items.length === 0) return null;
+  const renderFlatGroup = (label: string, items: NavItem[], actions?: React.ReactNode) => {
+    if (items.length === 0 && !actions) return null;
 
     return (
       <SidebarGroup>
@@ -597,8 +617,8 @@ export function RepoSidebar({ editorial = false }: { editorial?: boolean }) {
         <SidebarGroupContent>
           <SidebarMenu>
             {items.map((item) => {
-              const isActive =
-                pathname === item.href || pathname.startsWith(`${item.href}/`);
+              const isActive = (pathname === item.href || pathname.startsWith(`${item.href}/`)) &&
+                (item.key !== "submissions" || !pathname.startsWith(`${item.href}/forms`));
               return (
                 <SidebarMenuItem key={item.key}>
                   <SidebarMenuButton asChild isActive={isActive}>
@@ -610,22 +630,72 @@ export function RepoSidebar({ editorial = false }: { editorial?: boolean }) {
                 </SidebarMenuItem>
               );
             })}
+            {actions}
           </SidebarMenu>
         </SidebarGroupContent>
       </SidebarGroup>
     );
   };
 
-  const editorialNavigation = editorial ? [
-    ...contentNavigation.filter((node) => node.type === "collection" && node.name.startsWith("blog-")),
-    ...contentNavigation.filter((node) => node.type === "group" && node.name === "stranky"),
-  ] : [];
+  const locales = editorial ? editorialLocales(contentNavigation) : [];
+  const {active:contentLocale,select:selectContentLocale}=useContentLanguage(projectBase,pathname,locales);
+  const {sections:editorialNavigation,other:otherEditorialNavigation}=editorialLanguageMenu(contentNavigation,contentLocale,{
+    blog:t("Články","Articles"),kategorie:t("Kategorie","Categories"),"redakcni-stranky":t("Stránky","Pages"),stranky:t("Pevné stránky","Template pages"),
+  });
+  function changeContentLocale(next:string) {
+    if(!locales.includes(next)||next===contentLocale) return;
+    const destination=switchEditorialRoute(pathname,projectBase,next,contentNavigation);
+    if(destination) window.location.assign(publicProjectPath(destination));
+    else selectContentLocale(next);
+  }
+  const contentLanguage = locales.length>1 ? <label className="mx-2 mb-2 flex items-center justify-between gap-2 text-xs text-muted-foreground">
+    {t("Jazyk obsahu","Content language")}
+    <select value={contentLocale} onChange={event=>changeContentLocale(event.target.value)} className="min-h-8 max-w-24 rounded-md border bg-background px-2 text-foreground">
+      {locales.map(locale=><option key={locale} value={locale}>{locale.toUpperCase()}</option>)}
+    </select>
+  </label> : undefined;
+  const configuredGroup = contentNavigation.find(node => node.type === "group" && node.name === "nastaveni");
+  const configuredSettings = configuredGroup?.items ?? [];
+  const blockRoute = configuredSettings.find(node => node.name === "opakovatelne-bloky")
+    ?? configuredSettings.find(node => node.name === "bannery-clanku");
+  const websiteTools: NavItem[] = [
+    {key:"stav-webu",label:t("Stav webu","Website status"),href:`${projectBase}/stav-webu`,icon:<LayoutDashboard className="size-4" />},
+    ...(configuredSettings.some(node => ["nastaveni-web","nastaveni-firma"].includes(node.name))
+      ? [{key:"nastaveni-webu",label:t("Nastavení webu","Website settings"),href:`${projectBase}/nastaveni-webu`,icon:<Settings className="size-4" />}] : []),
+    ...(configuredSettings.some(node => node.name === "navigace-webu")
+      ? [{key:"navigace-webu",label:t("Navigace","Navigation"),href:`${projectBase}/file/navigace-webu`,icon:<ListVideo className="size-4" />}] : []),
+  ];
   const groups = [
-    editorial && renderFlatGroup(t("Web", "Website"), adminItems.filter((item) => item.key === "prehled")),
-    renderNavigationGroup(t("Obsah", "Content"), editorial ? editorialNavigation : contentNavigation),
+    editorial && renderFlatGroup(t("Web", "Website"), adminItems.filter(item => item.key === "prehled"), <>
+            {siteUrl && <SidebarMenuItem>
+              <SidebarMenuButton asChild>
+                <a href={siteUrl} target="_blank" rel="noreferrer" onClick={handleNavigation}>
+                  <ArrowUpRight aria-hidden="true" /><span>{t("Zobrazit web", "View website")}</span>
+                </a>
+              </SidebarMenuButton>
+            </SidebarMenuItem>}
+            <SidebarMenuItem>
+              <SidebarMenuButton type="button" onClick={() => { handleNavigation(); openAnnotations(); }}>
+                <MessageSquare aria-hidden="true" /><span>{t("Anotace", "Annotations")}</span>
+              </SidebarMenuButton>
+            </SidebarMenuItem>
+            {visualEditorUrl && <SidebarMenuItem>
+              <SidebarMenuButton asChild isActive={publicProjectPath(pathname) === visualEditorUrl}>
+                <Link href={visualEditorUrl} onClick={handleNavigation}>
+                  <PencilLine aria-hidden="true" /><span>{t("Upravit na webu", "Edit on website")}</span>
+                </Link>
+              </SidebarMenuButton>
+            </SidebarMenuItem>}
+    </>),
+    renderNavigationGroup(t("Obsah", "Content"), editorial ? editorialNavigation : contentNavigation, editorial && blockRoute ? [{
+      key:"opakovatelne-bloky",label:t("Opakovatelné bloky","Reusable blocks"),href:`${projectBase}/file/${blockRoute.name}`,icon:<FileStack className="size-4" />,
+      active:pathname === `${projectBase}/file/bannery-clanku`,
+    }] : [],contentLanguage),
     renderNavigationGroup(t("Soubory", "Files"), mediaNavigation),
-    editorial && renderFlatGroup(t("Poptávky", "Enquiries"), adminItems.filter((item) => item.key === "submissions")),
-    editorial && renderNavigationGroup(t("Nastavení obsahu", "Content settings"), contentNavigation.filter((node) => !editorialNavigation.includes(node))),
+    editorial && renderFlatGroup(t("Poptávky", "Enquiries"), adminItems.filter((item) => item.key === "submissions" || item.key === "form-catalog")),
+    editorial && renderFlatGroup(t("Správa webu", "Website management"), websiteTools),
+    editorial && renderNavigationGroup(t("Nastavení obsahu", "Content settings"), otherEditorialNavigation),
+    editorial && renderNavigationGroup(t("Nástroje webu", "Website tools"), configuredSettings.filter(node => !["nastaveni-web","nastaveni-firma","nastaveni-stranky","opakovatelne-bloky","bannery-clanku","navigace-webu","kontakt-pole"].includes(node.name))),
     rootActions.length > 0 && config
       ? (
         <SidebarGroup key="Actions">
@@ -643,7 +713,7 @@ export function RepoSidebar({ editorial = false }: { editorial?: boolean }) {
         </SidebarGroup>
       )
       : null,
-    renderFlatGroup(t("Správa", "Admin"), editorial ? adminItems.filter((item) => item.key !== "prehled" && item.key !== "submissions") : adminItems),
+    renderFlatGroup(t("Správa", "Admin"), editorial ? adminItems.filter((item) => item.key !== "prehled" && item.key !== "submissions" && item.key !== "form-catalog") : adminItems),
   ].filter(Boolean);
 
   return (
@@ -656,7 +726,6 @@ export function RepoSidebar({ editorial = false }: { editorial?: boolean }) {
         </SidebarMenu>
       </SidebarHeader>
       <SidebarContent>
-        {config?.repo.startsWith("webs-obsah-") && !editorial && <SidebarGroup><CreateContent /></SidebarGroup>}
         {config?.repo.startsWith("webs-obsah-") && !editorial && (
           <SidebarGroup>
             <SidebarGroupContent>

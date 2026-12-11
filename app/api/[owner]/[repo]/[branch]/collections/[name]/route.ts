@@ -6,6 +6,8 @@ import { parse } from "@/lib/serialization";
 import { deepMap, getDateFromFilename, getFieldByPath, getSchemaByName, safeAccess } from "@/lib/schema";
 import { getRepoReadContext } from "@/lib/api-repo-context";
 import { normalizePath } from "@/lib/utils/file";
+import { editorialPageIdentity } from "@/lib/editorial-page-reference";
+import { editorialCollection } from "@/lib/editorial-article";
 import { getCollectionCache } from "@/lib/github-cache-file";
 import { createHttpError, toErrorResponse } from "@/lib/api-error";
 
@@ -78,7 +80,7 @@ export async function GET(
     }
 
     if (entries) {
-      data = parseContents(entries, schema, config, fields);
+      data = parseContents(entries, schema, config, fields, params.name.startsWith("redakcni-stranky-") && editorialCollection(params.repo, params.branch, params.name));
 
       // If this is a search request, filter the contents
       if (type === "search" && query) {
@@ -131,6 +133,7 @@ const parseContents = (
   schema: Record<string, any>,
   config: Record<string, any>,
   selectedFields?: string[],
+  pageReferences = false,
 ): {
   contents: Record<string, any>[],
   errors: string[]
@@ -146,11 +149,16 @@ const parseContents = (
     // If it's a file and it matches the schema extension
     if (item.type === "file" && (extension === "" || item.path.endsWith(`.${extension}`)) && !excludedFiles.includes(item.name)) {
       let contentObject: Record<string, any> = {};
+      let pageRef;
 
       if (serializedTypes.includes(schema.format) && schema.fields) {
         // If we are dealing with a serialized format and we have fields defined
         try {
           const parsedObject = parse(item.content, { format: schema.format, delimiters: schema.delimiters });
+          if (pageReferences) {
+            const id = editorialPageIdentity(item.path, parsedObject);
+            if (id) pageRef = `page:${id}`;
+          }
           if (Array.isArray(selectedFields) && selectedFields.length > 0) {
             const requestedFieldPaths = selectedFields
               .filter((fieldPath) => fieldPath !== "path")
@@ -193,6 +201,7 @@ const parseContents = (
         name: item.name,
         parentPath: item.parentPath,
         path: item.path,
+        ...(pageRef ? { pageRef } : {}),
         content: item.content,
         fields: contentObject,
         type: "file",

@@ -7,6 +7,7 @@
 import { z } from "zod";
 import { normalizeActionFieldType } from "@/lib/actions";
 import { fieldTypes } from "@/fields/registry";
+import { cmsFormCatalogSchema } from "@/lib/webs/form-catalog";
 
 const ActionSchema = z
   .object({
@@ -761,6 +762,7 @@ const ContentObjectSchema: z.ZodType<any> = z.lazy(() =>
 // Main schema with media and content
 const ConfigSchema = z
   .object({
+    websForms: cmsFormCatalogSchema.optional(),
     cache: z
       .boolean({
         message: "'cache' must be a boolean.",

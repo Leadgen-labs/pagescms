@@ -12,6 +12,7 @@ function load(file, dependencies={}) {
  return compiledModule.exports;
 }
 const actions=load('lib/actions.ts');
+const formCatalog=load('lib/webs/form-catalog.ts');
 const date=load('fields/core/date/index.ts',{'./edit-component':{},'./view-component':{}});
 const {preserveUnchangedDateFields}=load('lib/preserve-date-fields.ts');
 const {parse,stringify}=load('lib/serialization.ts');
@@ -24,7 +25,7 @@ test('generated boolean/string action fields become actual checkbox/text control
  const [entry]=actions.getSchemaActions({actions:[{...action,scope:'entry'}]},'entry');assert.equal(entry.fields[0].type,'checkbox');assert.equal(action.fields[0].type,'boolean');
 });
 test('config validator accepts legacy generator action types and retains required checks',()=>{
- const {ConfigSchema}=load('lib/config-schema.ts',{'@/fields/registry':{fieldTypes:new Set(['string','date','boolean'])},'@/lib/actions':actions});
+ const {ConfigSchema}=load('lib/config-schema.ts',{'@/fields/registry':{fieldTypes:new Set(['string','date','boolean'])},'@/lib/actions':actions,'@/lib/webs/form-catalog':formCatalog});
  const result=ConfigSchema.safeParse({actions:[{name:'import',label:'Import',workflow:'import.yml',fields:[{name:'checked',label:'Potvrzuji',type:'boolean',required:true,default:false},{name:'file',label:'Soubor',type:'string'}]}]});
  assert.equal(result.success,true,JSON.stringify(result.error));assert.equal(result.data.actions[0].fields[0].type,'checkbox');
 });
@@ -51,7 +52,7 @@ test('explicit publication date change or clearing is preserved as an edit',()=>
 
 
 test('generated publication sort is normalized and explicit CMS defaults take precedence',()=>{
- const {ConfigSchema}=load('lib/config-schema.ts',{'@/fields/registry':{fieldTypes:new Set(['string','date'])},'@/lib/actions':actions});
+ const {ConfigSchema}=load('lib/config-schema.ts',{'@/fields/registry':{fieldTypes:new Set(['string','date'])},'@/lib/actions':actions,'@/lib/webs/form-catalog':formCatalog});
  const configModule=load('lib/config.ts',{'@/lib/utils/file':load('lib/utils/file.ts'),'@/lib/config-schema':{ConfigSchema}});
  const legacy={content:[{name:'blog-cs',type:'collection',path:'blog/cs',view:{fields:['title','published_at'],sort:['published_at','title'],order:'desc'},fields:[{name:'title',type:'string'},{name:'published_at',type:'date'}]}]};
  assert.equal(ConfigSchema.safeParse(legacy).success,true);

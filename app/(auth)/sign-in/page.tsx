@@ -4,6 +4,12 @@ import { auth } from "@/lib/auth";
 import { SignIn } from "@/components/sign-in";
 import { getSafeRedirect } from "@/lib/auth-redirect";
 
+function getTermsUrl(value: string | undefined) {
+  if (!value || !URL.canParse(value)) return null;
+  const url = new URL(value);
+  return url.protocol === "https:" ? url.href : null;
+}
+
 export default async function Page({
   searchParams,
 }: {
@@ -17,7 +23,12 @@ export default async function Page({
   const safeRedirect = getSafeRedirect(resolvedSearchParams.redirect);
   if (session?.user) return redirect(safeRedirect === "/sign-in" ? "/" : safeRedirect);
 
-	return (
-    <SignIn/>
+  return (
+    <SignIn
+      termsUrls={{
+        cs: getTermsUrl(process.env.MOBILUT_TERMS_URL_CS),
+        en: getTermsUrl(process.env.MOBILUT_TERMS_URL_EN),
+      }}
+    />
   );
 }

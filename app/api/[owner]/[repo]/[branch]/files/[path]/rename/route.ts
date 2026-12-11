@@ -1,4 +1,5 @@
 import { createOctokitInstance } from "@/lib/utils/octokit";
+import type { RestEndpointMethodTypes } from "@octokit/rest";
 import { isContentOperationAllowed } from "@/lib/operations";
 import { getSchemaByName } from "@/lib/schema";
 import { getConfig } from "@/lib/config-store";
@@ -9,7 +10,10 @@ import { createHttpError, toErrorResponse } from "@/lib/api-error";
 import { getBranchHeadSha, setBranchHeadSha } from "@/lib/github-cache-file";
 import { buildCommitTokens, resolveCommitIdentity, resolveCommitMessage } from "@/lib/commit-message";
 import { requireApiUserSession } from "@/lib/session-server";
-import { editorialArticlePath, editorialCollection } from "@/lib/editorial-article";
+import { editorialCollection, editorialEntryPath } from "@/lib/editorial-article";
+import { editorialPageIdentity } from "@/lib/editorial-page-reference";
+import { requiresVisualPageDraft } from "@/lib/webs/visual-page";
+import { MEDIA_METADATA_PATH, encodeMediaMetadata, fetchMediaMetadata, mediaPathInFolder } from "@/lib/webs/media-metadata";
 
 /**
  * Renames a file in a GitHub repository.
@@ -49,6 +53,9 @@ export async function POST(
 
     const normalizedPath = normalizePath(params.path);
     const normalizedNewPath = normalizePath(data.newPath);
+    if ([normalizedPath, normalizedNewPath].some(path => requiresVisualPageDraft(params.owner, params.repo, params.branch, path))) {
+      throw createHttpError("Stránku zapojenou do vizuálního editoru nelze přejmenovat.", 409);
+    }
     if (normalizedPath === normalizedNewPath) throw new Error(`New path "${data.newPath}" is the same as the old path.`);
 
     let schema;
@@ -71,7 +78,7 @@ export async function POST(
         
         if (!normalizedPath.startsWith(schema.path)) throw new Error(`Invalid path "${params.path}" for ${data.type} "${data.name}".`);
         if (!normalizedNewPath.startsWith(schema.path)) throw new Error(`Invalid path "${data.newPath}" for ${data.type} "${data.name}".`);
-        if (editorialCollection(params.repo, params.branch, data.name, normalizedPath) && !editorialArticlePath(normalizedNewPath, data.name)) {
+        if (editorialCollection(params.repo, params.branch, data.name, normalizedPath) && !editorialEntryPath(normalizedNewPath, data.name)) {
           throw createHttpError("Articles must be saved directly in the language folder.", 400);
         }
 
@@ -86,8 +93,9 @@ export async function POST(
         schemaCommitTemplates = schema?.commit?.templates;
         schemaCommitIdentity = schema?.commit?.identity;
         
-        if (!normalizedPath.startsWith(schema.input)) throw new Error(`Invalid path "${params.path}" for media.`);
-        if (!normalizedNewPath.startsWith(schema.input)) throw new Error(`Invalid path "${data.newPath}" for media.`);
+        if (!mediaPathInFolder(normalizedPath, schema.input) || !mediaPathInFolder(normalizedNewPath, schema.input)) {
+          throw createHttpError("Invalid media path.", 400);
+        }
         
         if (
           schema.extensions?.length > 0 &&
@@ -127,6 +135,8 @@ export async function POST(
         contentName: data.name,
         user: user.email || user.name || String(user.id || ""),
         committer,
+        media: data.type === "media",
+        editorialPage: data.type === "content" && data.name.startsWith("redakcni-stranky-") && editorialCollection(params.repo, params.branch, data.name, normalizedPath),
       }
     );
 
@@ -154,6 +164,7 @@ export async function POST(
       data: {
         path: response?.path,
         newPath: response?.newPath,
+        sha: response?.fileSha,
       }
     });
   } catch (error: any) {
@@ -182,6 +193,8 @@ const githubRenameFile = async (
     contentName?: string;
     user?: string;
     committer?: { name: string; email: string };
+    media?: boolean;
+    editorialPage?: boolean;
   },
 ) => {
   const octokit = createOctokitInstance(token);
@@ -197,16 +210,40 @@ const githubRenameFile = async (
     recursive: "true",
   });
   const tree = treeData.tree;
+  const source = tree.find(item => item.path === path && item.type === "blob");
+  if (!source || treeData.truncated) throw createHttpError("The file to rename could not be verified.", 409);
+  if (tree.some(item => item.path === newPath)) throw createHttpError("The destination already exists.", 409);
+  let fileSha = source.sha!;
+  if (options?.editorialPage) {
+    const { data } = await octokit.rest.git.getBlob({owner,repo,file_sha:fileSha});
+    const page = JSON.parse(Buffer.from(data.content,"base64").toString("utf8").replace(/^\uFEFF/,""));
+    const id = editorialPageIdentity(path,page);
+    if (!id || !editorialPageIdentity(newPath,null)) throw createHttpError("Neplatná adresa redakční stránky.",400);
+    if (page.page_id !== id) {
+      const { data: blob } = await octokit.rest.git.createBlob({owner,repo,encoding:"utf-8",content:JSON.stringify({...page,page_id:id},null,2)+"\n"});
+      fileSha = blob.sha;
+    }
+  }
 
   // Step 3: Create a new tree with the updated path
-  const newTree = tree
+  let newTree: RestEndpointMethodTypes["git"]["createTree"]["parameters"]["tree"] = tree
     .filter(item => item.type !== 'tree')
     .map(item => ({
       path: item.path === path ? newPath : item.path,
       mode: item.mode as "100644" | "100755" | "040000" | "160000" | "120000",
       type: item.type as "commit" | "tree" | "blob",
-      sha: item.sha,
+      sha: item.path === path ? fileSha : item.sha,
     }));
+  if (options?.media && tree.some(item => item.path === MEDIA_METADATA_PATH)) {
+    const index = await fetchMediaMetadata(octokit, { owner, repo, ref: currentSha });
+    const metadata = index[path];
+    if (metadata?.assetSha === source.sha) {
+      delete index[path];
+      index[newPath] = metadata;
+      newTree = newTree.filter(item => item.path !== MEDIA_METADATA_PATH);
+      newTree.push({ path: MEDIA_METADATA_PATH, mode: "100644", type: "blob", content: encodeMediaMetadata(index) });
+    }
+  }
 
   const { data: newTreeData } = await octokit.rest.git.createTree({
     owner,
@@ -253,6 +290,7 @@ const githubRenameFile = async (
 
   return {
     sha: commitSha,
+    fileSha,
     path: path,
     newPath: newPath,
   };

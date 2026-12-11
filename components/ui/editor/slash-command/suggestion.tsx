@@ -3,8 +3,9 @@ import { ReactRenderer } from "@tiptap/react";
 import type { Editor } from "@tiptap/core";
 import tippy, { type Instance as TippyInstance } from "tippy.js";
 import CommandsList, { type CommandsListHandle, type SlashItem } from "./commands-list";
-import { Code, Heading1, Heading2, Heading3, Image, List, ListOrdered, Pilcrow, Quote, Table } from "lucide-react";
+import { Code, Columns2, Heading1, Heading2, Heading3, Image, List, ListOrdered, Minus, PanelTop, Pilcrow, Quote, Table } from "lucide-react";
 import type { SuggestionOptions as TiptapSuggestionOptions } from "@tiptap/suggestion";
+import { newColumns } from "../article-columns";
 
 export type ImagePickerUrlResult = {
   kind: "url";
@@ -25,6 +26,7 @@ export type ImagePickerResult = ImagePickerUrlResult | ImagePickerFileResult;
 export type ImagePickerContext = {
   editor: Editor;
   range: { from: number; to: number };
+  getInsertionPosition?: () => number | undefined;
 };
 
 export type ImagePickerHandler = (
@@ -38,6 +40,7 @@ type SuggestionOptions = {
   onInsertLocalImageFile?: ((context: ImagePickerContext & Omit<ImagePickerFileResult, "kind">) => void | Promise<void>) | null;
   enableImages?: boolean;
   imageSlashFallback?: SlashImageFallback;
+  editorialBlocks?: boolean;
 };
 
 const TABLE_SAFE_COMMANDS = new Set(["Image"]);
@@ -153,6 +156,13 @@ const getAllItems = (options: SuggestionOptions): SlashItem[] => [
     icon: Code,
     command: ({ editor, range }) => editor.chain().focus().deleteRange(range).toggleCodeBlock().run(),
   },
+  { title: "Separator", icon: Minus, command: ({ editor, range }) => editor.chain().focus().deleteRange(range).setHorizontalRule().run() },
+  ...(options.editorialBlocks ? [
+    { title: "Columns", icon: Columns2, command: ({ editor, range }: Parameters<SlashItem["command"]>[0]) =>
+      editor.chain().focus().deleteRange(range).insertContent(newColumns("50-50")).run() },
+    { title: "Recommendation", icon: PanelTop, command: ({ editor, range }: Parameters<SlashItem["command"]>[0]) =>
+      editor.chain().focus().deleteRange(range).insertContent({ type: "articleRecommendation" }).run() },
+  ] : []),
 ];
 
 type SlashSuggestion = Pick<TiptapSuggestionOptions, "items" | "render">;
@@ -165,6 +175,7 @@ const createSuggestion = (options: SuggestionOptions = {}): SlashSuggestion => (
     return getAllItems(options)
       .filter((item) => !isInTableCell || TABLE_SAFE_COMMANDS.has(item.title))
       .filter((item) => options.enableImages !== false || item.title !== "Image")
+      .filter((item) => item.title !== "Columns" || !editor.isActive("articleColumn"))
       .filter((item) => [item.title, ui(item.title)].some((title) => title.toLocaleLowerCase().includes(query.toLocaleLowerCase())))
       .map((item) => ({ ...item, title: ui(item.title) }))
       .slice(0, 10);

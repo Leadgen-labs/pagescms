@@ -4,6 +4,8 @@ import { ui, useUi } from "@/components/use-ui";
 import { UiText } from "@/components/ui-text";
 import { useLanguage } from "@/contexts/language-context";
 import type { ArticleAction } from "./article-workflow";
+import { ArticleWritingSurface } from "./article-writing-surface";
+import { EntrySettings } from "./entry-settings";
 import {
   memo,
   useState,
@@ -22,6 +24,8 @@ import {
 } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Textarea } from "@/components/ui/textarea";
+import { Input } from "@/components/ui/input";
+import { Thumbnail } from "@/components/thumbnail";
 import { editComponents } from "@/fields/registry";
 import {
   initializeState,
@@ -94,8 +98,6 @@ import {
   CircleHelp,
   ImageIcon,
   Link2,
-  Search,
-  Settings2,
   Tags,
 } from "lucide-react";
 import { toast } from "@/components/localized-toast";
@@ -1024,10 +1026,16 @@ const SingleField = ({
                   field,
                 };
                 if (articleWriting && field.name === "title" && field.type === "string") {
-                  return <Textarea {...rhfManagedFieldProps} rows={1} readOnly={field.readonly ?? undefined}
-                    className="min-h-0 resize-none border-transparent px-0 py-1 text-[clamp(1.75rem,4vw,2.75rem)] leading-[1.12] font-semibold tracking-[-0.035em] shadow-none wrap-anywhere md:text-[clamp(1.75rem,4vw,2.75rem)] dark:bg-transparent"
+                  return <Input {...rhfManagedFieldProps} readOnly={field.readonly ?? undefined}
                     onKeyDown={(event) => { if (event.key === "Enter" && !event.nativeEvent.isComposing) event.preventDefault(); }}
                     onChange={(event) => rhfManagedFieldProps.onChange(event.target.value.replace(/[\r\n]+/g, " "))} />;
+                }
+                if (compactHelp && field.name === "visibility" && field.type === "select") {
+                  return <select {...rhfManagedFieldProps} value={rhfManagedFieldProps.value === "private" ? "private" : "public"}
+                    disabled={field.readonly ?? undefined} className="min-h-9 w-full rounded-md border border-input bg-background px-2 text-sm">
+                    <option value="public">{t("Online", "Online")}</option>
+                    <option value="private">{t("Soukromé", "Private")}</option>
+                  </select>;
                 }
                 if (field.type === "rich-text") {
                   return (
@@ -1054,6 +1062,29 @@ const SingleField = ({
 
 SingleField.displayName = "SingleField";
 
+function SharePreview({ field }: { field: Field }) {
+  const { t } = useLanguage();
+  const { control } = useFormContext();
+  const [title, description, name, summary, image] = useWatch({
+    control, name: ["seo_title", "seo_description", "title", "description", "og_image"],
+  });
+  const text = (value: unknown) => typeof value === "string" ? value.trim() : "";
+  const media = typeof field.options?.media === "string" ? field.options.media : "";
+  return <section className="space-y-2 border-t pt-4" aria-label={t("Náhled sdílení", "Sharing preview")}>
+    <h3 className="text-sm font-semibold">{t("Náhled sdílení", "Sharing preview")}</h3>
+    <div className="max-w-xl overflow-hidden rounded-lg border">
+      {media && text(image) && <Thumbnail name={media} path={text(image)} alt="" className="aspect-[1.91] rounded-none" />}
+      <div className="space-y-1 bg-muted/40 p-3 text-sm">
+        <p className="font-medium wrap-anywhere">{text(title) || text(name) || t("Bez titulku", "Untitled")}</p>
+        {(text(description) || text(summary)) && <p className="text-muted-foreground wrap-anywhere">{text(description) || text(summary)}</p>}
+      </div>
+    </div>
+    <p className="text-xs text-muted-foreground">{text(image)
+      ? t("Orientační náhled. Služba může kartu zobrazit jinak.", "Approximate preview. Platforms may display the card differently.")
+      : t("Bez vlastního obrázku použije web svou výchozí kartu.", "Without a custom image, the website uses its default card.")}</p>
+  </section>;
+}
+
 const EntryForm = ({
   fields,
   contentObject,
@@ -1071,16 +1102,25 @@ const EntryForm = ({
   onChangeRegistered?: () => void;
   article?: {
     busy: boolean;
+    locale: string;
     address?: string;
     onPreview: (values: Record<string, unknown>) => void;
     onPublishAttempt: () => void;
     onPreparationError: (error: unknown) => void;
-    withdrawAction?: React.ReactNode;
+    dateControl?: React.ReactNode;
+    previewActions?: React.ReactNode;
+    status?: React.ReactNode;
+    page?: boolean;
+    onVisibilityChange?: (privateEntry: boolean) => void;
+    settingsOpen?: boolean;
+    onSettingsOpenChange?: (open: boolean) => void;
+    returnSettingsFocus?: () => void;
   };
 }) => {
   const ui = useUi();
   const { t } = useLanguage();
   const editorial = Boolean(article);
+  const [editorSection, setEditorSection] = useState<"content" | "seo">("content");
   const submitting = useRef(false);
   const zodSchema = useMemo(() => {
     return generateZodSchema(fields);
@@ -1095,6 +1135,9 @@ const EntryForm = ({
     defaultValues,
     reValidateMode: "onSubmit",
   });
+  const visibility = form.watch("visibility");
+  const reportVisibility = article?.onVisibilityChange;
+  useEffect(() => { reportVisibility?.(visibility === "private"); }, [reportVisibility, visibility]);
 
   useEffect(() => {
     form.reset(defaultValues);
@@ -1184,10 +1227,15 @@ const EntryForm = ({
     if (editorial) {
       requestAnimationFrame(() => {
         const invalid = document.querySelector<HTMLElement>("#entry-form [aria-invalid=true]");
-        const group = invalid?.closest("details");
-        if (group) group.open = true;
-        invalid?.scrollIntoView({ block: "center" });
-        invalid?.focus({ preventScroll: true });
+        if (!invalid) return;
+        const panel = invalid.closest<HTMLElement>("[data-editor-section]");
+        if (panel) setEditorSection(panel.dataset.editorSection === "seo" ? "seo" : "content");
+        requestAnimationFrame(() => {
+          const group = invalid.closest("details");
+          if (group) group.open = true;
+          invalid.scrollIntoView({ block: "center" });
+          invalid.focus({ preventScroll: true });
+        });
       });
     }
   }, [editorial, ui]);
@@ -1222,18 +1270,24 @@ const EntryForm = ({
   const namedFields = (names: string[]) => names.flatMap((name) => fields.filter((field) => field.name === name));
   const filename = filePath && (
     <div className="min-w-0 space-y-2">
-      <Label htmlFor="entry-filename">{article ? t("Adresa článku", "Article address") : <UiText text={"Filename"} />}</Label>
+      <Label htmlFor="entry-filename">{article ? t("Adresa", "Address") : <UiText text={"Filename"} />}</Label>
       {filePath}
     </div>
   );
   const sections = [
     { names: ["image", "image_alt"], icon: ImageIcon, label: t("Úvodní fotka", "Cover image") },
-    { names: ["seo_title", "seo_description", "keyword"], icon: Search, label: t("SEO a sdílení", "SEO and sharing") },
     { names: ["tags"], icon: Tags, label: t("Štítky", "Tags") },
     { names: ["sources"], icon: Link2, label: t("Zdroje", "Sources") },
   ];
   const writingNames = ["title", "description", "body"];
-  const groupedNames = new Set([...writingNames, "status", "published_at", ...sections.flatMap((section) => section.names)]);
+  const seoNames = ["seo_title", "seo_description", "keyword", "og_image"];
+  const seoFields = namedFields(seoNames).filter((field) => !field.hidden);
+  const shareImage = seoFields.find(field => field.name === "og_image");
+  const showingSeo = seoFields.length > 0 && editorSection === "seo";
+  const metadataNames = ["category", "author"] as const;
+  const groupedNames = new Set([...writingNames, ...seoNames, ...metadataNames, "status", "published_at", "visibility", ...sections.flatMap((section) => section.names)]);
+  const otherFields = fields.filter((field) => !field.hidden && !groupedNames.has(field.name));
+  const visibilityFields = namedFields(["visibility"]).filter((field) => !field.hidden);
 
   return (
     <Form {...form}>
@@ -1246,32 +1300,55 @@ const EntryForm = ({
       >
         {article ? (
           <>
-            <section className="editorial-manuscript min-w-0 rounded-xl border bg-card px-4 pb-7 pt-5 text-card-foreground shadow-xs sm:px-8 sm:pb-12 sm:pt-8" aria-labelledby="article-writing-title">
-              <h2 id="article-writing-title" className="sr-only">{t("Obsah článku", "Article content")}</h2>
-              <div className="mx-auto max-w-[42rem] space-y-6">
-                <div className="editorial-title">
+            {seoFields.length > 0 && <div role="group" aria-label={t("Zobrazení editoru", "Editor sections")} className="col-span-full flex gap-4 border-b">
+              <button type="button" aria-pressed={!showingSeo} onClick={() => setEditorSection("content")}
+                className={cn("-mb-px border-b px-1.5 py-2 text-sm", !showingSeo ? "border-foreground font-medium" : "border-transparent text-muted-foreground hover:text-foreground")}>{t("Obsah", "Content")}</button>
+              <button type="button" aria-pressed={showingSeo} onClick={() => setEditorSection("seo")}
+                className={cn("-mb-px border-b px-1.5 py-2 text-sm", showingSeo ? "border-foreground font-medium" : "border-transparent text-muted-foreground hover:text-foreground")}>{t("SEO", "SEO")}</button>
+            </div>}
+            <div className="min-w-0">
+              <div hidden={showingSeo} data-editor-section="content" className="rounded-2xl bg-muted p-1.5">
+                <h2 className="px-3 py-2 text-sm font-medium">{article.page ? t("Hlavní obsah", "Main content") : t("Napsat článek", "Write article")}</h2>
+                <ArticleWritingSurface locale={article.locale} page={article.page}>
                   {render(namedFields(["title"]))}
-                </div>
-                <div className="editorial-lead [&_textarea]:min-h-20 [&_textarea]:border-transparent [&_textarea]:bg-transparent [&_textarea]:px-0 [&_textarea]:text-lg [&_textarea]:leading-relaxed [&_textarea]:text-muted-foreground [&_textarea]:shadow-none">
                   {render(namedFields(["description"]))}
-                </div>
-                <div className="border-t pt-5">{render(namedFields(["body"]))}</div>
+                  {render(namedFields(["body"]))}
+                </ArticleWritingSurface>
               </div>
-            </section>
-            <aside id="article-details" tabIndex={-1} className="min-w-0 scroll-mt-32 divide-y overflow-clip rounded-xl border bg-card text-card-foreground focus-visible:outline-2 focus-visible:outline-ring @min-[980px]/article:sticky @min-[980px]/article:top-20 @min-[980px]/article:max-h-[calc(100dvh-6rem)] @min-[980px]/article:overflow-y-auto" aria-labelledby="article-details-title">
-              <div className="min-w-0 space-y-4 p-3.5 sm:p-4">
-                <h2 id="article-details-title" className="flex items-center gap-2 text-sm font-semibold">
-                  <Settings2 aria-hidden="true" className="size-4 text-primary" />{t("Detaily článku", "Article details")}
-                </h2>
-                {filename}
-                {!filename && article.address && (
-                  <div className="space-y-1">
-                    <p className="text-sm font-medium">{t("Adresa článku", "Article address")}</p>
+              {seoFields.length > 0 && <div hidden={!showingSeo} data-editor-section="seo" className="rounded-2xl bg-muted p-1.5">
+                <h2 className="px-3 py-2 text-sm font-medium">{t("SEO a sdílení", "SEO and sharing")}</h2>
+                <div className="min-w-0 space-y-5 rounded-xl border bg-card p-4 sm:p-5">{render(seoFields)}{shareImage && <SharePreview field={shareImage} />}</div>
+              </div>}
+            </div>
+            <div className="min-w-0 space-y-4 @min-[980px]/article:sticky @min-[980px]/article:top-20">
+            {article.previewActions}
+            {article.status && <div className="rounded-xl bg-muted px-3 py-1">{article.status}</div>}
+            <EntrySettings open={article.settingsOpen ?? false} onOpenChange={article.onSettingsOpenChange ?? (() => {})} returnFocus={article.returnSettingsFocus}>
+            <div className="rounded-2xl bg-muted p-1.5">
+            <aside id="article-details" tabIndex={-1} className="min-w-0 scroll-mt-32 divide-y overflow-clip rounded-xl border bg-card text-card-foreground focus-visible:outline-2 focus-visible:outline-ring" aria-labelledby="article-details-title">
+              <h2 id="article-details-title" className="sr-only">{t("Nastavení", "Settings")}</h2>
+              {(visibilityFields.length > 0 || article.dateControl || namedFields([...metadataNames]).length > 0) && (article.page ? <div className="min-w-0 space-y-4 p-3.5">
+                {render(visibilityFields)}{article.dateControl}{render(namedFields([...metadataNames]))}
+              </div> : <details className="group/article-detail min-w-0">
+                <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 px-3.5 py-2 text-sm font-medium hover:bg-muted/40">
+                  {t("Kategorie, autor a viditelnost", "Category, author and visibility")}<ChevronRight aria-hidden="true" className="size-4 shrink-0 text-muted-foreground group-open/article-detail:rotate-90" />
+                </summary>
+                <div className="min-w-0 space-y-4 px-3.5 pb-4 pt-1">{render(namedFields([...metadataNames]))}{render(visibilityFields)}{article.dateControl}</div>
+              </details>)}
+              {(filename || article.address || otherFields.length > 0) && <details className="group/article-detail min-w-0">
+                <summary className="flex min-h-10 cursor-pointer list-none items-center justify-between gap-2 px-3.5 py-2 text-sm font-medium hover:bg-muted/40">
+                  {t("Další pole", "More fields")}<ChevronRight aria-hidden="true" className="size-4 shrink-0 text-muted-foreground group-open/article-detail:rotate-90" />
+                </summary>
+                <div className="min-w-0 space-y-4 px-3.5 pb-4 pt-1">
+                  {filename}
+                  {article.page && filename && <code className="text-xs text-muted-foreground">{"/stranka/"}</code>}
+                  {!filename && article.address && <div className="space-y-1">
+                    <p className="text-sm font-medium">{t("Adresa", "Address")}</p>
                     <code className="block text-xs wrap-anywhere text-primary">{article.address}</code>
-                  </div>
-                )}
-                {render(fields.filter((field) => !groupedNames.has(field.name)))}
-              </div>
+                  </div>}
+                  {render(otherFields)}
+                </div>
+              </details>}
               {sections.map(({ names, icon: Icon, label }) => {
                 const items = namedFields(names).filter((field) => !field.hidden);
                 return items.length > 0 && (
@@ -1288,8 +1365,10 @@ const EntryForm = ({
                   </details>
                 );
               })}
-              {article.withdrawAction && <div className="p-2">{article.withdrawAction}</div>}
             </aside>
+            </div>
+            </EntrySettings>
+            </div>
           </>
         ) : (
           <>

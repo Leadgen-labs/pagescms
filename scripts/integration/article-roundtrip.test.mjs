@@ -12,6 +12,7 @@ import { PGLiteSocketServer } from '@electric-sql/pglite-socket';
 import { drizzle } from 'drizzle-orm/pglite';
 import { migrate } from 'drizzle-orm/pglite/migrator';
 import YAML from 'yaml';
+import sharp from 'sharp';
 import { botOrigin, botSecret, localizedPaths, owner, publishedAt, repo } from './provider-fixture.mjs';
 
 const root = fileURLToPath(new URL('../..', import.meta.url));
@@ -129,7 +130,7 @@ test('authenticated CMS saves a localized article and dispatches the same reposi
     assert.equal((await read('en', reader)).sha, en.sha);
 
     const mediaPath = 'media/example.png';
-    const imageBytes = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQIHWP4z8DwHwAFgAI/ScLrtAAAAABJRU5ErkJggg==';
+    const imageBytes = (await sharp({create:{width:8,height:8,channels:4,background:'#345678'}}).png().toBuffer()).toString('base64');
     const uploadRoute = '/files/' + encodeURIComponent(mediaPath);
     const media = { type: 'media', name: 'default', content: imageBytes };
     const edited = { type: 'content', name: 'blog-en', sha: en.sha,

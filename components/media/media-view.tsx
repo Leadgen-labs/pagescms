@@ -21,9 +21,13 @@ import { FolderCreate} from "@/components/folder-create";
 import { FileOptions } from "@/components/file/file-options";
 import { useOptionalRepoHeader } from "@/components/repo/repo-header-context";
 import { MediaUpload} from "./media-upload";
+import { MediaDetail } from "./media-detail";
+import { useLanguage } from "@/contexts/language-context";
 import { Thumbnail } from "@/components/thumbnail";
 import { Button, buttonVariants } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty";
 import {
   Breadcrumb,
@@ -55,6 +59,9 @@ import {
   File,
   Folder,
   FolderPlus,
+  LayoutGrid,
+  List,
+  Search,
   Upload
 } from "lucide-react";
 
@@ -127,6 +134,7 @@ type MediaFileTileProps = {
   onSelect: (path: string) => void;
   onDelete: (path: string) => void;
   onRename: (path: string, newPath: string) => void;
+  onInspect?: (item: MediaItem, image: boolean) => void;
 };
 
 const MediaFileTile = memo(function MediaFileTile({
@@ -140,18 +148,19 @@ const MediaFileTile = memo(function MediaFileTile({
   onSelect,
   onDelete,
   onRename,
+  onInspect,
 }: MediaFileTileProps) {
+  const { t } = useLanguage();
+  const artwork = isImage
+    ? <Thumbnail key={item.sha} name={mediaName} path={item.path} className="rounded-t-md aspect-video" />
+    : <div className="flex items-center justify-center rounded-md aspect-video"><File className="stroke-[0.5] h-24 w-24" /></div>;
   const content = (
     <div className={cn(
       "relative rounded-md",
       selectable && "hover:bg-muted peer-focus:ring-offset-background peer-focus:ring-2 peer-focus:ring-ring peer-focus:ring-offset-2 peer-checked:ring-offset-background peer-checked:ring-offset-2 peer-checked:ring-2 peer-checked:ring-ring",
     )}>
-      {isImage
-        ? <Thumbnail name={mediaName} path={item.path} className="rounded-t-md aspect-video"/>
-        : <div className="flex items-center justify-center rounded-md aspect-video">
-            <File className="stroke-[0.5] h-24 w-24"/>
-          </div>
-      }
+      {onInspect && !selectable ? <button type="button" className="block w-full rounded-md focus-visible:outline-2 focus-visible:outline-ring"
+        aria-label={`${t("Upravit médium", "Edit asset")} · ${item.name}`} onClick={() => onInspect(item, isImage)}>{artwork}</button> : artwork}
       <div className="flex gap-x-2 items-center pt-2">
         <div className="overflow-hidden mr-auto h-9">
           <div className="text-sm font-medium truncate">{item.name}</div>
@@ -214,6 +223,7 @@ const MediaView = ({
   usePageHeader?: boolean,
 }) => {
   const ui = useUi();
+  const { t } = useLanguage();
   const { config } = useConfig();
   if (!config) throw new Error(`Configuration not found.`);
   const { mutate } = useSWRConfig();
@@ -256,6 +266,23 @@ const MediaView = ({
 
   const [error, setError] = useState<string | null | undefined>(null);
   const [selected, setSelected] = useState(initialSelected || []);
+  const [mediaLayout, setMediaLayout] = useState<"list" | "grid">("list");
+  const [mediaQuery, setMediaQuery] = useState("");
+  const [mediaFilter, setMediaFilter] = useState("all");
+  const [mediaSort, setMediaSort] = useState("name");
+  useEffect(() => {
+    try { if (localStorage.getItem("pagescms.media.layout") === "grid") setMediaLayout("grid"); } catch {}
+  }, []);
+  function chooseLayout(layout: "list" | "grid") {
+    setMediaLayout(layout);
+    try { localStorage.setItem("pagescms.media.layout", layout); } catch {}
+  }
+  const [detail, setDetail] = useState<{ item: MediaItem; image: boolean } | null>(null);
+  const detailTrigger = useRef<HTMLElement | null>(null);
+  const inspect = useCallback((item: MediaItem, image: boolean) => {
+    detailTrigger.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    setDetail({ item, image });
+  }, []);
 
   useEffect(() => {
     setSelected(initialSelected || []);
@@ -609,13 +636,25 @@ const MediaView = ({
 
   const gridItems = useMemo(() => {
     if (!filteredData) return [];
-
-    return filteredData.map((item) => ({
+    const normalize = (value: string) => value.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLowerCase();
+    const search = normalize(mediaQuery.trim());
+    const visible = onSelect ? filteredData : filteredData.filter(item => {
+      const extension = item.extension?.toLowerCase() ?? "";
+      return (!search || normalize(item.name).includes(search)) && (mediaFilter === "all" ||
+        mediaFilter === "folders" && item.type === "dir" ||
+        mediaFilter === "images" && item.type === "file" && imageExtensionsSet.has(extension) ||
+        mediaFilter === "documents" && item.type === "file" && !imageExtensionsSet.has(extension));
+    }).sort((a, b) => {
+      if (a.type !== b.type) return a.type === "dir" ? -1 : 1;
+      const nameOrder = a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: "base" });
+      return mediaSort === "size" && a.type === "file" ? (b.size ?? 0) - (a.size ?? 0) || nameOrder : mediaSort === "reverse" ? -nameOrder : nameOrder;
+    });
+    return visible.map((item) => ({
       item,
       isImage: item.type === "file" && imageExtensionsSet.has((item.extension || "").toLowerCase()),
       displaySize: item.type === "file" && typeof item.size === "number" ? getFileSize(item.size) : "",
     }));
-  }, [filteredData, imageExtensionsSet]);
+  }, [filteredData, imageExtensionsSet, mediaFilter, mediaQuery, mediaSort, onSelect]);
 
   if (!mediaConfig.input) {
     return (
@@ -669,10 +708,66 @@ const MediaView = ({
   const mediaGrid = (
     <MediaUpload.DropZone className="flex-1 overflow-auto scrollbar">
       <div className="h-full relative flex flex-col" ref={filesGridRef}>
+        {!onSelect && <div role="group" aria-label={t("Zobrazení médií", "Media view")} className="mb-4 flex flex-wrap items-center gap-2">
+          <label className="relative min-w-40 flex-1 sm:max-w-sm">
+            <Search aria-hidden="true" className="pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+            <Input type="search" className="ps-9" placeholder={t("Hledat soubory", "Search files")} aria-label={t("Hledat soubory", "Search files")} value={mediaQuery} onChange={event => setMediaQuery(event.target.value)} />
+          </label>
+          <select className="min-h-9 rounded-md border bg-background px-2.5 text-sm" aria-label={t("Typ souboru", "File type")} value={mediaFilter} onChange={event => setMediaFilter(event.target.value)}>
+            <option value="all">{t("Všechny typy", "All types")}</option>
+            <option value="images">{t("Obrázky", "Images")}</option>
+            <option value="documents">{t("Ostatní soubory", "Other files")}</option>
+            <option value="folders">{t("Složky", "Folders")}</option>
+          </select>
+          <select className="min-h-9 rounded-md border bg-background px-2.5 text-sm" aria-label={t("Řazení médií", "Sort media")} value={mediaSort} onChange={event => setMediaSort(event.target.value)}>
+            <option value="name">{t("Název A–Z", "Name A–Z")}</option>
+            <option value="reverse">{t("Název Z–A", "Name Z–A")}</option>
+            <option value="size">{t("Největší", "Largest first")}</option>
+          </select>
+          <div className="flex gap-1 sm:ms-auto">
+            <Button type="button" size="sm" variant={mediaLayout === "list" ? "secondary" : "outline"} aria-pressed={mediaLayout === "list"} onClick={() => chooseLayout("list")}>
+              <List aria-hidden="true" />{t("Seznam", "List")}
+            </Button>
+            <Button type="button" size="sm" variant={mediaLayout === "grid" ? "secondary" : "outline"} aria-pressed={mediaLayout === "grid"} onClick={() => chooseLayout("grid")}>
+              <LayoutGrid aria-hidden="true" />{t("Karty", "Grid")}
+            </Button>
+          </div>
+        </div>}
         {isLoading
           ? loadingSkeleton
           : gridItems.length > 0
-            ? <ul className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-8 p-1">
+            ? !onSelect && mediaLayout === "list" ? <div className="rounded-xl border bg-card">
+              <Table className="table-fixed">
+                <TableHeader className="bg-muted/40"><TableRow>
+                  <TableHead scope="col" className="px-3">{t("Název", "Name")}</TableHead>
+                  <TableHead scope="col" className="hidden w-24 sm:table-cell">{t("Typ", "Type")}</TableHead>
+                  <TableHead scope="col" className="hidden w-28 sm:table-cell">{t("Velikost", "Size")}</TableHead>
+                  <TableHead scope="col" className="w-12"><span className="sr-only">{t("Akce", "Actions")}</span></TableHead>
+                </TableRow></TableHeader>
+                <TableBody>{gridItems.map(({ item,isImage,displaySize }) => <TableRow key={item.path}>
+                  <TableCell className="px-3 py-2">
+                    <button type="button" className="flex w-full min-w-0 items-center gap-3 rounded-sm text-left focus-visible:outline-2 focus-visible:outline-ring"
+                      onClick={() => item.type === "dir" ? handleNavigate(item.path) : inspect(item,isImage)}>
+                      <span className="grid size-9 shrink-0 place-items-center overflow-hidden rounded-md border bg-muted">
+                        {item.type === "dir" ? <Folder aria-hidden="true" className="size-4 text-muted-foreground" /> : isImage
+                          ? <Thumbnail name={mediaConfig.name} path={item.path} alt="" className="size-full" />
+                          : <File aria-hidden="true" className="size-4 text-muted-foreground" />}
+                      </span>
+                      <span className="min-w-0">
+                        <span className="block truncate text-sm font-medium">{item.name}</span>
+                        {displaySize && <span className="block text-xs text-muted-foreground sm:hidden">{item.extension?.toUpperCase()} · {displaySize}</span>}
+                      </span>
+                    </button>
+                  </TableCell>
+                  <TableCell className="hidden text-xs text-muted-foreground sm:table-cell">{item.type === "dir" ? t("Složka", "Folder") : item.extension?.toUpperCase()}</TableCell>
+                  <TableCell className="hidden text-xs tabular-nums text-muted-foreground sm:table-cell">{displaySize}</TableCell>
+                  <TableCell>{item.type === "file" && <FileOptions path={item.path} sha={item.sha || ""} type="media" name={mediaConfig.name}
+                    onDelete={handleDelete} onRename={handleRename}>
+                    <Button type="button" variant="ghost" size="icon-sm" aria-label={`${t("Akce", "Actions")} · ${item.name}`}><EllipsisVertical aria-hidden="true" /></Button>
+                  </FileOptions>}</TableCell>
+                </TableRow>)}</TableBody>
+              </Table>
+            </div> : <ul className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-8 p-1">
                 {gridItems.map(({ item, isImage, displaySize }) =>
                   <li key={item.path}>
                     {item.type === "dir"
@@ -688,6 +783,7 @@ const MediaView = ({
                           onSelect={handleSelect}
                           onDelete={handleDelete}
                           onRename={handleRename}
+                          onInspect={onSelect ? undefined : inspect}
                         />
                     }
 
@@ -696,8 +792,9 @@ const MediaView = ({
               </ul>
             : <Empty className="border-0 shadow-none">
                 <EmptyHeader>
-                  <EmptyTitle><UiText text={"Empty folder"} /></EmptyTitle>
-                  <EmptyDescription><UiText text={"Drag and drop files here, or use Upload to add files to this folder."} /></EmptyDescription>
+                  <EmptyTitle>{mediaQuery || mediaFilter !== "all" ? t("Žádné výsledky", "No results") : <UiText text={"Empty folder"} />}</EmptyTitle>
+                  {mediaQuery || mediaFilter !== "all" ? <Button type="button" variant="outline" onClick={() => {setMediaQuery("");setMediaFilter("all");}}>{t("Zrušit filtry", "Clear filters")}</Button>
+                    : <EmptyDescription><UiText text={"Drag and drop files here, or use Upload to add files to this folder."} /></EmptyDescription>}
                 </EmptyHeader>
               </Empty>
         }
@@ -749,6 +846,8 @@ const MediaView = ({
       <MediaUpload media={mediaConfig.name} path={path} onUpload={handleUpload} extensions={filteredExtensions}>
         {mediaGrid}
       </MediaUpload>
+      {detail && <MediaDetail key={detail.item.path} item={detail.item} image={detail.image} collection={mediaConfig.name}
+        close={() => setDetail(null)} restoreFocus={() => detailTrigger.current?.focus()} onSaved={handleUpload} />}
     </div>
   );
 };

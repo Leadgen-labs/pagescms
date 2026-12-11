@@ -40,7 +40,9 @@ import {
   normalizeMediaPath,
   normalizePath,
 } from "@/lib/utils/file";
-import type { ApiResponse, FileSaveData } from "@/types/api";
+import type { ApiSuccess, FileSaveData } from "@/types/api";
+import { requireApiSuccess } from "@/lib/api-client";
+import { managedMediaImageType, MEDIA_SIZE_LIMIT } from "@/lib/webs/media-image";
 import type { Field } from "@/types/field";
 import "./edit-component.css";
 
@@ -743,7 +745,13 @@ const EditComponent = forwardRef(
             attrs: { src },
           }));
 
-          pending.context.editor.chain().focus().insertContent(content).run();
+          const { editor, getInsertionPosition } = pending.context;
+          if (editor.isEditable && getInsertionPosition) {
+            const position = getInsertionPosition();
+            if (position !== undefined) editor.chain().insertContentAt(position, content).focus().run();
+          } else if (editor.isEditable) {
+            editor.chain().focus().insertContent(content).run();
+          }
           resolvePendingImageSelection(null);
         } finally {
           imageSubmitInFlightRef.current = false;
@@ -777,14 +785,6 @@ const EditComponent = forwardRef(
           );
         }
 
-        const dataUrl = await new Promise<string>((resolve, reject) => {
-          const reader = new FileReader();
-          reader.onload = () => resolve(String(reader.result ?? ""));
-          reader.onerror = () =>
-            reject(new Error("Failed to read image file."));
-          reader.readAsDataURL(file);
-        });
-        const content = dataUrl.replace(/^(.+,)/, "");
         const uploadFilename = getUploadFileName(
           file.name,
           options.rename ?? mediaConfig.rename,
@@ -793,6 +793,17 @@ const EditComponent = forwardRef(
           rootPath ?? mediaConfig.input,
           uploadFilename,
         ]);
+        if (file.size > MEDIA_SIZE_LIMIT && managedMediaImageType(config.owner, config.repo, targetPath)) {
+          throw new Error(ui("The image must be at most 8 MiB."));
+        }
+        const dataUrl = await new Promise<string>((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = () => resolve(String(reader.result ?? ""));
+          reader.onerror = () =>
+            reject(new Error("Failed to read image file."));
+          reader.readAsDataURL(file);
+        });
+        const content = dataUrl.replace(/^(.+,)/, "");
 
         const response = await fetch(
           `/api/${config.owner}/${config.repo}/${encodeURIComponent(config.branch)}/files/${encodeURIComponent(targetPath)}`,
@@ -806,16 +817,9 @@ const EditComponent = forwardRef(
             }),
           },
         );
-        if (!response.ok) {
-          throw new Error(
-            `Failed to upload file: ${response.status} ${response.statusText}`,
-          );
-        }
-
-        const payload = (await response.json()) as ApiResponse<FileSaveData>;
-        if (payload.status !== "success") {
-          throw new Error(payload.message);
-        }
+        const payload = await requireApiSuccess<ApiSuccess<FileSaveData>>(response, "Failed to upload image").catch((error: unknown) => {
+          throw new Error(error instanceof Error ? ui(error.message) : ui("Upload failed"));
+        });
 
         const uploadedPath = payload.data.path || targetPath;
         const src = await toDisplayImageUrl(uploadedPath);
@@ -831,6 +835,7 @@ const EditComponent = forwardRef(
         options.rename,
         rootPath,
         toDisplayImageUrl,
+        ui,
       ],
     );
 

@@ -21,7 +21,7 @@ export async function POST(request: Request, context: { params: Promise<{ owner:
     const access = await getToken(session.user, params.owner, params.repo);
     if (!session.user.email) throw createHttpError("Účet nemá e-mail.", 403);
     const { status, data } = await callWebsBot("/cms/overview", {
-      op: "site",
+      op: new URL(request.url).searchParams.get("view") === "navigation" ? "navigation" : "site",
       repo: `${params.owner}/${params.repo}`,
       email: session.user.email,
       admin: hasAdminAccess(session.user),
