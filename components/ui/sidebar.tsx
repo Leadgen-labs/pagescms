@@ -4,7 +4,7 @@ import { UiText } from "@/components/ui-text";
 
 import * as React from "react"
 import { cva, type VariantProps } from "class-variance-authority"
-import { PanelLeftIcon } from "lucide-react"
+import { Menu, PanelLeftIcon } from "lucide-react"
 import { Slot } from "radix-ui"
 
 import { useIsMobile } from "@/hooks/use-mobile"
@@ -140,6 +140,7 @@ function Sidebar({
   side = "left",
   variant = "sidebar",
   collapsible = "offcanvas",
+  mobileInline = false,
   className,
   children,
   ...props
@@ -147,8 +148,20 @@ function Sidebar({
   side?: "left" | "right"
   variant?: "sidebar" | "floating" | "inset"
   collapsible?: "offcanvas" | "icon" | "none"
+  mobileInline?: boolean
 }) {
   const { isMobile, state, openMobile, setOpenMobile } = useSidebar()
+
+  React.useEffect(() => {
+    if (!isMobile || !mobileInline || !openMobile) return
+    const handleEscape = (event: KeyboardEvent) => {
+      if (event.key !== "Escape" || event.defaultPrevented) return
+      setOpenMobile(false)
+      document.getElementById("cms-navigation-toggle")?.focus()
+    }
+    window.addEventListener("keydown", handleEscape)
+    return () => window.removeEventListener("keydown", handleEscape)
+  }, [isMobile, mobileInline, openMobile, setOpenMobile])
 
   if (collapsible === "none") {
     return (
@@ -164,6 +177,17 @@ function Sidebar({
       </div>
     )
   }
+
+  if (isMobile && mobileInline) return <nav
+    id="cms-mobile-navigation"
+    aria-label="CMS"
+    {...props}
+    hidden={!openMobile}
+    data-sidebar="sidebar"
+    data-slot="sidebar"
+    data-mobile="true"
+    className={cn("cms-mobile-navigation", className)}
+  >{children}</nav>
 
   if (isMobile) {
     return (
@@ -241,14 +265,16 @@ function Sidebar({
 function SidebarTrigger({
   className,
   onClick,
+  menuIcon = false,
   ...props
-}: React.ComponentProps<typeof Button>) {
-  const { toggleSidebar } = useSidebar()
+}: React.ComponentProps<typeof Button> & { menuIcon?: boolean }) {
+  const { toggleSidebar, isMobile, openMobile, open } = useSidebar()
 
   return (
     <Button
       data-sidebar="trigger"
       data-slot="sidebar-trigger"
+      aria-expanded={isMobile ? openMobile : open}
       variant="ghost"
       size="icon"
       className={cn("size-7", className)}
@@ -258,7 +284,7 @@ function SidebarTrigger({
       }}
       {...props}
     >
-      <PanelLeftIcon />
+      {menuIcon ? <Menu aria-hidden="true" /> : <PanelLeftIcon aria-hidden="true" />}
       <span className="sr-only"><UiText text="Toggle Sidebar" /></span>
     </Button>
   )

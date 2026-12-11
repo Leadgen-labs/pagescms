@@ -110,7 +110,7 @@ export function SignIn({ termsUrls }: { termsUrls: Record<"cs" | "en", string | 
   );
 
   return (
-    <main className="cms-login relative flex justify-center px-4 pb-14 pt-20 sm:px-6 sm:pt-11" data-cms-login>
+    <main className="cms-login relative flex justify-center px-4 pb-14 pt-11 sm:px-6" data-cms-login>
       <div className="absolute top-4 right-4 sm:top-6 sm:right-6">
         <LanguageSwitcher />
       </div>

@@ -29,7 +29,7 @@ const accounts = {
 };
 const schemas = ['cs', 'en'].map(locale => ({
   name: `blog-${locale}`, label: `Articles (${locale})`, type: 'collection', path: `blog/${locale}`,
-  extension: 'md', format: 'yaml-frontmatter', subfolders: false,
+  filename: '{primary}.md', extension: 'md', format: 'yaml-frontmatter', subfolders: false,
   fields: [
     { name: 'title', label: 'Nadpis', type: 'string', required: true },
     { name: 'description', label: 'Perex', type: 'text' },
@@ -45,13 +45,20 @@ const schemas = ['cs', 'en'].map(locale => ({
   ],
 }));
 const page = { ...schemas[0], name: 'redakcni-stranky-cs', label: 'Stránky', path: 'stranky/redakcni/cs',
-  extension: 'json', format: 'json' };
+  filename: '{primary}.json', extension: 'json', format: 'json' };
 const emptyPageCollection = { ...page, name: 'redakcni-stranky-en', path: 'stranky/redakcni/en' };
 const category = { name: 'kategorie-cs', label: 'Kategorie', type: 'collection', path: 'kategorie/cs', extension: 'md',
   format: 'yaml-frontmatter', fields: [{ name: 'title', label: 'Název', type: 'string' }] };
+const reusableBlocks = { name: 'opakovatelne-bloky', label: 'Opakovatelné bloky', type: 'file', path: 'nastaveni/bloky.json',
+  format: 'json', list: true, fields: [
+    { name: 'id', type: 'string' }, { name: 'nazev', type: 'string' }, { name: 'jazyk', type: 'string' },
+    { name: 'text', type: 'rich-text' }, { name: 'aktivni', type: 'boolean' }, { name: 'predH2', type: 'number' },
+  ] };
+const articleBanners = { ...reusableBlocks, name: 'bannery-clanku', label: 'Bannery v článcích', path: 'nastaveni/bannery.json' };
+const settings = { name: 'nastaveni', label: 'Nastavení', type: 'group', items: [reusableBlocks, articleBanners] };
 const legacyConfig = YAML.parse(readFileSync(new URL('./fixtures/kesek-legacy.pages.yml', import.meta.url), 'utf8'));
 const templateGroup = legacyConfig.content.find(item => item.name === 'stranky');
-const config = YAML.stringify({ settings: { cache: false, content: { merge: true } }, content: [...schemas, page, emptyPageCollection, category, templateGroup],
+const config = YAML.stringify({ settings: { cache: false, content: { merge: true } }, content: [...schemas, page, emptyPageCollection, category, templateGroup, settings],
   media: { label: 'Média', input: 'media', output: '/media', extensions: ['png'] },
   actions: [{ name: 'publish', label: 'Publish', workflow: 'publikovat.yml' }] });
 const pilotNavigationPath = 'nastaveni/navigace.json';
@@ -75,7 +82,9 @@ const seed = {
   [localizedPaths.en]: frontmatter({ title: 'Original case study', status: 'published',
     translation_key: 'paired-example', published_at: publishedAt, custom_source: 'en-original' }, 'English text before editing.'),
   [pagePath]: JSON.stringify({ title: 'Kontakt', description: 'Kde nás najdete', status: 'published',
-    published_at: publishedAt, body: 'Otevřeno máme každý všední den.' }),
+    page_id: 'd4eae6d9-0630-417e-9af0-42e3533570fe', published_at: publishedAt, body: 'Otevřeno máme každý všední den.' }),
+  [reusableBlocks.path]: JSON.stringify([{ id: 'oteviraci-doba', nazev: 'Otevírací doba', text: '**Všední dny**', jazyk: 'cs' }]),
+  [articleBanners.path]: JSON.stringify([{ id: 'rezervace', nazev: 'Rezervace', jazyk: 'cs', aktivni: true, predH2: 2 }]),
   'kategorie/cs/kava.md': frontmatter({ title: 'Káva' }, ''),
 };
 const oid = (buffer) => createHash('sha1')
@@ -165,6 +174,12 @@ export function installProviderFixture({ origin, trace, legacy, pilot }) {
         return error(404, 'Not Found');
       }
       if (role === 'outsider') return error(404, 'Not Found');
+      if (method === 'GET' && path.startsWith(repoPath + '/git/blobs/')) {
+        const sha = path.slice(repoPath.length + '/git/blobs/'.length);
+        const bytes = [...files.values()].find(content => oid(content) === sha);
+        if (!bytes) return error(404, 'Blob not found');
+        return Response.json({ sha, size: bytes.length, encoding: 'base64', content: bytes.toString('base64') });
+      }
       if (path.startsWith(repoPath + '/contents/')) {
         const file = path.slice(repoPath.length + '/contents/'.length);
         const previous = files.get(file);
@@ -247,6 +262,11 @@ export function installProviderFixture({ origin, trace, legacy, pilot }) {
       }
       log({ type: 'signed-receipt', path: receipt.path, revision: receipt.revision });
       const published = publishedFiles.get(receipt.path);
+      if (published && receipt.revision === revision(file) && receipt.revision === revision(published)) {
+        const saved = receipt.path.endsWith('.json') ? JSON.parse(file.toString()) : YAML.parse(file.toString().split('---')[1]);
+        if (saved.status === 'draft') return Response.json({ state: 'draft', publicUrl: null, previewUrl: null });
+        if (saved.visibility === 'private') return Response.json({ state: 'archived', publicUrl: null, previewUrl: null });
+      }
       const live = receipt.path !== longArticlePath && published && receipt.revision === revision(file) && receipt.revision === revision(published);
       return Response.json({ state: live ? 'live' : 'pending', publishedAt: live ? publishedAt : null,
         previewUrl: null, publicUrl: live ? 'https://quality.example.test/' + receipt.path.replace(/\.md$/, '/') : null });

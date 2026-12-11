@@ -14,18 +14,18 @@ export function McpConnector() {
     try { await navigator.clipboard.writeText(MCP_URL); setCopied(true); setCopyError(false); }
     catch { setCopyError(true); }
   }
-  return <section className="rounded-xl border bg-card" aria-labelledby="mcp-title">
-    <div className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-3 gap-y-2 p-4 sm:grid-cols-[auto_minmax(0,1fr)_auto]">
+  return <section className="cms-mcp cms-overview-wide" aria-labelledby="mcp-title">
+    <div className="cms-mcp-main">
       <span className="grid size-9 shrink-0 place-items-center rounded-lg border bg-[var(--cms-control)] text-muted-foreground"><Plug aria-hidden className="size-4" /></span>
       <div className="min-w-0">
         <h2 id="mcp-title" className="font-semibold">{t("MCP konektor", "MCP connector")}</h2>
         <p className="text-sm text-muted-foreground">{t("Spravujte web z ChatGPT nebo Claude.", "Manage your website from ChatGPT or Claude.")}</p>
       </div>
-      <Button type="button" variant="outline" className="col-start-2 h-10 justify-self-start sm:col-start-3" onClick={() => void copy()}>{copied ? <Check aria-hidden /> : <Copy aria-hidden />}{copied ? t("Zkopírováno", "Copied") : t("Kopírovat adresu", "Copy address")}</Button>
+      <Button type="button" variant="outline" className="cms-mcp-copy" onClick={() => void copy()}>{copied ? <Check aria-hidden /> : <Copy aria-hidden />}{copied ? t("Zkopírováno", "Copied") : t("Kopírovat adresu", "Copy address")}</Button>
     </div>
     {copyError && <p role="status" className="px-4 pb-3 text-sm text-muted-foreground">{t("Adresu zkopírujte ručně z postupu níže.", "Copy the address manually from the instructions below.")}</p>}
     <details className="border-t px-4 py-3 text-sm">
-      <summary className="cursor-pointer text-muted-foreground">{t("Adresa a postup připojení", "Address and setup")}</summary>
+      <summary className="cursor-pointer font-semibold text-muted-foreground">{t("Adresa a postup připojení", "Address and setup")}</summary>
       <code className="mt-3 block wrap-anywhere">{MCP_URL}</code>
       <ol className="mt-3 list-decimal space-y-1 pl-5">
         <li>{t("Přidejte vlastní MCP server v nastavení své AI aplikace.", "Add a custom MCP server in your AI app settings.")}</li>
@@ -38,14 +38,14 @@ export function McpConnector() {
 
 export function ManagementGuide({ articlesHref, pagesHref }: { articlesHref?: string; pagesHref?: string }) {
   const { t } = useLanguage();
-  return <section className="cms-well" aria-labelledby="manage-title">
-    <article className="cms-panel space-y-3.5 p-4 sm:p-5">
+  return <section className="cms-well cms-overview-wide" aria-labelledby="manage-title">
+    <article className="cms-panel cms-overview-panel space-y-3.5">
       <h2 id="manage-title" className="font-semibold">{t("Jak web spravovat", "How to manage your website")}</h2>
       <p className="text-[13px] text-muted-foreground">{t("Obsah upravujte v redakci. Větší změny, nové stránky a dotazy můžete zadat botovi.", "Edit content in the CMS. Ask the bot for larger changes, new pages or help.")}</p>
       <div className="flex flex-wrap gap-2">
-        {articlesHref && <Button asChild variant="outline" className="h-10"><Link href={articlesHref}><Newspaper aria-hidden />{t("Články", "Articles")}</Link></Button>}
-        {pagesHref && <Button asChild variant="outline" className="h-10"><Link href={pagesHref}><FileText aria-hidden />{t("Stránky", "Pages")}</Link></Button>}
-        <Button type="button" variant="outline" className="h-10" onClick={() => window.dispatchEvent(new CustomEvent("webs-open-chat"))}>
+        {articlesHref && <Button asChild variant="outline"><Link href={articlesHref}><Newspaper aria-hidden />{t("Články", "Articles")}</Link></Button>}
+        {pagesHref && <Button asChild variant="outline"><Link href={pagesHref}><FileText aria-hidden />{t("Stránky", "Pages")}</Link></Button>}
+        <Button type="button" variant="outline" onClick={() => window.dispatchEvent(new CustomEvent("webs-open-chat"))}>
           <MessageCircle aria-hidden />{t("Napsat botovi", "Message the bot")}
         </Button>
       </div>

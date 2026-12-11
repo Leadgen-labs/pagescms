@@ -33,7 +33,6 @@ import type { ApiSuccess, EntryData, EntryHistoryItem, FileSaveData } from "@/ty
 import type { Field } from "@/types/field";
 import { EntryForm } from "./entry-form";
 import { ContentEntryHeader } from "./content-entry-header";
-import { isNarrowEntry } from "./entry-settings";
 import { VisualPageEntry } from "@/components/webs/visual-page-entry";
 import { isVisualPage } from "@/lib/webs/visual-page";
 import { openAnnotations, websiteUrl } from "@/lib/webs/site-navigation";
@@ -79,7 +78,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Skeleton } from "@/components/ui/skeleton"
 import { toast } from "@/components/localized-toast";
-import { ArrowUpRight, CalendarDays, ChevronDown, EllipsisVertical, Eye, History, Lock, LockOpen, MessageSquare, Save, Settings2 } from "lucide-react";
+import { ArrowUpRight, CalendarDays, ChevronDown, EllipsisVertical, Eye, History, Lock, LockOpen, MessageSquare, Save } from "lucide-react";
 import useSWR, { useSWRConfig } from "swr";
 
 type LintView = {
@@ -143,14 +142,12 @@ function StandardEntry({
   const previewButton = useRef<HTMLButtonElement>(null);
   const saveOptionsButton = useRef<HTMLButtonElement>(null);
   const publishButton = useRef<HTMLButtonElement>(null);
-  const settingsButton = useRef<HTMLAnchorElement>(null);
   const dateButton = useRef<HTMLButtonElement>(null);
   const publicationTrigger = useRef<HTMLButtonElement | null>(null);
   const [articleError, setArticleError] = useState<string | null>(null);
   const [articlePreview, setArticlePreview] = useState<Record<string, unknown> | null>(null);
   const [articleDialog, setArticleDialog] = useState<"publish" | "schedule" | "withdraw" | null>(null);
   const [visibilitySelection, setPrivateSelection] = useState(false);
-  const [settingsOpen, setSettingsOpen] = useState(false);
   const { mutate } = useSWRConfig();
 
   const router = useRouter();
@@ -867,34 +864,34 @@ function StandardEntry({
     </div>
   ), [backHref, breadcrumbNode, displayTitle, headerMeta, standardActions, templateLocale, title]);
 
-  const articleHeader = useMemo(() => (
-    <ContentEntryHeader backHref={backHref}
+  const articleHeader = useMemo(() => {
+    const moreLabel = isPage ? t("Další akce stránky", "More page actions") : t("Další akce článku", "More article actions");
+    const moreButton = <Button type="button" variant="ghost" size="icon" disabled={isBusy} aria-label={moreLabel}><EllipsisVertical aria-hidden="true" className="rotate-90" /></Button>;
+    const moreItems = <>
+      {path && historyData && !isLoading && <EntryHistorySubmenu path={path} history={historyData} />}
+      <DropdownMenuItem onSelect={() => openAnnotations(annotationPath)}><MessageSquare aria-hidden="true" />{t("Anotace", "Annotations")}</DropdownMenuItem>
+      {savedPreviewUrl && <DropdownMenuItem asChild>
+        <a href={savedPreviewUrl} target="_blank" rel="noreferrer"><ArrowUpRight aria-hidden="true" />{t("Uložená verze", "Saved version")}</a>
+      </DropdownMenuItem>}
+      <DropdownMenuItem asChild className="min-[851px]:hidden">
+        <a href="#article-details" onClick={event => {
+          event.preventDefault();
+          requestAnimationFrame(() => document.getElementById("article-details")?.focus());
+        }}>{t("Nastavení", "Settings")}</a>
+      </DropdownMenuItem>
+    </>;
+    return <ContentEntryHeader backHref={backHref} splitDraft={!isPage && !isPublishedArticle && !isScheduledArticle}
       title={path ? String(entry?.contentObject?.title || getFileName(path)) : isPage ? t("Nová stránka", "New page") : t("Nový článek", "New article")}
       marker={<span aria-hidden="true" className={isScheduledArticle ? "size-2 shrink-0 rounded-full bg-amber-500" : isPublishedArticle ? "size-2 shrink-0 rounded-full bg-emerald-500" : "size-2 shrink-0 rounded-full bg-muted-foreground/50"} />}>
       {!error && !isCreationBlocked && (
         <>
-          <Button type="button" variant="outline" onClick={() => openAnnotations(annotationPath)}>
-            <MessageSquare aria-hidden="true" />{t("Anotace", "Annotations")}
-          </Button>
-          <Button asChild variant="ghost" size="icon" className="md:hidden" aria-label={isPage ? t("Nastavení stránky", "Page settings") : t("Nastavení článku", "Article settings")}>
-            <a href="#article-details" ref={settingsButton} onClick={(event) => {
-              if (isNarrowEntry()) { event.preventDefault(); setSettingsOpen(true); }
-              else document.getElementById("article-details")?.focus();
-            }}><Settings2 aria-hidden="true" /></a>
-          </Button>
-          {path && sha && (
+          {path && sha ? (
             <FileOptions path={path} sha={sha} type="collection" name={name} canDelete={!articleDirty && canDelete} canRename={!articleDirty && canRename}
-              extraActions={<>
-                {historyData && !isLoading && <EntryHistorySubmenu path={path} history={historyData} />}
-                {savedPreviewUrl && <DropdownMenuItem asChild>
-                  <a href={savedPreviewUrl} target="_blank" rel="noreferrer"><ArrowUpRight aria-hidden="true" />{t("Uložená verze", "Saved version")}</a>
-                </DropdownMenuItem>}
-              </>}
-              onDelete={handleDelete} onRename={handleRename}>
-              <Button type="button" variant="ghost" size="icon" disabled={isBusy}
-                aria-label={isPage ? t("Další akce stránky", "More page actions") : t("Další akce článku", "More article actions")}><EllipsisVertical aria-hidden="true" className="rotate-90" /></Button>
-            </FileOptions>
-          )}
+              extraActions={moreItems} onDelete={handleDelete} onRename={handleRename}>{moreButton}</FileOptions>
+          ) : <DropdownMenu>
+            <DropdownMenuTrigger asChild>{moreButton}</DropdownMenuTrigger>
+            <DropdownMenuContent align="end">{moreItems}</DropdownMenuContent>
+          </DropdownMenu>}
           {!isPage && !isPublishedArticle && !isScheduledArticle && <Button type="button" variant="outline" disabled={isBusy || Boolean(path && !articleDirty)} onClick={() => requestArticleAction("draft")}>
             {t("Uložit koncept", "Save draft")}
           </Button>}
@@ -924,7 +921,7 @@ function StandardEntry({
         </>
       )}
     </ContentEntryHeader>
-  ), [annotationPath, articleDirty, backHref, canDelete, canRename, canSetPrivate, entry, error, handleDelete, handleRename, historyData, isPage,
+  }, [annotationPath, articleDirty, backHref, canDelete, canRename, canSetPrivate, entry, error, handleDelete, handleRename, historyData, isPage,
     canSchedule, futurePublication, isBusy, isCreationBlocked, isLoading, isPublishedArticle, isScheduledArticle, name, path, privateSelection, requestArticleAction, savedPreviewUrl, sha, t]);
 
   useRepoHeader({ header: isArticle ? articleHeader : headerNode, ownsActions: isArticle });
@@ -1097,19 +1094,16 @@ function StandardEntry({
           locale: editorial?.locale ?? "cs",
           page: isPage,
           onVisibilityChange: setPrivateSelection,
-          settingsOpen,
-          onSettingsOpenChange: setSettingsOpen,
-          returnSettingsFocus: () => { if (!articleDialog) settingsButton.current?.focus(); },
           address: articleAddress,
           onPreview: (values) => { setArticleError(null); setArticlePreview(values); },
           onPublishAttempt: () => setArticleDialog(null),
           onPreparationError: (error) => setArticleError(error instanceof Error ? error.message : t("Obsah se nepodařilo připravit.", "Could not prepare the content.")),
-          previewActions: <div className="flex flex-wrap gap-2">
-            <Button ref={previewButton} type="button" size="sm" variant="outline" className={publicPage ? "flex-1" : undefined} disabled={isBusy} onClick={() => requestArticleAction("preview")}>
+          previewActions: <div className="cms-editor-links" data-editor-links>
+            <Button ref={previewButton} type="button" size="sm" variant="outline" disabled={isBusy} onClick={() => requestArticleAction("preview")}>
               <Eye aria-hidden="true" />{t("Náhled", "Preview")}
             </Button>
-            {publicPage && <Button asChild size="sm" variant="outline" className="flex-1">
-              <a href={publicPage.href} target="_blank" rel="noreferrer"><ArrowUpRight aria-hidden="true" />{isPage ? t("Otevřít web", "Visit URL") : t("Zobrazit článek", "View article")}</a>
+            {publicPage && <Button asChild size="sm" variant="outline">
+              <a href={publicPage.href} target="_blank" rel="noreferrer"><ArrowUpRight aria-hidden="true" />{t("Otevřít web", "Open website")}</a>
             </Button>}
           </div>,
           status: <ArticleStatus receipt={publication.receipt} revision={revision} configuredStatus={savedArticleStatus} privateEntry={isPrivateEntry}
@@ -1126,7 +1120,7 @@ function StandardEntry({
             <span className="text-sm font-medium" id="entry-date-label">{t("Datum", "Date")}</span>
             {canSchedule ? <Button ref={dateButton} type="button" size="sm" variant="outline" disabled={isBusy}
               className="w-full justify-start font-normal tabular-nums" aria-labelledby="entry-date-label entry-date-value"
-              onClick={() => { setSettingsOpen(false); setArticleDialog("schedule"); }}>
+              onClick={() => setArticleDialog("schedule")}>
               <CalendarDays aria-hidden="true" className="text-muted-foreground" />
               <span id="entry-date-value">{formattedDate || <span className="sr-only">{t("Naplánovat", "Schedule")}</span>}</span>
             </Button> : <div className="flex h-8 items-center gap-2 rounded-md border px-2.5 text-xs tabular-nums">
@@ -1136,7 +1130,7 @@ function StandardEntry({
         } : undefined}
       />;
 
-  if (!isArticle) return templateLocale ? <div className="@container/article mx-auto min-w-0 max-w-[1160px]">
+  if (!isArticle) return templateLocale ? <div className="cms-template-editor min-w-0">
     {editorForm}
     {leaveConfirmation}
   </div> : editorForm;
@@ -1165,7 +1159,7 @@ function StandardEntry({
           returnFocus={() => {
             const target = publicationTrigger.current ?? (articleDialog === "withdraw" ? saveOptionsButton.current : articleDialog === "schedule" ? dateButton.current : publishButton.current);
             publicationTrigger.current = null;
-            (target?.getClientRects().length && !target.disabled ? target : articleDialog === "schedule" && isNarrowEntry() ? settingsButton.current : saveOptionsButton.current)?.focus();
+            (target?.getClientRects().length && !target.disabled ? target : saveOptionsButton.current)?.focus();
           }}
         />
       )}

@@ -13,7 +13,11 @@ const setTextareaHeight = (element: HTMLTextAreaElement) => {
 const Textarea = React.forwardRef<HTMLTextAreaElement, React.ComponentProps<"textarea">>(
   ({ className, onInput, style, ...props }, ref) => {
     const innerRef = React.useRef<HTMLTextAreaElement>(null)
-    const shouldAutosize = React.useMemo(() => !supportsFieldSizing(), [])
+    const [shouldAutosize, setShouldAutosize] = React.useState(false)
+
+    React.useEffect(() => {
+      setShouldAutosize(!supportsFieldSizing())
+    }, [])
 
     React.useImperativeHandle(ref, () => innerRef.current as HTMLTextAreaElement, [])
 

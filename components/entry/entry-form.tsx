@@ -5,7 +5,6 @@ import { UiText } from "@/components/ui-text";
 import { useLanguage } from "@/contexts/language-context";
 import type { ArticleAction } from "./article-workflow";
 import { ArticleWritingSurface } from "./article-writing-surface";
-import { EntrySettings } from "./entry-settings";
 import {
   memo,
   useState,
@@ -96,9 +95,6 @@ import {
   ChevronsUpDown,
   ChevronRight,
   CircleHelp,
-  ImageIcon,
-  Link2,
-  Tags,
 } from "lucide-react";
 import { toast } from "@/components/localized-toast";
 import { interpolate } from "@/lib/schema";
@@ -976,7 +972,7 @@ const SingleField = ({
         name={fieldName}
         control={control}
         render={({ field: rhfManagedFieldProps }) => (
-          <FormItem>
+          <FormItem data-writing-field={articleWriting ? field.name : undefined}>
             {shouldShowFieldMeta && (
               <div className={cn("flex items-center justify-between min-h-6 gap-x-2", articleWriting && "flex-wrap gap-y-1")}>
                 <div className="flex items-center gap-x-2 min-w-0">
@@ -1114,9 +1110,6 @@ const EntryForm = ({
     status?: React.ReactNode;
     page?: boolean;
     onVisibilityChange?: (privateEntry: boolean) => void;
-    settingsOpen?: boolean;
-    onSettingsOpenChange?: (open: boolean) => void;
-    returnSettingsFocus?: () => void;
   };
 }) => {
   const ui = useUi();
@@ -1259,6 +1252,11 @@ const EntryForm = ({
       const action: ArticleAction | undefined = intent === "publish"
         ? { kind: "publish", date: submitter?.dataset.articleDate || undefined }
         : intent === "draft" || intent === "withdraw" ? { kind: intent } : undefined;
+      // The workflow owns this hidden field. A new entry has no saved status
+      // yet, including in repositories that require it without a default.
+      if (article && action && fields.some(field => field.name === "status")) {
+        form.setValue("status", action.kind === "publish" ? "published" : "draft");
+      }
       await form.handleSubmit(() => onSubmit(form.getValues(), action), handleError)(event);
     } catch (error) {
       if (article) article.onPreparationError(error);
@@ -1277,9 +1275,9 @@ const EntryForm = ({
     </div>
   );
   const sections = [
-    { names: ["image", "image_alt"], icon: ImageIcon, label: t("Úvodní fotka", "Cover image") },
-    { names: ["tags"], icon: Tags, label: t("Štítky", "Tags") },
-    { names: ["sources"], icon: Link2, label: t("Zdroje", "Sources") },
+    { names: ["image", "image_alt"], label: t("Úvodní fotka", "Cover image") },
+    { names: ["tags"], label: t("Štítky", "Tags") },
+    { names: ["sources"], label: t("Zdroje", "Sources") },
   ];
   const writingNames = ["title", "description", "body"];
   const seoNames = ["seo_title", "seo_description", "keyword", "og_image"];
@@ -1297,84 +1295,72 @@ const EntryForm = ({
         id="entry-form"
         onSubmit={handleFormSubmit}
         noValidate={editorial}
-        className={cn("grid w-full items-start", article ? "mx-auto min-w-0 gap-4 @min-[740px]/article:grid-cols-[minmax(0,1fr)_minmax(232px,27%)] @min-[980px]/article:gap-6" : templatePage ? "min-w-0 max-w-screen-md" : "mx-auto max-w-screen-md gap-6")}
+        className={cn("w-full min-w-0", article ? "cms-editor-form" : templatePage ? "grid items-start" : "mx-auto grid max-w-screen-md items-start gap-6")}
         inert={article?.busy || undefined}
       >
         {article ? (
           <>
-            {seoFields.length > 0 && <div role="group" aria-label={t("Zobrazení editoru", "Editor sections")} className="col-span-full flex gap-4 border-b">
-              <button type="button" aria-pressed={!showingSeo} onClick={() => setEditorSection("content")}
-                className={cn("-mb-px border-b px-1.5 py-2 text-sm", !showingSeo ? "border-foreground font-medium" : "border-transparent text-muted-foreground hover:text-foreground")}>{t("Obsah", "Content")}</button>
-              <button type="button" aria-pressed={showingSeo} onClick={() => setEditorSection("seo")}
-                className={cn("-mb-px border-b px-1.5 py-2 text-sm", showingSeo ? "border-foreground font-medium" : "border-transparent text-muted-foreground hover:text-foreground")}>{t("SEO", "SEO")}</button>
+            {seoFields.length > 0 && <div role="group" aria-label={t("Zobrazení editoru", "Editor sections")} className="cms-tabs" data-editor-tabs>
+              <button type="button" aria-pressed={!showingSeo} onClick={() => setEditorSection("content")}>{t("Obsah", "Content")}</button>
+              <button type="button" aria-pressed={showingSeo} onClick={() => setEditorSection("seo")}>{t("SEO", "SEO")}</button>
             </div>}
-            <div className="min-w-0">
+            <div className="cms-editor-grid" data-page-editor={article.page || undefined}>
+            <div className="cms-editor-rail">
+              {article.previewActions}
+              {article.status && <div className="cms-editor-status" data-editor-status>{article.status}</div>}
+            </div>
+            <div className="cms-editor-content">
               <div hidden={showingSeo} data-editor-section="content" className="cms-well">
-                <h2 className="cms-section-label px-3 py-2">{t("Hlavní obsah", "Main content")}</h2>
+                <h2 className="cms-section-label cms-editor-label">{t("Hlavní obsah", "Main content")}</h2>
                 <ArticleWritingSurface locale={article.locale} page={article.page}>
                   {render(namedFields(["title"]))}
-                  {render(namedFields(["description"]))}
+                  {!article.page && render(namedFields(["description"]))}
                   {render(namedFields(["body"]))}
+                  {sections.filter(({ names }) => names[0] === "sources").map(({ names, label }) => {
+                    const items = namedFields(names).filter(field => !field.hidden);
+                    return items.length > 0 && <details key={names[0]} className="cms-editor-disclosure"><summary>{label}</summary><div>{render(items)}</div></details>;
+                  })}
                 </ArticleWritingSurface>
               </div>
               {seoFields.length > 0 && <div hidden={!showingSeo} data-editor-section="seo" className="cms-well">
-                <h2 className="cms-section-label px-3 py-2">{t("SEO a sdílení", "SEO and sharing")}</h2>
+                <h2 className="cms-section-label cms-editor-label">{t("SEO a sdílení", "SEO and sharing")}</h2>
                 <div className="cms-panel space-y-5 p-4 sm:p-5">{render(seoFields)}{shareImage && <SharePreview field={shareImage} />}</div>
               </div>}
             </div>
-            <div className="min-w-0 space-y-3.5 @min-[980px]/article:sticky @min-[980px]/article:top-28">
-            {article.previewActions}
-            {article.status && <div className="rounded-xl bg-muted px-3 py-1">{article.status}</div>}
-            <EntrySettings open={article.settingsOpen ?? false} onOpenChange={article.onSettingsOpenChange ?? (() => {})} returnFocus={article.returnSettingsFocus}>
-            <div className="cms-well">
-            <aside id="article-details" tabIndex={-1} className="cms-panel scroll-mt-32 divide-y overflow-clip text-card-foreground focus-visible:outline-2 focus-visible:outline-ring" aria-labelledby="article-details-title">
-              <h2 id="article-details-title" className="sr-only">{t("Nastavení", "Settings")}</h2>
-              {(visibilityFields.length > 0 || article.dateControl || namedFields([...metadataNames]).length > 0) && (article.page ? <div className="min-w-0 space-y-4 p-3.5">
-                {render(visibilityFields)}{article.dateControl}{render(namedFields([...metadataNames]))}
-              </div> : <details className="group/article-detail min-w-0">
-                <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 px-3.5 py-2 text-sm font-medium hover:bg-muted/40">
-                  {t("Kategorie, autor a datum", "Category, author and date")}<ChevronRight aria-hidden="true" className="size-4 shrink-0 text-muted-foreground group-open/article-detail:rotate-90" />
-                </summary>
-                <div className="min-w-0 space-y-4 px-3.5 pb-4 pt-1">{render(namedFields([...metadataNames]))}{render(visibilityFields)}{article.dateControl}</div>
-              </details>)}
-              {(filename || article.address || otherFields.length > 0) && <details className="group/article-detail min-w-0">
-                <summary className="flex min-h-10 cursor-pointer list-none items-center justify-between gap-2 px-3.5 py-2 text-sm font-medium hover:bg-muted/40">
-                  {t("Další pole", "More fields")}<ChevronRight aria-hidden="true" className="size-4 shrink-0 text-muted-foreground group-open/article-detail:rotate-90" />
-                </summary>
-                <div className="min-w-0 space-y-4 px-3.5 pb-4 pt-1">
-                  {filename}
-                  {article.page && filename && <code className="text-xs text-muted-foreground">{"/stranka/"}</code>}
-                  {!filename && article.address && <div className="space-y-1">
-                    <p className="text-sm font-medium">{t("Adresa", "Address")}</p>
-                    <code className="block text-xs wrap-anywhere text-primary">{article.address}</code>
-                  </div>}
-                  {render(otherFields)}
-                </div>
-              </details>}
-              {sections.map(({ names, icon: Icon, label }) => {
-                const items = namedFields(names).filter((field) => !field.hidden);
-                return items.length > 0 && (
-                  <details key={names[0]} className="group/article-detail min-w-0">
-                    <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 px-3.5 py-2.5 text-sm font-medium hover:bg-muted/40 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring sm:px-4">
-                      <Icon aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
-                      <span className="flex-1">{label}</span>
-                      <ChevronRight aria-hidden="true" className="size-4 shrink-0 text-muted-foreground group-open/article-detail:rotate-90" />
-                    </summary>
-                    <div className="min-w-0 space-y-4 px-3.5 pb-4 pt-1 sm:px-4">
-                      {names[0] === "tags" && items[0].description && <p className="text-sm text-muted-foreground">{items[0].description}</p>}
-                      {render(names[0] === "tags" ? items.map((field) => ({ ...field, description: undefined })) : items)}
-                    </div>
-                  </details>
-                );
-              })}
-            </aside>
+            <div id="article-details" tabIndex={-1} data-editor-metadata className="cms-well cms-editor-details scroll-mt-32 focus-visible:outline-2 focus-visible:outline-ring">
+              <aside className="cms-panel" aria-labelledby="article-details-title">
+                <h2 id="article-details-title" className="sr-only">{t("Nastavení", "Settings")}</h2>
+                {article.page && (filename || article.address) && <div className="cms-editor-address">{filename || <div className="space-y-1">
+                  <p className="text-sm font-medium">{t("Adresa", "Address")}</p>
+                  <code className="block text-xs wrap-anywhere text-primary">{article.address}</code>
+                </div>}{filename && <code className="text-xs text-muted-foreground">{"/stranka/"}</code>}</div>}
+                {(visibilityFields.length > 0 || article.dateControl || namedFields([...metadataNames]).length > 0) && <details className="cms-editor-disclosure">
+                  <summary>{article.page ? t("Viditelnost, autor a datum", "Visibility, author and date") : t("Kategorie, autor a datum", "Category, author and date")}</summary>
+                  <div>{render(visibilityFields)}{render(namedFields([...metadataNames]))}{article.dateControl}</div>
+                </details>}
+                {((article.page ? namedFields(["description"]).some(field => !field.hidden) : filename || article.address) || otherFields.length > 0 || sections.some(({ names }) => names[0] !== "sources" && namedFields(names).some(field => !field.hidden))) && <details className="cms-editor-disclosure">
+                  <summary>{t("Další pole", "More fields")}</summary>
+                  <div>
+                    {!article.page && filename}
+                    {!article.page && !filename && article.address && <div className="space-y-1">
+                      <p className="text-sm font-medium">{t("Adresa", "Address")}</p>
+                      <code className="block text-xs wrap-anywhere text-primary">{article.address}</code>
+                    </div>}
+                    {article.page && render(namedFields(["description"]))}
+                    {render(otherFields)}
+                    {sections.filter(({ names }) => names[0] !== "sources").map(({ names, label }) => {
+                      const items = namedFields(names).filter(field => !field.hidden);
+                      return items.length > 0 && <div key={names[0]} aria-label={label} className="space-y-3">{render(items)}</div>;
+                    })}
+                  </div>
+                </details>}
+              </aside>
             </div>
-            </EntrySettings>
             </div>
           </>
         ) : templatePage ? (
           <section data-editor-section="content" className="cms-well min-w-0">
-            <h2 className="cms-section-label px-3 py-2">{t("Hlavní obsah", "Main content")}</h2>
+            <h2 className="cms-section-label cms-editor-label">{t("Hlavní obsah", "Main content")}</h2>
             <div className="cms-panel space-y-5 p-4 sm:p-5">{render(fields)}</div>
           </section>
         ) : (

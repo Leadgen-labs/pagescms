@@ -7,6 +7,7 @@ export type ArticleCollectionEntry = {
   sha?: string;
   fields?: Record<string, unknown>;
   templateHref?: string;
+  templateAddress?: string;
 };
 
 export type ArticleFilter = "all" | "draft" | "private" | "scheduled" | "published" | "undated";
@@ -28,7 +29,7 @@ function readArticle(entry: ArticleCollectionEntry, now: string) {
   return {
     ...entry,
     title: typeof title === "string" && title.trim() ? title.trim() : entry.name,
-    slug: entry.templateHref ? entry.path : entry.type === "file" ? contentSlug(entry.path) : "",
+    slug: entry.templateHref ? entry.templateAddress ?? entry.path : entry.type === "file" ? contentSlug(entry.path) : "",
     publishedAt,
     status,
   };
@@ -62,7 +63,7 @@ export function selectArticleRows(
 
   const visible = rows.filter((row) => (
     (filter === "all" || (row.type === "file" && row.status === filter)) &&
-    (!needle || searchText(`${row.title} ${row.slug} ${row.name}`, locale).includes(needle))
+    (!needle || searchText(`${row.title} ${row.slug} ${row.name} ${row.templateHref ? row.path : ""}`, locale).includes(needle))
   ));
   visible.sort((first, second) => {
     if (first.type !== second.type) return first.type === "dir" ? -1 : 1;

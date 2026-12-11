@@ -321,12 +321,15 @@ test('real CMS renders the Statamic interface across desktop and mobile', { time
     ['home', base, '[data-site-overview] h1', 'Kavárna U Mlýna'],
     ['articles', base + '/collection/blog-cs', '#articles-heading', 'Články'],
     ['editor', base + '/collection/blog-cs/edit/' + encodeURIComponent(localizedPaths.cs), '[data-editor-section="content"] h2', 'Hlavní obsah'],
+    ['draft', base + '/collection/blog-cs/edit/' + encodeURIComponent('blog/cs/koncept.md'), '[data-editor-section="content"] h2', 'Hlavní obsah'],
     ['pages', base + '/pages/cs', '#articles-heading', 'Stránky'],
     ['template', base + '/file/stranka-cs-kontakt', '[data-editor-section="content"] h2', 'Hlavní obsah'],
     ...(!legacy ? [
     ['page', base + '/collection/redakcni-stranky-cs/edit/' + encodeURIComponent(pagePath), '[data-editor-section="content"] h2', 'Hlavní obsah'],
     ['media', base + '/media/default', '.cms-page-heading', 'Média'],
+    ['blocks', base + '/file/opakovatelne-bloky', '.cms-page-heading', 'Opakovatelné bloky'],
     ['admin', '/admin/weby', '[data-cms-portfolio] h1', 'Portfolio webů'],
+    ['users', '/admin', '.cms-page-heading', 'Správa uživatelů'],
     ['login', '/sign-in', '[data-cms-login] h1', 'Přihlášení'],
     ] : []),
   ];
@@ -343,19 +346,21 @@ test('real CMS renders the Statamic interface across desktop and mobile', { time
       for (const [name, url, selector, title] of cases) {
         if (width === 1000 && name !== 'articles') continue;
         t.diagnostic(`Visual check: ${name} at ${width}px`);
-        if (name === 'admin' || name === 'login') await context.clearCookies();
-        if (name === 'admin') await context.addCookies(browserCookies(adminCookie));
+        if (name === 'admin' || name === 'users' || name === 'login') await context.clearCookies();
+        if (name === 'admin' || name === 'users') await context.addCookies(browserCookies(adminCookie));
         const result = await screen.goto(origin + url, { timeout: 90000, waitUntil: 'domcontentloaded' });
         assert.ok(result?.ok(), `${name}: HTTP ${result?.status()}`);
         await screen.locator(selector).filter({ hasText: title }).waitFor({ state: 'visible', timeout: 25000 });
         if (name === 'articles') {
           const row = screen.getByRole('row').filter({ hasText: longTitle });
-          await row.getByText('Zveřejněno', { exact: true }).filter({ visible: true }).waitFor();
-          await row.locator('time:visible').waitFor();
-          if (!legacy) await row.getByText(longAuthor, { exact: true }).filter({ visible: true }).waitFor();
+          const state = width <= 520 ? 'attached' : 'visible';
+          const onlyWhenShown = locator => width <= 520 ? locator.first() : locator.filter({ visible: true }).first();
+          await onlyWhenShown(row.getByText('Zveřejněno', { exact: true })).waitFor({ state });
+          await onlyWhenShown(row.locator('time')).waitFor({ state });
+          if (!legacy) await onlyWhenShown(row.getByText(longAuthor, { exact: true })).waitFor({ state });
           assert.equal(await screen.getByText('K vydání', { exact: true }).count(), 0);
           for (const label of ['Naplánováno', 'Koncept', 'Chybí datum', 'Soukromé']) {
-            await screen.locator('td').getByText(label, { exact: true }).filter({ visible: true }).first().waitFor();
+            await onlyWhenShown(screen.locator('td').getByText(label, { exact: true })).waitFor({ state });
           }
           const overflow = await row.evaluate(element => {
             const violations = [];
@@ -364,7 +369,7 @@ test('real CMS renders the Statamic interface across desktop and mobile', { time
               if (!rect.width) continue;
               const walker = document.createTreeWalker(cell, NodeFilter.SHOW_TEXT);
               while (walker.nextNode()) {
-                if (!walker.currentNode.textContent?.trim()) continue;
+                if (!walker.currentNode.textContent?.trim() || (innerWidth <= 520 && walker.currentNode.parentElement?.closest('.cms-list-secondary'))) continue;
                 const range = document.createRange();
                 range.selectNodeContents(walker.currentNode);
                 for (const ink of range.getClientRects()) {
@@ -380,27 +385,41 @@ test('real CMS renders the Statamic interface across desktop and mobile', { time
         }
         if (name === 'pages') {
           const list = screen.getByRole('table');
-          await list.getByRole('link', { name: 'Úvodní stránka' }).waitFor();
-          assert.equal(await list.locator('a[href*="/file/stranka-"]').count(), 6);
+          await list.getByRole('link', { name: 'Úvodní stránka', exact: true }).waitFor();
+          assert.equal(await list.locator('[data-list-field="title"] a[href*="/file/stranka-"]').count(), 6);
+          const home = list.getByRole('row').filter({ hasText: 'Úvodní stránka' });
+          await home.locator('code[title="/"]').first().waitFor({ state: 'attached' });
           const contact = list.getByRole('link', { name: 'Kontakt', exact: true });
-          const editorialContact = base + '/collection/redakcni-stranky-cs/edit/' + encodeURIComponent(pagePath);
-          if (!legacy) await contact.and(list.locator(`[href="${editorialContact}"]`)).waitFor();
-          assert.deepEqual((await contact.evaluateAll(links => links.map(link => link.getAttribute('href')))).sort(),
-            [base + '/file/stranka-cs-kontakt', ...(!legacy ? [editorialContact] : [])].sort());
+          const contactHrefs = [base + '/file/stranka-cs-kontakt', ...(!legacy
+            ? [base + '/collection/redakcni-stranky-cs/edit/' + encodeURIComponent(pagePath)] : [])];
+          for (const href of contactHrefs) await contact.and(screen.locator(`[href="${href}"]`)).waitFor();
+          assert.deepEqual((await contact.evaluateAll(links => links.map(link => link.getAttribute('href')))).sort(), contactHrefs.sort());
           assert.equal(await screen.getByRole('link', { name: 'Nová stránka', exact: true }).count(), legacy ? 0 : 1);
           assert.equal(await screen.getByRole('button', { name: 'Pevné stránky', exact: true }).count(), 0);
           if (width > 767) assert.equal(await screen.getByRole('link', { name: 'Stránky', exact: true }).getAttribute('href'), base + '/pages/cs');
         }
-        if (['template', 'editor', 'page'].includes(name)) {
+        if (['template', 'editor', 'draft', 'page'].includes(name)) {
           const header = screen.locator('.cms-context-bar');
           const back = header.getByRole('link', { name: 'Zpět na seznam' });
-          assert.equal(await back.getAttribute('href'), name === 'editor' ? base + '/collection/blog-cs' : base + '/pages/cs');
-          const annotations = header.getByRole('button', { name: 'Anotace', exact: true });
-          await annotations.waitFor();
+          assert.equal(await back.getAttribute('href'), ['editor', 'draft'].includes(name) ? base + '/collection/blog-cs' : base + '/pages/cs');
           if (width === 1440) {
-            await annotations.click();
+            if (name === 'template') await screen.locator('[data-template-tools]').getByRole('button', { name: 'Anotace', exact: true }).click();
+            else {
+              await header.getByRole('button', { name: /Další akce (?:článku|stránky)/ }).click();
+              await screen.getByRole('menuitem', { name: 'Anotace', exact: true }).click();
+            }
             await screen.getByRole('heading', { name: 'Anotace k náhledům' }).waitFor();
             await screen.keyboard.press('Escape');
+          }
+          if (name !== 'template' && width === 390) {
+            await screen.getByRole('button', { name: 'Náhled', exact: true }).click();
+            await screen.getByRole('heading', { name: name === 'page' ? 'Náhled stránky' : 'Náhled článku' }).waitFor();
+            await screen.keyboard.press('Escape');
+          }
+          if (name !== 'template' && await screen.getByRole('button', { name: 'SEO', exact: true }).count()) {
+            await screen.getByRole('button', { name: 'SEO', exact: true }).click();
+            await screen.locator('[data-editor-section="seo"]').waitFor({ state: 'visible' });
+            await screen.getByRole('button', { name: 'Obsah', exact: true }).click();
           }
           const websiteStyle = screen.getByRole('button', { name: 'Ve vzhledu webu', exact: true });
           if (name === 'template') {
@@ -416,16 +435,47 @@ test('real CMS renders the Statamic interface across desktop and mobile', { time
             }
           }
         }
+        if (name === 'draft') await screen.locator('[data-editor-status]').getByText('Koncept', { exact: true }).waitFor();
         if (name === 'media') await screen.getByText('kavarna.png', { exact: true }).waitFor();
+        if (name === 'blocks') {
+          const table = screen.getByRole('table');
+          await table.getByText('oteviraci-doba', { exact: true }).waitFor();
+          await table.getByText('Ruční vložení', { exact: true }).filter({ visible: true }).waitFor();
+          await screen.getByText('1 položka', { exact: true }).waitFor();
+          const order = await screen.evaluate(() => {
+            const heading = document.querySelector('.cms-page-heading');
+            const tabs = heading.closest('section').querySelector('.cms-tabs');
+            return heading.getBoundingClientRect().bottom <= tabs.getBoundingClientRect().top;
+          });
+          assert.ok(order, 'Block section title must precede tabs');
+        }
+        if (name === 'home') await screen.getByRole('heading', { name: 'Poptávky', exact: true }).waitFor();
+        // Keep screenshots focused on the product surface, not Next's dev-only overlay
+        // or the focus ring left behind by the dialog roundtrip above.
+        await screen.addStyleTag({ content: 'nextjs-portal { display: none !important }' });
+        await screen.evaluate(() => document.activeElement?.blur());
         await screen.evaluate(() => document.fonts.ready);
         const layout = await screen.evaluate(() => {
           const bar = document.querySelector('[data-cms-chrome]');
           const pane = document.querySelector('.cms-workspace');
-          const editor = document.querySelector('#entry-form');
+          const editor = document.querySelector('.cms-editor-grid');
+          const boxes = Object.fromEntries(Object.entries({
+            workspace: '.cms-workspace', sidebar: '.editorial-sidebar [data-slot="sidebar-content"]',
+            header: '[data-content-entry-header], .cms-title-row', headerActions: '.cms-entry-heading-actions, .cms-overview-actions',
+            tabs: '.cms-tabs', filters: '[data-collection-filters], [data-media-tools]', table: '.cms-table',
+            row: '.cms-table tbody tr', mcp: '.cms-mcp', guidance: '#manage-title',
+            editor: '.cms-editor-grid', editorContent: '[data-editor-section="content"]', editorLinks: '[data-editor-links]',
+            editorStatus: '[data-editor-status]', editorMetadata: '[data-editor-metadata]', toolbar: '.cms-writing-toolbar',
+          }).map(([name, selector]) => {
+            const rect = document.querySelector(selector)?.getBoundingClientRect();
+            return [name, rect && rect.width ? [rect.x, rect.y, rect.width, rect.height].map(Math.round) : null];
+          }));
+          const toolbar = document.querySelector('.cms-writing-toolbar');
+          const toolbarRows = toolbar ? new Set(Array.from(toolbar.children, el => Math.round((el.getBoundingClientRect().top + el.getBoundingClientRect().height / 2) / 4))).size : null;
           return { width: document.documentElement.scrollWidth,
             chrome: bar ? getComputedStyle(bar).backgroundColor : null,
             paneX: pane ? Math.round(pane.getBoundingClientRect().x) : null,
-            columns: editor ? getComputedStyle(editor).gridTemplateColumns.split(' ').length : null,
+            columns: editor ? getComputedStyle(editor).gridTemplateColumns.split(' ').length : null, boxes, toolbarRows,
           };
         });
         await screen.screenshot({ path: join(output, `${name}-${width}.png`), animations: 'disabled' });
@@ -434,7 +484,18 @@ test('real CMS renders the Statamic interface across desktop and mobile', { time
           assert.equal(layout.chrome, 'rgb(37, 37, 39)', `${name}: themed top bar`);
           assert.equal(layout.paneX, width > 767 ? 192 : 5, `${name}: workspace inset ${layout.paneX}px at ${width}px`);
         }
-        if (name === 'editor' || name === 'page') assert.equal(layout.columns, width > 767 ? 2 : 1);
+        if (['editor', 'draft', 'page'].includes(name)) {
+          assert.equal(layout.columns, width > 767 ? 2 : 1);
+          const { editorContent, editorLinks, editorStatus, editorMetadata, tabs } = layout.boxes;
+          assert.ok(!tabs || tabs[1] < editorLinks[1], 'section tabs precede preview controls');
+          if (width < 500) {
+            assert.ok(editorLinks[1] < editorStatus[1] && editorStatus[1] < editorContent[1] && editorContent[1] < editorMetadata[1]);
+            assert.ok(layout.toolbarRows <= 2, `${name}: ${layout.toolbarRows} formatting rows at ${width}px`);
+          } else {
+            assert.equal(editorContent[1], editorLinks[1], 'preview aligns with the top of the form');
+            assert.ok(editorContent[0] + editorContent[2] < editorLinks[0], 'preview and settings are in the right column');
+          }
+        }
         checks.push({ name, width, ...layout });
         if (legacy && name === 'template' && width === 320) {
           const field = screen.getByLabel('Text pod nadpisem');
@@ -478,6 +539,15 @@ test('real CMS renders the Statamic interface across desktop and mobile', { time
           assert.equal(await grid.getAttribute('aria-pressed'), 'true');
           await screen.getByText('kavarna.png', { exact: true }).waitFor();
         }
+        if (name === 'blocks' && width === 1440) {
+          assert.equal(await screen.getByRole('link', { name: 'Opakovatelné bloky', exact: true }).getAttribute('href'),
+            base + '/file/opakovatelne-bloky');
+          await screen.getByRole('button', { name: 'Otevírací doba' }).click();
+          await screen.getByRole('textbox', { name: 'Interní název' }).waitFor();
+          await screen.getByRole('button', { name: 'Zpět na seznam' }).click();
+          await screen.getByRole('link', { name: 'Bannery v článcích', exact: true }).click();
+          await screen.getByRole('table').getByText('Před 2. H2', { exact: true }).filter({ visible: true }).waitFor();
+        }
       }
       if (width === 1440) {
         await context.addCookies(browserCookies(authCookie));
@@ -489,6 +559,47 @@ test('real CMS renders the Statamic interface across desktop and mobile', { time
         await status.getByText('Ověřuje se…').waitFor();
         assert.equal(await status.getByText('Online', { exact: true }).count(), 0);
         assert.ok((await events()).some(event => event.type === 'signed-receipt' && event.path === longArticlePath));
+      }
+      if (width === 320 && !legacy) {
+          await context.addCookies(browserCookies(authCookie));
+          // Both schemas require a status without a default. Only the editor
+          // workflow can supply it, since the field isn't directly editable.
+          for (const [collection, path, title, action] of [
+            ['blog-cs', 'blog/cs/novy-testovaci-clanek.md', 'Nový testovací článek', 'draft'],
+            ['redakcni-stranky-cs', 'stranky/redakcni/cs/nova-testovaci-stranka.json', 'Nová testovací stránka', 'published'],
+          ]) {
+            await screen.goto(origin + base + '/collection/' + collection + '/new');
+            await screen.locator('[data-editor-section="content"]').getByRole('textbox', { name: /Nadpis/ }).fill(title);
+            await screen.locator('.tiptap[contenteditable="true"]').fill('Obsah nového záznamu.');
+            const write = screen.waitForResponse(response => response.request().method() === 'POST' &&
+              response.url().endsWith('/files/' + encodeURIComponent(path)));
+            if (action === 'draft') {
+              await screen.getByRole('button', { name: 'Uložit koncept', exact: true }).click();
+            } else {
+              await screen.getByRole('button', { name: 'Zveřejnit', exact: true }).click();
+              const dialog = screen.getByRole('dialog', { name: 'Zveřejnění' });
+              await dialog.getByRole('button', { name: 'Zveřejnit', exact: true }).click();
+            }
+            assert.equal((await write).status(), 200);
+            const saved = (await events()).find(event => event.type === 'write' && event.file === path);
+            assert.ok(saved, `written file ${path}`);
+            assert.equal(action === 'draft' ? YAML.parse(saved.text.split('---')[1]).status : JSON.parse(saved.text).status, action);
+            await screen.waitForURL(/\/edit\//);
+          }
+          const pageUrl = origin + base + '/collection/redakcni-stranky-cs/edit/' + encodeURIComponent(pagePath);
+          await screen.goto(pageUrl);
+          const title = screen.locator('[data-editor-section="content"]').getByRole('textbox', { name: /Nadpis/ });
+          assert.equal(await title.inputValue(), 'Kontakt');
+          await title.fill('Kontakt – aktualizováno');
+          const update = screen.waitForResponse(response => response.request().method() === 'POST' &&
+            response.url().endsWith('/files/' + encodeURIComponent(pagePath)));
+          await screen.getByRole('button', { name: 'Zveřejnit změny', exact: true }).click();
+          await screen.getByRole('dialog', { name: 'Zveřejnění' }).getByRole('button', { name: 'Zveřejnit změny', exact: true }).click();
+          assert.equal((await update).status(), 200);
+          const saved = (await events()).find(event => event.type === 'write' && event.file === pagePath);
+          assert.equal(JSON.parse(saved.text).page_id, 'd4eae6d9-0630-417e-9af0-42e3533570fe');
+          await screen.reload();
+          assert.equal(await title.inputValue(), 'Kontakt – aktualizováno');
       }
       await context.close();
     }
@@ -502,9 +613,10 @@ test('real CMS renders the Statamic interface across desktop and mobile', { time
       const screen = await context.newPage();
       await screen.goto(origin + base + '/collection/blog-cs/edit/' + encodeURIComponent(path));
       await screen.getByRole('button', { name: 'Uložit soukromě' }).waitFor();
-      assert.equal(await screen.locator('.cms-context-bar a[href^="https://quality.example.test"]').count(), 0);
+      assert.equal(await screen.locator('[data-editor-links] a[href^="https://quality.example.test"]').count(), 0);
       await screen.evaluate(() => window.addEventListener('webs-open-chat', event => { window.__privateAnnotationPath = event.detail.path ?? null; }));
-      await screen.locator('.cms-context-bar').getByRole('button', { name: 'Anotace', exact: true }).click();
+      await screen.locator('.cms-context-bar').getByRole('button', { name: 'Další akce článku' }).click();
+      await screen.getByRole('menuitem', { name: 'Anotace', exact: true }).click();
       assert.equal(await screen.evaluate(() => window.__privateAnnotationPath), null);
       await context.close();
     }

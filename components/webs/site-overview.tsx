@@ -10,7 +10,7 @@ import { ManagementGuide, McpConnector } from "@/components/webs/management-guid
 import { MobilutLaunch } from "@/components/webs/mobilut-launch";
 import { Button } from "@/components/ui/button";
 import { requestLabel, SiteChecklist, type SiteOverviewData } from "@/components/webs/site-checklist";
-import { ArrowUpRight, Eye, LayoutDashboard, MessageSquare, Plus, RefreshCw } from "lucide-react";
+import { ArrowUpRight, Eye, Inbox, LayoutDashboard, MessageSquare, Plus, RefreshCw } from "lucide-react";
 import { getRootActions } from "@/lib/actions";
 import { RepoActionButtons } from "@/components/repo/repo-action-buttons";
 import { internalProjectPath, publicProjectPath } from "@/lib/project-url";
@@ -52,7 +52,10 @@ export function SiteOverview({ checksOnly = false }: { checksOnly?: boolean } = 
   const blog = blogNames.includes("blog-"+contentLanguage) ? "blog-"+contentLanguage : blogNames[0];
   const blogSchema = blog && getSchemaByName(config?.object,blog);
   const canWrite = Boolean(blogSchema && resolveContentOperations({schema:blogSchema}).create);
-  const pages = pagesNames.includes("redakcni-stranky-"+contentLanguage) ? "redakcni-stranky-"+contentLanguage : pagesNames[0];
+  const inputNames = (config?.object.content ?? []) as { type: string; name: string }[];
+  const pageLocale = inputNames.some(item => item.type === "file" && item.name.startsWith("stranka-" + contentLanguage + "-")) || pagesNames.includes("redakcni-stranky-" + contentLanguage)
+    ? contentLanguage : pagesNames[0]?.slice(17);
+  const pagesPath = pageLocale && publicProjectPath(`${base}/pages/${pageLocale}`);
   const openChecks = site?.checks.filter(check => check.state !== "done") ?? [];
   const doneChecks = site?.checks.filter(check => check.state === "done") ?? [];
   const liveHref = websiteUrl(site?.links.site)?.href;
@@ -66,10 +69,10 @@ export function SiteOverview({ checksOnly = false }: { checksOnly?: boolean } = 
       {label:"GSC",href:site.links.gsc,tip:"Google Search Console"},
     ] : []),
   ].filter(link=>websiteUrl(link.href)) : [];
-  return <section lang={language} className="space-y-3.5 pb-12" data-site-overview>
-    <div className="cms-title-row">
+  return <section lang={language} className="cms-site-overview" data-site-overview data-checks-only={checksOnly || undefined}>
+    <div className="cms-title-row cms-overview-header">
       <h1 className="cms-page-heading"><LayoutDashboard aria-hidden />{checksOnly ? t("Stav webu", "Website status") : site?.name ?? t("Přehled webu", "Website overview")}</h1>
-      <div className="flex flex-wrap items-center gap-1.5">
+      <div className="cms-overview-actions">
         {!checksOnly && canWrite && <Button asChild size="sm"><Link href={publicProjectPath(`${base}/collection/${encodeURIComponent(blog)}/new`)}><Plus aria-hidden="true" />{t("Nový článek","New article")}</Link></Button>}
         {!checksOnly && config && republish.length > 0 && <RepoActionButtons actions={republish} owner={config.owner} repo={config.repo} refName={config.branch} contextType="repo" />}
         {!checksOnly && links.map(link => {
@@ -79,6 +82,7 @@ export function SiteOverview({ checksOnly = false }: { checksOnly?: boolean } = 
           </Button>;
         })}
         <Button type="button" size="icon-sm" variant="ghost" disabled={busy} title={t("Obnovit přehled","Refresh overview")} aria-label={t("Obnovit přehled","Refresh overview")} onClick={() => void load()}><RefreshCw aria-hidden /></Button>
+        {checksOnly && <Button asChild size="sm" variant="outline"><Link href={publicProjectPath(base)}>{t("Zpět na přehled", "Back to overview")}</Link></Button>}
       </div>
     </div>
     {error && <div role="alert" className="rounded-xl border border-destructive/40 bg-destructive/5 p-4 text-sm"><p className="font-medium">{t("Přehled se nepodařilo načíst.", "Could not load the overview.")}</p><p className="mt-1 text-muted-foreground">{t(error, "Please refresh and try again. If the problem continues, contact your administrator.")}</p><p className="mt-2 text-muted-foreground">{t("Návod níže i úpravy obsahu v menu můžete používat dál.", "You can still use the guide below and edit content from the menu.")}</p></div>}
@@ -91,24 +95,27 @@ export function SiteOverview({ checksOnly = false }: { checksOnly?: boolean } = 
       </details>}
       {site.checks.length === 0 && <p className="text-sm text-muted-foreground">{t("Žádné kontroly.","No checks.")}</p>}
     </section></div>}
-    {!checksOnly && <McpConnector />}
-    {site && !checksOnly && <div className="grid gap-3.5 xl:grid-cols-[1.35fr_minmax(0,1fr)]">
-      <div className="cms-well"><section className="cms-panel h-full p-4 sm:p-5"><h2 className="mb-3 font-semibold">{t("Poptávky", "Enquiries")}</h2><dl className="grid grid-cols-3 gap-2">
-        {[ [t("7 dní", "7 days"),site.leads.last7], [t("30 dní", "30 days"),site.leads.last30], [t("Nedoručeno", "Undelivered"),site.leads.failed30] ].map(([label, count], i) => <div key={label} className="min-w-0 rounded-xl border p-2.5"><dt className="text-xs wrap-anywhere">{label}</dt><dd className={`mt-1 text-xl font-semibold tabular-nums ${i === 2 && count ? "text-destructive" : ""}`}>{count}</dd></div>)}
-      </dl><Button asChild variant="outline" className="mt-4 h-10"><Link href={publicProjectPath(`${base}/submissions`)}>{t("Přijaté poptávky", "Received enquiries")}</Link></Button></section></div>
-      <div className="cms-well"><section className="cms-panel h-full space-y-3 p-4 sm:p-5">
+    {!checksOnly && <div className="cms-overview-grid">
+      <McpConnector />
+      {site && <>
+
+      <div className="cms-well"><section className="cms-panel cms-overview-panel"><h2 className="mb-3 font-semibold">{t("Poptávky", "Enquiries")}</h2><dl className="grid grid-cols-3 gap-2">
+        {[ [t("7 dní", "7 days"),site.leads.last7], [t("30 dní", "30 days"),site.leads.last30], [t("Nedoručeno", "Undelivered"),site.leads.failed30] ].map(([label, count], i) => <div key={label} className="cms-overview-metric"><dt className="wrap-anywhere">{label}</dt><dd className={`mt-1 text-xl font-semibold tabular-nums ${i === 2 && count ? "text-destructive" : ""}`}>{count}</dd></div>)}
+      </dl><Button asChild variant="outline" className="mt-3"><Link href={publicProjectPath(`${base}/submissions`)}><Inbox aria-hidden />{t("Přijaté poptávky", "Received enquiries")}</Link></Button></section></div>
+      <div className="cms-well"><section className="cms-panel cms-overview-panel space-y-3">
         <h2 className="font-semibold">{t("Rozpracovaná úprava", "Change in progress")}</h2>
-        <p className="text-sm text-muted-foreground">{site.openRequest ? (language === "en" ? englishStates : requestLabel)[site.openRequest.state] ?? site.openRequest.state : t("Žádná rozpracovaná úprava.","No changes in progress.")}</p>
+        <p className="text-[13px]">{site.openRequest ? (language === "en" ? englishStates : requestLabel)[site.openRequest.state]?.replace(/^./u, letter => letter.toLocaleUpperCase(language)) ?? site.openRequest.state : t("Žádná rozpracovaná úprava.","No changes in progress.")}</p>
         <div className="flex flex-wrap gap-2">
-          {websiteUrl(site.openRequest?.previewUrl) && <Button asChild variant="outline" size="sm"><a href={site.openRequest?.previewUrl ?? undefined} target="_blank" rel="noreferrer">{t("Náhled úpravy","Preview changes")}</a></Button>}
+          {websiteUrl(site.openRequest?.previewUrl) && <Button asChild variant="outline" size="sm"><a href={site.openRequest?.previewUrl ?? undefined} target="_blank" rel="noreferrer"><ArrowUpRight aria-hidden />{t("Otevřít náhled úpravy","Open change preview")}</a></Button>}
           {site.openRequest && <Button type="button" variant="outline" onClick={() => openAnnotations()}><MessageSquare aria-hidden />{t("Anotace", "Annotations")}</Button>}
         </div>
       </section></div>
-      {site.checks.some(check => check.state === "todo") && <section className="cms-panel p-4 text-sm xl:col-span-2">
+      </>}
+      <ManagementGuide articlesHref={blog ? publicProjectPath(`${base}/collection/${blog}`) : undefined} pagesHref={pagesPath} />
+      {site?.checks.some(check => check.state === "todo") && <section className="cms-panel cms-overview-wide p-4 text-sm">
         <Link className="underline" href={publicProjectPath(`${base}/stav-webu`)}>{t("Stav webu", "Website status")} · {site.checks.filter(check=>check.state==="todo").length} {t("k doplnění","to review")}</Link>
       </section>}
     </div>}
-    {!checksOnly && <ManagementGuide articlesHref={blog ? publicProjectPath(`${base}/collection/${blog}`) : undefined} pagesHref={pages ? publicProjectPath(`${base}/collection/${pages}`) : undefined} />}
     {!checksOnly && site?.portfolioBilling ? <section className="cms-panel space-y-1 p-5">
       <h2 className="font-semibold">{t(`Portfolio ${site.portfolioBilling.name}`, `${site.portfolioBilling.name} portfolio`)}</h2>
       <p className="text-sm">{t(`${site.portfolioBilling.amountCzk} Kč měsíčně za celé portfolio`, `CZK ${site.portfolioBilling.amountCzk} per month for the whole portfolio`)}</p>

@@ -59,7 +59,6 @@ import {
   useSidebar,
 } from "@/components/ui/sidebar";
 import { cn } from "@/lib/utils";
-import { openAnnotations } from "@/lib/webs/site-navigation";
 import {
   Dialog,
   DialogContent,
@@ -76,10 +75,10 @@ import {
   Database,
   FileStack,
   FileText,
+  Globe2,
   LayoutDashboard,
   ListVideo,
   LogOut,
-  MessageSquare,
   Moon,
   Newspaper,
   PencilLine,
@@ -290,9 +289,8 @@ function RepoHeader() {
     </div>
   );
 }
-export function RepoSidebar({ editorial = false, siteUrl, visualEditorUrl }: {
+export function RepoSidebar({ editorial = false, visualEditorUrl }: {
   editorial?: boolean;
-  siteUrl?: string;
   visualEditorUrl?: string | null;
 }) {
   const ui = useUi();
@@ -592,21 +590,23 @@ export function RepoSidebar({ editorial = false, siteUrl, visualEditorUrl }: {
     );
   }
 
-  const renderNavigationGroup = (label: string, nodes: NavigationNode[], extra: NavItem[] = [], headingControl?: React.ReactNode) => {
-    if (nodes.length === 0 && !extra.length && !headingControl) return null;
+  const renderNavigationGroup = (label: string, nodes: NavigationNode[], extra: NavItem[] = [], leading: NavItem[] = []) => {
+    if (nodes.length === 0 && !extra.length && !leading.length) return null;
+    const linkItem = (item: NavItem) => <SidebarMenuItem key={item.key}>
+      <SidebarMenuButton asChild isActive={item.active || pathname === item.href}>
+        <Link href={publicProjectPath(item.href)} onClick={handleNavigation}>{item.icon}<span>{item.label}</span></Link>
+      </SidebarMenuButton>
+    </SidebarMenuItem>;
 
     return (
       <SidebarGroup>
         <SidebarGroupLabel>{label}</SidebarGroupLabel>
-        {headingControl}
         <SidebarGroupContent>
           <SidebarMenu>
-            {nodes.map((node) => renderNavigationNode(node, `${label}-${node.name}`))}
-            {extra.map(item => <SidebarMenuItem key={item.key}>
-              <SidebarMenuButton asChild isActive={item.active || pathname === item.href}>
-                <Link href={publicProjectPath(item.href)} onClick={handleNavigation}>{item.icon}<span>{item.label}</span></Link>
-              </SidebarMenuButton>
-            </SidebarMenuItem>)}
+            {nodes.filter(node => leading.length && node.name.startsWith("blog-")).map(node => renderNavigationNode(node, `${label}-${node.name}`))}
+            {leading.map(linkItem)}
+            {nodes.filter(node => !leading.length || !node.name.startsWith("blog-")).map(node => renderNavigationNode(node, `${label}-${node.name}`))}
+            {extra.map(linkItem)}
           </SidebarMenu>
         </SidebarGroupContent>
       </SidebarGroup>
@@ -660,15 +660,18 @@ export function RepoSidebar({ editorial = false, siteUrl, visualEditorUrl }: {
     if(destination) window.location.assign(publicProjectPath(destination));
     else selectContentLocale(next);
   }
-  const contentLanguage = locales.length>1 ? <label className="grid gap-1.5 text-[13px] font-semibold text-foreground">
+  const contentLanguage = locales.length>1 ? <label className="cms-content-language">
     <span className="px-2">{t("Jazyk obsahu","Content language")}</span>
-    <select value={contentLocale} onChange={event=>changeContentLocale(event.target.value)} className="h-9 min-w-0 rounded-md border bg-background px-2.5 font-normal text-foreground">
+    <span className="relative min-w-0">
+    <Globe2 aria-hidden="true" className="pointer-events-none absolute start-2 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
+    <select value={contentLocale} onChange={event=>changeContentLocale(event.target.value)} className="h-[34px] w-full min-w-0 rounded-md border bg-[var(--cms-control)] ps-7 pe-1 font-normal text-foreground">
       {locales.map(locale=>{
         let label=locale.toUpperCase();
         try { const name=new Intl.DisplayNames([language],{type:"language"}).of(locale); if(name) label=name[0].toLocaleUpperCase(language)+name.slice(1); } catch { /* use the language tag */ }
         return <option key={locale} value={locale}>{label}</option>;
       })}
     </select>
+    </span>
   </label> : undefined;
   const configuredGroup = contentNavigation.find(node => node.type === "group" && node.name === "nastaveni");
   const configuredSettings = configuredGroup?.items ?? [];
@@ -686,21 +689,20 @@ export function RepoSidebar({ editorial = false, siteUrl, visualEditorUrl }: {
       ? [{key:"nastaveni-webu",label:t("Nastavení webu","Website settings"),href:`${projectBase}/nastaveni-webu`,icon:<Settings className="size-4" />}] : []),
   ];
   const inlineMedia = editorial && mediaNavigation.length === 1 && mediaNavigation[0].type === "media";
+  const websiteActions = editorial ? rootActions.filter(action => action.name !== "publikovat") : rootActions;
+  const actionGroup = websiteActions.length > 0 && config ? <SidebarGroup>
+    <SidebarGroupLabel>{t("Akce", "Actions")}</SidebarGroupLabel>
+    <SidebarGroupContent>
+      <RepoActionButtons actions={websiteActions} owner={config.owner} repo={config.repo} refName={config.branch} contextType="repo" layout="sidebar" />
+    </SidebarGroupContent>
+  </SidebarGroup> : null;
+  const repoTools = adminItems.filter(item => item.key.startsWith("admin-"));
+  const extraContent = renderNavigationGroup(t("Nastavení obsahu", "Content settings"), otherEditorialNavigation);
+  const extraSettings = renderNavigationGroup(t("Nástroje webu", "Website tools"), configuredSettings.filter(node => !["nastaveni-web","nastaveni-firma","nastaveni-stranky","opakovatelne-bloky","bannery-clanku","navigace-webu","kontakt-pole","presmerovani"].includes(node.name)));
+  const advanced = [extraContent, extraSettings, actionGroup, renderFlatGroup(t("Repozitář", "Repository"), repoTools)].filter(Boolean);
   const groups = [
     editorial && contentLanguage,
-    editorial && renderFlatGroup("", adminItems.filter(item => item.key === "prehled"), <>
-            {siteUrl && <SidebarMenuItem>
-              <SidebarMenuButton asChild>
-                <a href={siteUrl} target="_blank" rel="noreferrer" onClick={handleNavigation}>
-                  <ArrowUpRight aria-hidden="true" /><span>{t("Zobrazit web", "View website")}</span>
-                </a>
-              </SidebarMenuButton>
-            </SidebarMenuItem>}
-            <SidebarMenuItem>
-              <SidebarMenuButton type="button" onClick={() => { handleNavigation(); openAnnotations(); }}>
-                <MessageSquare aria-hidden="true" /><span>{t("Anotace", "Annotations")}</span>
-              </SidebarMenuButton>
-            </SidebarMenuItem>
+    editorial && renderFlatGroup("", adminItems.filter(item => item.key === "prehled"), visualEditorUrl ? <>
             {visualEditorUrl && <SidebarMenuItem>
               <SidebarMenuButton asChild isActive={publicProjectPath(pathname) === visualEditorUrl}>
                 <Link href={visualEditorUrl} onClick={handleNavigation}>
@@ -708,48 +710,34 @@ export function RepoSidebar({ editorial = false, siteUrl, visualEditorUrl }: {
                 </Link>
               </SidebarMenuButton>
             </SidebarMenuItem>}
-    </>),
-    renderNavigationGroup(t("Obsah", "Content"), editorial ? editorialNavigation : contentNavigation, editorial ? [...pagesItem,
+    </> : undefined),
+    renderNavigationGroup(t("Obsah", "Content"), editorial ? editorialNavigation : contentNavigation, editorial ? [
     ...(inlineMedia ? mediaNavigation.map(node => ({ key: node.name, label: node.label || node.name, href: getNodeHref(node),
       icon: getNodeIcon(node), active: hasActiveDescendant(node) })) : []),
     ...(blockRoute ? [{
       key:"opakovatelne-bloky",label:t("Opakovatelné bloky","Reusable blocks"),href:`${projectBase}/file/${blockRoute.name}`,icon:<FileStack className="size-4" />,
       active:pathname === `${projectBase}/file/bannery-clanku`,
-    }] : [])] : []),
+    }] : [])] : [], editorial ? pagesItem : []),
     !inlineMedia && renderNavigationGroup(editorial ? t("Média", "Media") : t("Soubory", "Files"), mediaNavigation),
     editorial && renderFlatGroup(t("Poptávky", "Enquiries"), adminItems.filter((item) => item.key === "submissions" || item.key === "form-catalog")),
     editorial && renderFlatGroup(t("Správa webu", "Website management"), websiteTools),
-    editorial && renderNavigationGroup(t("Nastavení obsahu", "Content settings"), otherEditorialNavigation),
-    editorial && renderNavigationGroup(t("Nástroje webu", "Website tools"), configuredSettings.filter(node => !["nastaveni-web","nastaveni-firma","nastaveni-stranky","opakovatelne-bloky","bannery-clanku","navigace-webu","kontakt-pole","presmerovani"].includes(node.name))),
-    rootActions.length > 0 && config
-      ? (
-        <SidebarGroup key="Actions">
-          <SidebarGroupLabel>{t("Akce", "Actions")}</SidebarGroupLabel>
-          <SidebarGroupContent>
-            <RepoActionButtons
-              actions={rootActions}
-              owner={config.owner}
-              repo={config.repo}
-              refName={config.branch}
-              contextType="repo"
-              layout="sidebar"
-            />
-          </SidebarGroupContent>
-        </SidebarGroup>
-      )
-      : null,
-    renderFlatGroup(t("Správa", "Admin"), editorial ? adminItems.filter((item) => item.key !== "prehled" && item.key !== "submissions" && item.key !== "form-catalog") : adminItems),
+    editorial && advanced.length > 0 && <details className="cms-nav-advanced" open={repoTools.some(item => pathname.startsWith(item.href)) || undefined}>
+      <summary>{t("Pokročilé nástroje", "Advanced tools")}</summary>
+      <div>{advanced.map((group, index) => <Fragment key={index}>{group}</Fragment>)}</div>
+    </details>,
+    !editorial && actionGroup,
+    !editorial && renderFlatGroup(t("Správa", "Admin"), adminItems),
   ].filter(Boolean);
 
   return (
-    <Sidebar collapsible="offcanvas" className={editorial ? "editorial-sidebar" : undefined}>
-      <SidebarHeader className={editorial ? "md:hidden" : undefined}>
+    <Sidebar collapsible="offcanvas" mobileInline={editorial} className={editorial ? "editorial-sidebar" : undefined}>
+      {!editorial && <SidebarHeader>
         <SidebarMenu>
           <SidebarMenuItem>
             <RepoHeader />
           </SidebarMenuItem>
         </SidebarMenu>
-      </SidebarHeader>
+      </SidebarHeader>}
       <SidebarContent>
         {config?.repo.startsWith("webs-obsah-") && !editorial && (
           <SidebarGroup>
@@ -779,7 +767,7 @@ export function RepoSidebar({ editorial = false, siteUrl, visualEditorUrl }: {
           <Fragment key={index}>{group}</Fragment>
         ))}
       </SidebarContent>
-      <SidebarFooter className="border-t p-3">
+      {!editorial && <SidebarFooter className="border-t p-3">
         <div className="flex items-center justify-end gap-2">
           <User showLabel />
           <About />
@@ -788,7 +776,7 @@ export function RepoSidebar({ editorial = false, siteUrl, visualEditorUrl }: {
           <LanguageSwitcher />
           <AdminButton />
         </div>
-      </SidebarFooter>
+      </SidebarFooter>}
     </Sidebar>
   );
 }

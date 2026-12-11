@@ -7,23 +7,27 @@ import { AdminButton } from "@/components/admin-button";
 import { About } from "@/components/about";
 import { CmsChrome } from "@/components/cms-chrome";
 import { useLanguage } from "@/contexts/language-context";
-import { Sidebar, SidebarContent, SidebarFooter, SidebarGroup, SidebarGroupLabel, SidebarInset, SidebarMenu, SidebarMenuButton, SidebarMenuItem, SidebarProvider, SidebarTrigger, useSidebar } from "@/components/ui/sidebar";
+import { Sidebar, SidebarContent, SidebarGroup, SidebarGroupLabel, SidebarInset, SidebarMenu, SidebarMenuButton, SidebarMenuItem, SidebarProvider, SidebarTrigger, useSidebar } from "@/components/ui/sidebar";
 
 function AdminNavigation({ selected }: { selected: "portfolio" | "users" }) {
   const { t } = useLanguage();
   const { setOpenMobile } = useSidebar();
-  const routes = [
-    { key: "portfolio", href: "/admin/weby", icon: ShieldCheck, label: t("Portfolio webů", "Website portfolio") },
-    { key: "users", href: "/admin", icon: UsersRound, label: t("Správa uživatelů", "User administration") },
-  ];
-  return <Sidebar className="editorial-sidebar">
+  return <Sidebar mobileInline className="editorial-sidebar">
     <SidebarContent>
       <SidebarGroup>
-        <SidebarMenu>{routes.map(({ key, href, icon: Icon, label }) => <SidebarMenuItem key={key}>
-          <SidebarMenuButton asChild isActive={selected === key}>
-            <Link href={href} aria-current={selected === key ? "page" : undefined} onClick={() => setOpenMobile(false)}><Icon aria-hidden />{label}</Link>
+        <SidebarMenu><SidebarMenuItem>
+          <SidebarMenuButton asChild isActive={selected === "portfolio"}>
+            <Link href="/admin/weby" aria-current={selected === "portfolio" ? "page" : undefined} onClick={() => setOpenMobile(false)}><ShieldCheck aria-hidden />{t("Portfolio webů", "Website portfolio")}</Link>
           </SidebarMenuButton>
-        </SidebarMenuItem>)}</SidebarMenu>
+        </SidebarMenuItem></SidebarMenu>
+      </SidebarGroup>
+      <SidebarGroup>
+        <SidebarGroupLabel>{t("Správa", "Administration")}</SidebarGroupLabel>
+        <SidebarMenu><SidebarMenuItem>
+          <SidebarMenuButton asChild isActive={selected === "users"}>
+            <Link href="/admin" aria-current={selected === "users" ? "page" : undefined} onClick={() => setOpenMobile(false)}><UsersRound aria-hidden />{t("Správa uživatelů", "User administration")}</Link>
+          </SidebarMenuButton>
+        </SidebarMenuItem></SidebarMenu>
       </SidebarGroup>
       <SidebarGroup>
         <SidebarGroupLabel>{t("Klientská redakce", "Editorial workspace")}</SidebarGroupLabel>
@@ -32,7 +36,6 @@ function AdminNavigation({ selected }: { selected: "portfolio" | "users" }) {
         </SidebarMenuButton></SidebarMenuItem></SidebarMenu>
       </SidebarGroup>
     </SidebarContent>
-    <SidebarFooter className="flex-row items-center justify-between border-t"><LanguageSwitcher /><About /></SidebarFooter>
   </Sidebar>;
 }
 
@@ -47,7 +50,7 @@ export function MainRootLayout({
 }) {
   const { t } = useLanguage();
   if (adminSection) return <SidebarProvider className="cms-project" style={{ "--sidebar-width": "12rem" } as React.CSSProperties}>
-    <CmsChrome menu={<SidebarTrigger className="cms-chrome-control shrink-0" />} context={t("Superadmin", "Superadmin")}
+    <CmsChrome menu={<SidebarTrigger menuIcon id="cms-navigation-toggle" className="cms-chrome-control shrink-0" />} context={t("Superadmin", "Superadmin")}
       section={adminSection === "portfolio" ? t("Portfolio webů", "Website portfolio") : t("Správa uživatelů", "User administration")} />
     <div className="cms-shell-body">
       <AdminNavigation selected={adminSection} />
