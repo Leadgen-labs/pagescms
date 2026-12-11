@@ -26,23 +26,21 @@ import { BotChat } from "@/components/webs/bot-chat";
 import { CreateContent } from "@/components/webs/create-content";
 import { Button } from "@/components/ui/button";
 import { getSchemaByName } from "@/lib/schema";
-import { openAnnotations, staticPageUrl, websiteUrl } from "@/lib/webs/site-navigation";
+import { openAnnotations, websiteUrl } from "@/lib/webs/site-navigation";
 import { useSiteNavigation } from "@/hooks/use-site-navigation";
-import { isVisualPage, visualPagePath } from "@/lib/webs/visual-page";
 import { cn } from "@/lib/utils";
 import { CmsChrome } from "@/components/cms-chrome";
 import { WebsiteSwitcher } from "@/components/webs/website-switcher";
 import { templatePageLocale } from "@/lib/webs/content-language";
 
-function RepoHeader({ editorial, contentWorkspace, fixedPageUrl, templatePage }: {
+function RepoHeader({ editorial, contentWorkspace, templatePage }: {
   editorial: boolean;
   contentWorkspace: boolean;
-  fixedPageUrl: string | null;
   templatePage: boolean;
 }) {
   const ui = useUi();
   const { header, pageUrl, ownsActions } = useRepoHeaderState();
-  const page = websiteUrl(pageUrl ?? fixedPageUrl);
+  const page = websiteUrl(pageUrl);
   const hasHeaderContent =
     header !== null &&
     header !== undefined &&
@@ -72,13 +70,11 @@ function RepoHeader({ editorial, contentWorkspace, fixedPageUrl, templatePage }:
       {hasHeaderContent && <div data-cms-context-content className="min-w-0 flex-1 self-center">{header}</div>}
       {contentWorkspace && !ownsActions && !templatePage && <div className="ml-auto flex shrink-0 items-center gap-1 pl-2">{websiteActions}</div>}
     </header>
-    {contentWorkspace && !ownsActions && templatePage && (page || hasHeaderContent) &&
-      <div className="cms-template-tools cms-editor-links" data-template-tools>{websiteActions}</div>}
   </>;
 
 }
 
-export function RepoLayout({ children, visualPageEditor = false }: { children: React.ReactNode; visualPageEditor?: boolean }) {
+export function RepoLayout({ children }: { children: React.ReactNode }) {
   const ui = useUi();
   const { t } = useLanguage();
   const { config } = useConfig();
@@ -90,11 +86,6 @@ export function RepoLayout({ children, visualPageEditor = false }: { children: R
   const { data: navigation } = useSiteNavigation(contentWorkspace ? base : null);
   const file = pathname.match(/\/file\/([a-z0-9_-]+)\/?$/i)?.[1];
   const schema = file ? getSchemaByName(config?.object, file) : null;
-  const fixedPageUrl = staticPageUrl(navigation, schema?.type === "file" ? schema.path : undefined, config?.repo);
-  const pilot = visualPageEditor && config && isVisualPage(config.owner, config.repo, config.branch, visualPagePath)
-    ? getSchemaByName(config.object,"stranka-cs-index")
-    : undefined;
-  const visualEditorUrl = pilot?.type === "file" && pilot.path === visualPagePath ? publicProjectPath(`${base}/file/${encodeURIComponent(pilot.name)}`) : null;
   const templatePage = Boolean(contentWorkspace && file && schema?.type === "file" && templatePageLocale(file));
   const editorial = contentWorkspace && (templatePage || /\/collection\/(?:blog|redakcni-stranky)-[a-z]{2}(?:-[a-z]{2})?(?:\/|$)/.test(pathname) || /\/pages\/[a-z]{2}(?:-[a-z]{2})?$/.test(pathname));
   const route = pathname.slice(base.length + 1);
@@ -136,10 +127,10 @@ export function RepoLayout({ children, visualPageEditor = false }: { children: R
             <button type="button" onClick={() => openAnnotations()}>{t("Anotace", "Annotations")}</button>
           </>} />
         <div className="cms-shell-body">
-        <RepoSidebar editorial={contentWorkspace} visualEditorUrl={visualEditorUrl} />
+        <RepoSidebar editorial={contentWorkspace} />
         <SidebarInset className="cms-workspace">
           <div className="cms-page min-w-0 flex-1">
-            <RepoHeader editorial={editorial} contentWorkspace={contentWorkspace} fixedPageUrl={fixedPageUrl} templatePage={templatePage} />
+            <RepoHeader editorial={editorial} contentWorkspace={contentWorkspace} templatePage={templatePage} />
             {review && config && (
               <div className="mb-4 flex flex-wrap items-center gap-2 rounded-lg border bg-muted/40 px-4 py-3 text-sm">
                 <Link className="font-medium underline underline-offset-4" href={publicProjectPath(`/${config.owner}/${config.repo}/${encodeURIComponent(config.branch)}/transfer`) + (review === "kontrola-presmerovani" ? "?tab=redirects" : "?tab=content")}><UiText text={"← Export a import"}/></Link>

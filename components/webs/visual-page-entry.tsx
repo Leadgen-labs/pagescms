@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { Editor } from "@tiptap/core";
-import { ArrowDown, ArrowUp, Columns2, Copy, Heading, Image, Images, List, ListOrdered, ListTree, MessageSquare, Minus, Monitor, PanelTop, Pilcrow, Plus, Redo2, Smartphone, Table, Trash2, Undo2 } from "lucide-react";
+import { ArrowDown, ArrowUp, ArrowUpRight, Columns2, Copy, Heading, Image, Images, List, ListOrdered, ListTree, Minus, Monitor, PanelTop, Pilcrow, Plus, Redo2, Smartphone, Table, Trash2, Undo2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -11,7 +11,11 @@ import { MediaDialog, type MediaDialogHandle } from "@/components/media/media-di
 import { useConfig } from "@/contexts/config-context";
 import { useLanguage } from "@/contexts/language-context";
 import { getSchemaByName } from "@/lib/schema";
-import { openAnnotations } from "@/lib/webs/site-navigation";
+import { EditorAnnotationAction } from "@/components/entry/editor-annotation-action";
+import { ContentEntryHeader } from "@/components/entry/content-entry-header";
+import { publicProjectPath } from "@/lib/project-url";
+import { staticPageUrl } from "@/lib/webs/site-navigation";
+import { useSiteNavigation } from "@/hooks/use-site-navigation";
 import { useUnsavedNavigation } from "@/components/unsaved-navigation";
 import { ManagedSiteEditor } from "./managed-site-editor";
 import { VisualPageCanvas } from "./visual-page-canvas";
@@ -50,6 +54,9 @@ export function VisualPageEntry({ endpoint, path, title, fallback }: {
 }) {
   const { t } = useLanguage();
   const { config } = useConfig();
+  const projectPath = config ? `/${config.owner}/${config.repo}/${encodeURIComponent(config.branch)}` : "";
+  const { data: navigation } = useSiteNavigation(projectPath || null);
+  const liveHref = staticPageUrl(navigation, path, config?.repo);
   const navigationPath = useMemo(() => {
     const schema = getSchemaByName(config?.object, "navigace-webu");
     return schema?.type === "file" && schema.list && schema.format === "json" && typeof schema.path === "string" ? schema.path : null;
@@ -65,7 +72,7 @@ export function VisualPageEntry({ endpoint, path, title, fallback }: {
   const pendingPhotos = useRef(new Set<string>());
   const [images, setImages] = useState<Record<string, string>>({});
   const [resetKey, setResetKey] = useState(0);
-  const [mode, setMode] = useState<"visual" | "form" | "split" | "preview">("visual");
+  const [mode, setMode] = useState<"visual" | "form" | "split" | "preview">("form");
   const [mobile, setMobile] = useState(false);
   const [selected, setSelected] = useState("");
   const [outline, setOutline] = useState(false);
@@ -611,17 +618,13 @@ export function VisualPageEntry({ endpoint, path, title, fallback }: {
       })()}
     </li>)}
   </ol>;
-  return <section className="mx-auto max-w-[100rem] space-y-4 p-4 sm:p-6">
+  const backHref = projectPath ? publicProjectPath(`${projectPath}/pages/cs`) : "/";
+  return <section className="mx-auto max-w-[100rem] space-y-4">
     <style>{blockPickerCss}</style>
-    <div className="flex flex-wrap items-start justify-between gap-3">
-      <div>
-        <h1 className="text-xl font-semibold">{title || t("Úvodní stránka", "Homepage")}</h1>
-        <p className="text-sm text-muted-foreground">{t("Čeština", "Czech")}</p>
-      </div>
-      <div className="flex flex-wrap items-center gap-2">
-        <Button type="button" variant="outline" onClick={() => openAnnotations("/")}>
-          <MessageSquare aria-hidden />{t("Anotace", "Annotations")}
-        </Button>
+    <ContentEntryHeader backHref={backHref} title={title || t("Úvodní stránka", "Homepage")}>
+        <EditorAnnotationAction path="/" reviewUrl={proposal?.reviewUrl} />
+        {liveHref && <Button asChild size="sm" variant="outline"><a href={liveHref} target="_blank" rel="noreferrer">
+          <ArrowUpRight aria-hidden />{t("Otevřít web", "Open website")}</a></Button>}
         {!locked && <>
           <Button variant="outline" disabled={busy || (!dirty && !stale)}
             onClick={() => action(async () => { await save(); })}>
@@ -641,8 +644,7 @@ export function VisualPageEntry({ endpoint, path, title, fallback }: {
           await request({ op: proposal.state === "feedback" ? "revise" : "new", version: draft.version, draftId: draft.id }); await refresh();
         })}>{proposal.state === "feedback" ? t("Vrátit do konceptu", "Return to draft") : t("Nová úprava", "Start a new edit")}</Button>}
         {proposal?.reviewUrl && <Button asChild><a href={proposal.reviewUrl} target="_blank" rel="noreferrer">{t("Schvalovací náhled", "Approval preview")}</a></Button>}
-      </div>
-    </div>
+    </ContentEntryHeader>
     <p role="status" className="text-sm text-muted-foreground">{busy ? t("Pracuji…", "Working…") :
       dirty ? t("Neuložené změny", "Unsaved changes") : locked ? status : message || status}</p>
     {problem && <p role="alert" className="text-sm text-destructive">{problem}</p>}

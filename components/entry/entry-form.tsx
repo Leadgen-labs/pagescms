@@ -1116,7 +1116,8 @@ const EntryForm = ({
 }) => {
   const ui = useUi();
   const { t } = useLanguage();
-  const editorial = Boolean(article || templatePage);
+  const isTemplateEditor = Boolean(templatePage);
+  const editorial = Boolean(article) || isTemplateEditor;
   const [editorSection, setEditorSection] = useState<"content" | "seo">("content");
   const [templatePreview, setTemplatePreview] = useState<Record<string, unknown> | null>(null);
   const previewTrigger = useRef<HTMLButtonElement>(null);
@@ -1205,13 +1206,14 @@ const EntryForm = ({
             renderFields={renderFields}
             registerBeforeSubmitHook={registerBeforeSubmitHook}
             onChangeRegistered={onChangeRegistered}
-            articleWriting={editorial && !parentName && ["title", "description", "body"].includes(effectiveField.name)}
+            articleWriting={editorial && !parentName && (["title", "description", "body"].includes(effectiveField.name) ||
+              (isTemplateEditor && effectiveField.name === "text" && effectiveField.type === "rich-text"))}
             compactHelp={editorial && !parentName}
           />
         );
       });
     },
-    [editorial, onChangeRegistered],
+    [editorial, isTemplateEditor, onChangeRegistered],
   );
 
   const runBeforeValidationHooks = useCallback(async () => {

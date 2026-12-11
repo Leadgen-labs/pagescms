@@ -242,7 +242,7 @@ export function installProviderFixture({ origin, trace, legacy, pilot }) {
       return Response.json({ baseSha: 'b'.repeat(40),
         current: {version:1,blocks:[{id:'home-heading',type:'heading',heading:'Kavárna'}]},
         html:'<!doctype html><main data-visual-base data-visual-flow="root"><section data-visual-block="home-heading"><h2 data-visual-field="heading">Kavárna</h2></section></main><template data-visual-template="group"><div></div></template>',
-        draft:null,proposal:null });
+        draft:null,proposal:{state:'review',reviewUrl:'https://review.example.test/review/visual-fixture?details=1'} });
     }
     if (url.origin === botOrigin && path === '/cms/overview' && method === 'POST') {
       const { op } = await request.json();
@@ -250,7 +250,14 @@ export function installProviderFixture({ origin, trace, legacy, pilot }) {
       if (op === 'all') return Response.json({ sites: [fixtureSite], alerts: [], checkedForSeconds: 300 });
       return Response.json({ site: fixtureSite });
     }
-    if (url.origin === botOrigin && path === '/cms/chat' && method === 'POST') return Response.json({ requests: [], messages: [] });
+    if (url.origin === botOrigin && path === '/cms/chat' && method === 'POST') return Response.json({
+      requests: pilot ? [] : [
+        { id:'contact', kind:'Úprava webu', channel:'administrace', state_label:'Ke schválení',
+          annotation_path:'/kontakt', annotation_url:'https://review.example.test/review/contact#annotations' },
+        { id:'article', kind:'Úprava článku', channel:'administrace', state_label:'Ke schválení',
+          annotation_path:'/blog/cs/pripadova-studie', annotation_url:'https://review.example.test/review/article#annotations' },
+      ], messages: [],
+    });
     if (url.origin === botOrigin && path === '/api/mobilut/orders/cms' && method === 'POST') return error(404, 'No fixture order');
 
     if (url.origin === botOrigin && path === '/cms/article' && method === 'POST') {

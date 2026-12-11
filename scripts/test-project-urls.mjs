@@ -5,7 +5,7 @@ import ts from 'typescript';
 import fs from 'node:fs';
 const require = createRequire(import.meta.url);
 const { internalProjectPath, publicProjectPath } = require('../lib/project-url.ts');
-const { staticPageUrl } = require('../lib/webs/site-navigation.ts');
+const { staticPageUrl, annotationPath, annotationReviewUrl, legacyMarkdownPageBody } = require('../lib/webs/site-navigation.ts');
 const { NextRequest } = require('next/server');
 const source = ts.transpileModule(fs.readFileSync(new URL('../proxy.ts', import.meta.url), 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS } }).outputText;
 const compiledModule = { exports: {} };
@@ -13,6 +13,22 @@ new Function('require', 'module', 'exports', source)(name => name === '@/lib/pro
 const { proxy } = compiledModule.exports;
 const base = '/leadgen-labs-cz/webs-obsah-kesek/main';
 const legacyBase = '/leadgen-labs/webs-obsah-kesek/main';
+
+test('annotation paths match trailing slashes and use a safe approval link without dropping its query', () => {
+  assert.equal(annotationPath('/kontakt/?tab=1'), '/kontakt');
+  assert.equal(annotationPath('/'), '/');
+  assert.equal(annotationPath('//different.example/'), undefined);
+  assert.equal(annotationPath('/\\different.example/'), undefined);
+  assert.equal(annotationReviewUrl('https://review.example.test/review/1?view=details#old'), 'https://review.example.test/review/1?view=details#annotations');
+  assert.equal(annotationReviewUrl('javascript:alert(1)'), undefined);
+});
+
+test('legacy markdown editing is limited to templates that render the field as markdown', () => {
+  assert.equal(legacyMarkdownPageBody('webs-obsah-do5minut', 'stranky/cs/informace-o-cookies-puvodni.json'), 'text');
+  assert.equal(legacyMarkdownPageBody('webs-obsah-do5minut', 'stranky/cs/ochrana-osobnich-udaju-puvodni.json'), 'text');
+  assert.equal(legacyMarkdownPageBody('webs-obsah-do5minut', 'stranky/cs/kontakt-puvodni.json'), undefined);
+  assert.equal(legacyMarkdownPageBody('webs-obsah-kesek', 'stranky/cs/informace-o-cookies-puvodni.json'), undefined);
+});
 
 test('static page links use deployed website paths and skip shared content and missing routes', () => {
   const site = { url: 'https://example.test/', defaultLocale: 'cs', routes: ['/', '/en/services/'] };

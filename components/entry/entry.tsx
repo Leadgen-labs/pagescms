@@ -35,7 +35,8 @@ import { EntryForm } from "./entry-form";
 import { ContentEntryHeader } from "./content-entry-header";
 import { VisualPageEntry } from "@/components/webs/visual-page-entry";
 import { isVisualPage } from "@/lib/webs/visual-page";
-import { openAnnotations, staticPageUrl, websiteUrl } from "@/lib/webs/site-navigation";
+import { legacyMarkdownPageBody, staticPageUrl, websiteUrl } from "@/lib/webs/site-navigation";
+import { EditorAnnotationAction } from "./editor-annotation-action";
 import { useSiteNavigation } from "@/hooks/use-site-navigation";
 import { ArticlePreview, ArticleStatus, PublishArticleDialog, type ArticleAction } from "./article-workflow";
 import { useArticleReceipt } from "./use-article-receipt";
@@ -79,7 +80,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Skeleton } from "@/components/ui/skeleton"
 import { toast } from "@/components/localized-toast";
-import { ArrowUpRight, CalendarDays, ChevronDown, EllipsisVertical, Eye, History, Lock, LockOpen, MessageSquare, Save } from "lucide-react";
+import { ArrowUpRight, CalendarDays, ChevronDown, EllipsisVertical, Eye, History, Lock, LockOpen, Save } from "lucide-react";
 import useSWR, { useSWRConfig } from "swr";
 
 type LintView = {
@@ -171,6 +172,7 @@ function StandardEntry({
   const projectPath = `/${config.owner}/${config.repo}/${encodeURIComponent(config.branch)}`;
   const { data: navigation } = useSiteNavigation(templateLocale ? projectPath : null);
   const templateUrl = staticPageUrl(navigation, path, config.repo);
+  const markdownPageField = templateLocale && legacyMarkdownPageBody(config.repo, path);
   const collectionPath = `${projectPath}/collection/${encodeURIComponent(name)}`;
   const pageLocale = templateLocale ?? (isPage ? editorial?.locale : undefined);
   const backHref = publicProjectPath(pageLocale ? `${projectPath}/pages/${pageLocale}` : collectionPath);
@@ -250,8 +252,12 @@ function StandardEntry({
             list: true,
             fields: schema.fields
           }]
-        : schema.fields;
-  }, [schema, entry, path, showFilenameField, ui]);
+        : markdownPageField
+          ? schema.fields.map((field: Field) => field.name === markdownPageField && ["string", "text", "rich-text"].includes(field.type)
+            ? { ...field, type: "rich-text", options: { ...field.options, format: "markdown", switcher: true } }
+            : field)
+          : schema.fields;
+  }, [schema, entry, path, markdownPageField, showFilenameField, ui]);
 
   const entryContentObject = useMemo(() => {
     return path
@@ -855,8 +861,7 @@ function StandardEntry({
 
   const headerNode = useMemo(() => templateLocale ? (
     <ContentEntryHeader backHref={backHref} title={title || displayTitle}>
-      <Button type="button" size="icon-sm" variant="ghost" title={t("Anotace", "Annotations")} aria-label={t("Anotace", "Annotations")}
-        onClick={() => openAnnotations(websiteUrl(templateUrl)?.pathname)}><MessageSquare aria-hidden /></Button>
+      <EditorAnnotationAction path={websiteUrl(templateUrl)?.pathname} />
       {standardActions}
     </ContentEntryHeader>
   ) : (
@@ -876,7 +881,6 @@ function StandardEntry({
     const moreButton = <Button type="button" variant="ghost" size="icon" disabled={isBusy} aria-label={moreLabel}><EllipsisVertical aria-hidden="true" className="rotate-90" /></Button>;
     const moreItems = <>
       {path && historyData && !isLoading && <EntryHistorySubmenu path={path} history={historyData} />}
-      <DropdownMenuItem onSelect={() => openAnnotations(annotationPath)}><MessageSquare aria-hidden="true" />{t("Anotace", "Annotations")}</DropdownMenuItem>
       {savedPreviewUrl && <DropdownMenuItem asChild>
         <a href={savedPreviewUrl} target="_blank" rel="noreferrer"><ArrowUpRight aria-hidden="true" />{t("Uložená verze", "Saved version")}</a>
       </DropdownMenuItem>}
@@ -892,6 +896,7 @@ function StandardEntry({
       marker={<span aria-hidden="true" className={isScheduledArticle ? "size-2 shrink-0 rounded-full bg-amber-500" : isPublishedArticle ? "size-2 shrink-0 rounded-full bg-emerald-500" : "size-2 shrink-0 rounded-full bg-muted-foreground/50"} />}>
       {!error && !isCreationBlocked && (
         <>
+          <EditorAnnotationAction path={annotationPath} />
           {path && sha ? (
             <FileOptions path={path} sha={sha} type="collection" name={name} canDelete={!articleDirty && canDelete} canRename={!articleDirty && canRename}
               extraActions={moreItems} onDelete={handleDelete} onRename={handleRename}>{moreButton}</FileOptions>

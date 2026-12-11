@@ -21,9 +21,15 @@ Nekopíruje ilustrační záznamy ani nefunkční ovládání z prototypu.
 
 Vizuální plátno na pilotní české úvodní stránce používá HTML skutečného webu.
 Upravitelné jsou bloky označené šablonou a napojené na zdroj stránky.
+Do editoru se vstupuje přes **Stránky → Úvodní stránka**. Otevírá se
+formulář; **Vizuálně** a **Vedle formuláře** přepínají zobrazení téhož konceptu.
 **Uložit koncept** uloží rozpracovanou stránku. **Odeslat ke schválení**
-připraví náhled před zveřejněním. **Anotace** otevřou připomínky k úvodní
-stránce a samy obsah nemění.
+připraví náhled před zveřejněním. **Anotace na webu** je přímo v záhlaví
+editace článku i stránky. Nabídne **Otevřít náhled s anotacemi**, pokud
+existuje schvalovací náhled dostupný tomuto účtu. Chybějící náhled je
+oznámený v panelu. Soukromá stránka neposílá do panelu vlastní adresu.
+Přímá editace konceptu a připomínky na schvalovacím náhledu jsou oddělené
+a anotace samy obsah nemění.
 
 Pokud web podporuje redakční navigaci, **Navigace** otevře uvnitř plátna
 stejný editor hlavičky a patičky jako v CMS. **Uložit menu** uloží sdílenou
