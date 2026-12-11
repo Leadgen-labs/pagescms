@@ -471,8 +471,10 @@ test('real CMS renders the Statamic interface across desktop and mobile', { time
       const screen = await context.newPage();
       await screen.goto(origin + base + '/collection/blog-cs/edit/' + encodeURIComponent(path));
       await screen.getByRole('button', { name: 'Uložit soukromě' }).waitFor();
-      assert.equal(await screen.locator('.cms-context-bar').getByRole('button', { name: 'Anotace' }).count(), 0);
       assert.equal(await screen.locator('.cms-context-bar a[href^="https://quality.example.test"]').count(), 0);
+      await screen.evaluate(() => window.addEventListener('webs-open-chat', event => { window.__privateAnnotationPath = event.detail.path ?? null; }));
+      await screen.locator('.cms-context-bar').getByRole('button', { name: 'Anotace', exact: true }).click();
+      assert.equal(await screen.evaluate(() => window.__privateAnnotationPath), null);
       await context.close();
     }
     await writeFile(join(output, 'checks.json'), JSON.stringify(checks, null, 2));
