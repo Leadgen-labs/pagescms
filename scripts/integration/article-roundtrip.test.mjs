@@ -204,7 +204,7 @@ test('authenticated CMS saves a localized article and dispatches the same reposi
 
     const list = async (name, path, extra = '') => (await expectJson(await request(
       api + `/collections/${name}?path=${path}&fields=title&metadata=1${extra}`, { cookies: editor },
-    ))).data.contents;
+    ))).data.contents.sort((a, b) => a.path.localeCompare(b.path));
     const articles = await list('blog-cs', 'blog/cs');
     assert.ok(articles.length > 1);
     assert.ok(articles.every(article => !Object.hasOwn(article, 'content')));
