@@ -323,6 +323,7 @@ test('real CMS renders the Statamic interface across desktop and mobile', { time
     ['editor', base + '/collection/blog-cs/edit/' + encodeURIComponent(localizedPaths.cs), '[data-editor-section="content"] h2', 'Hlavní obsah'],
     ['draft', base + '/collection/blog-cs/edit/' + encodeURIComponent('blog/cs/koncept.md'), '[data-editor-section="content"] h2', 'Hlavní obsah'],
     ['pages', base + '/pages/cs', '#articles-heading', 'Stránky'],
+    ['scheduled', base + '/scheduled/cs', 'h1.cms-page-heading', 'Plánované'],
     ['template', base + '/file/stranka-cs-kontakt', '[data-editor-section="content"] h2', 'Hlavní obsah'],
     ...(!legacy ? [
     ['page', base + '/collection/redakcni-stranky-cs/edit/' + encodeURIComponent(pagePath), '[data-editor-section="content"] h2', 'Hlavní obsah'],
@@ -351,6 +352,23 @@ test('real CMS renders the Statamic interface across desktop and mobile', { time
         const result = await screen.goto(origin + url, { timeout: 90000, waitUntil: 'domcontentloaded' });
         assert.ok(result?.ok(), `${name}: HTTP ${result?.status()}`);
         await screen.locator(selector).filter({ hasText: title }).waitFor({ state: 'visible', timeout: 25000 });
+        if (name === 'scheduled') {
+          const articles = screen.getByRole('region', { name: 'Články', exact: true });
+          await articles.getByRole('link', { name: 'Testovací plánovaný článek', exact: true }).waitFor();
+          assert.equal(await articles.locator('tbody a').count(), 1);
+          await articles.locator('time:visible').waitFor();
+          if (!legacy) {
+            const pages = screen.getByRole('region', { name: 'Stránky', exact: true });
+            const page = pages.getByRole('link', { name: 'Testovací plánovaná stránka', exact: true });
+            await page.waitFor();
+            assert.equal(await pages.locator('tbody a').count(), 1);
+            assert.equal(await pages.locator('time:visible').getAttribute('datetime'), '2099-11-30T09:00');
+            assert.equal(await page.getAttribute('href'), base + '/collection/redakcni-stranky-cs/edit/' + encodeURIComponent('stranky/redakcni/cs/planovana.json'));
+          }
+          if (width > 767) {
+            assert.equal(await screen.getByRole('link', { name: 'Plánované', exact: true }).getAttribute('href'), base + '/scheduled/cs');
+          }
+        }
         if (name === 'articles') {
           const row = screen.getByRole('row').filter({ hasText: longTitle });
           const state = width <= 520 ? 'attached' : 'visible';

@@ -2,7 +2,7 @@
 const OWNER = "leadgen-labs-cz";
 const PREFIX = "webs-obsah-";
 const RESERVED = new Set(["api", "admin", "auth", "sign-in", "settings", "_next", "leadgen-labs", OWNER]);
-const SECTIONS = new Set(["prehled", "pristupy", "collection", "file", "pages", "media", "configuration", "actions", "cache", "submissions", "transfer", "stav-webu", "nastaveni-webu"]);
+const SECTIONS = new Set(["prehled", "pristupy", "collection", "file", "pages", "scheduled", "media", "configuration", "actions", "cache", "submissions", "transfer", "stav-webu", "nastaveni-webu"]);
 const validSlug = (slug: string) => /^[a-z0-9][a-z0-9-]{1,40}$/.test(slug) && !RESERVED.has(slug);
 
 export function publicProjectPath(pathname: string): string {
