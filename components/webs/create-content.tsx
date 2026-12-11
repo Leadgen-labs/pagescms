@@ -4,12 +4,15 @@ import { UiText } from "@/components/ui-text";
 import { useUi } from "@/components/use-ui";
 import { useState } from "react";
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { FilePlus2, FileText, MessageSquare, Plus } from "lucide-react";
 import { useConfig } from "@/contexts/config-context";
 import { editorialCollectionInfo } from "@/lib/editorial-article";
 import { openAnnotations } from "@/lib/webs/site-navigation";
 import { resolveContentOperations } from "@/lib/operations";
-import { publicProjectPath } from "@/lib/project-url";
+import { internalProjectPath, publicProjectPath } from "@/lib/project-url";
+import { editorialLocales } from "@/lib/webs/content-language";
+import { useContentLanguage } from "@/contexts/use-content-language";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
@@ -23,15 +26,16 @@ export function CreateContent() {
   const [open, setOpen] = useState(false);
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
+  const content: { type: string; name: string }[] = config?.object.content ?? [];
+  const base=config ? `/${config.owner}/${config.repo}/${encodeURIComponent(config.branch)}` : "";
+  const {active:locale}=useContentLanguage(base,internalProjectPath(usePathname()),editorialLocales(content));
   if (!config?.repo.toLowerCase().startsWith("webs-obsah-") || config.branch !== "main") return null;
-  const content: { type: string; name: string }[] = config.object.content ?? [];
   const collections = content.flatMap(item => {
     const editorial = editorialCollectionInfo(item.name);
-    return item.type === "collection" && editorial && resolveContentOperations({schema: item}).create ? [{ name: item.name, ...editorial }] : [];
+    return item.type === "collection" && editorial && editorial.locale===locale && resolveContentOperations({schema: item}).create ? [{ name: item.name, ...editorial }] : [];
   });
   const newEntry = (name: string) => publicProjectPath(`/${config.owner}/${config.repo}/${encodeURIComponent(config.branch)}/collection/${encodeURIComponent(name)}/new`);
   const hasPageCollections = content.some(item => item.type === "collection" && editorialCollectionInfo(item.name)?.page);
-  const pageCount = collections.filter(item => item.page).length;
   return (
     <>
       <DropdownMenu>
@@ -45,7 +49,6 @@ export function CreateContent() {
             <Link href={newEntry(item.name)}>
               {item.page ? <FilePlus2 aria-hidden="true" /> : <FileText aria-hidden="true" />}
               <UiText text={item.page ? "Nová stránka" : "Nový článek"} />
-              {(item.page ? pageCount : collections.length - pageCount) > 1 && <span className="text-muted-foreground">{item.locale.toUpperCase()}</span>}
             </Link>
           </DropdownMenuItem>)}
           {!hasPageCollections && <DropdownMenuItem onSelect={() => setOpen(true)}><FilePlus2 aria-hidden="true" /><UiText text="Nová stránka" /></DropdownMenuItem>}

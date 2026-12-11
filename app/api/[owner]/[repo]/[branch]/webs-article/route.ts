@@ -34,6 +34,7 @@ export async function POST(
     const { status, data } = await callWebsBot<ArticleReceipt | { html: string | null }>("/cms/article", {
       owner, repo, branch, ...(appearance ? {
         appearance: true, locale: body.locale,
+        ...(body.mode === "block" ? { mode:"block" } : {}),
         ...(body.draft ? { draft: { title: body.draft.title, description: body.draft.description, body: body.draft.body } } : {}),
       } : { path: body.path, revision: body.revision }),
     });

@@ -4,13 +4,19 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useConfig } from "@/contexts/config-context";
 import { useLanguage } from "@/contexts/language-context";
-import { LanguageSwitcher } from "@/components/webs/language-switcher";
-import { ManagementGuide } from "@/components/webs/management-guide";
+import { ManagementGuide, McpConnector } from "@/components/webs/management-guide";
 import { Button } from "@/components/ui/button";
-import { formatDate, requestLabel, SiteChecklist, SiteLinks, statusLabel, type SiteOverviewData } from "@/components/webs/site-checklist";
+import { requestLabel, SiteChecklist, type SiteOverviewData } from "@/components/webs/site-checklist";
+import { ArrowUpRight, Plus, RefreshCw } from "lucide-react";
+import { getRootActions } from "@/lib/actions";
+import { RepoActionButtons } from "@/components/repo/repo-action-buttons";
+import { publicProjectPath } from "@/lib/project-url";
+import { getSchemaByName } from "@/lib/schema";
+import { resolveContentOperations } from "@/lib/operations";
+import { openAnnotations, websiteUrl } from "@/lib/webs/site-navigation";
 
 const englishStates: Record<string, string> = {live:"Live",draft:"Draft",paused:"Paused",collecting:"collecting requirements",queued:"queued",running:"in progress",preview:"preview awaiting your approval",awaiting_admin:"awaiting our team",deploying:"deploying",failed:"needs attention"};
-export function SiteOverview() {
+export function SiteOverview({ checksOnly = false }: { checksOnly?: boolean } = {}) {
   const ui = useUi();
   const { config } = useConfig();
   const { language, t } = useLanguage();
@@ -35,24 +41,64 @@ export function SiteOverview() {
     finally { if (!pending.signal.aborted) setBusy(false); }
   }, [base, ui]);
   useEffect(() => { setSite(null); void load(); return () => controller.current?.abort(); }, [load]);
+  const republish = getRootActions(config?.object).filter(action => action.name === "publikovat");
+  const blogNames = (config?.object.content ?? []).filter((item: {name?: string;type?: string}) => item.type === "collection" && /^blog-[a-z]{2}(?:-[a-z]{2})?$/.test(item.name ?? "")).map((item:{name:string})=>item.name);
+  const blog = blogNames.includes("blog-"+language) ? "blog-"+language : blogNames[0];
+  const blogSchema = blog && getSchemaByName(config?.object,blog);
+  const canWrite = Boolean(blogSchema && resolveContentOperations({schema:blogSchema}).create);
+  const openChecks = site?.checks.filter(check => check.state !== "done") ?? [];
+  const doneChecks = site?.checks.filter(check => check.state === "done") ?? [];
+  const liveHref = websiteUrl(site?.links.site)?.href;
+  const previewHref = websiteUrl(site?.links.preview)?.href;
+  const links = site ? [
+    {label:t("Náhled","Preview"),href:previewHref !== liveHref ? previewHref : null,tip:t("Náhledové nasazení","Preview deployment")},
+    ...(site.measurement.clientAccess ? [
+      {label:"GA4",href:site.links.ga4,tip:"Google Analytics 4"},
+      {label:"GTM",href:site.links.gtm,tip:"Google Tag Manager"},
+      {label:"GSC",href:site.links.gsc,tip:"Google Search Console"},
+    ] : []),
+    {label:t("Otevřít web","Open website"),href:liveHref,tip:t("Veřejná verze webu","Public website")},
+  ].filter(link=>websiteUrl(link.href)) : [];
   return <section lang={language} className="mx-auto max-w-5xl space-y-6 p-4 pb-24 md:p-6 md:pb-24">
     <div className="flex flex-wrap items-start justify-between gap-4">
-      <div><h1 className="text-2xl font-semibold">{site?.name ?? t("Přehled webu", "Website overview")}</h1>
-        {site && <><p className="mt-1 text-sm text-muted-foreground">{(language === "en" ? englishStates : statusLabel)[site.status] ?? site.status} · <a className="underline" href={site.url} target="_blank" rel="noopener noreferrer">{site.domain && site.status === "live" ? site.domain : t("náhled webu", "website preview")}</a>{site.lastDeployAt && <> · {t("poslední nasazení", "last deployed")} {formatDate(site.lastDeployAt, language)}</>}</p>
-        <SiteLinks language={language} className="mt-2 text-sm" links={site.measurement.clientAccess ? site.links : { site: site.links.site, preview: site.links.preview }}/></>}
+      <div><h1 className="text-2xl font-semibold">{checksOnly ? t("Stav webu", "Website status") : site?.name ?? t("Přehled webu", "Website overview")}</h1>
       </div>
-      <div className="flex flex-wrap items-center gap-2"><LanguageSwitcher/><Button variant="outline" disabled={busy} onClick={() => void load()}>{busy ? t("Načítání…", "Loading…") : t("Obnovit", "Refresh")}</Button></div>
+      <div className="flex flex-wrap items-center gap-2">
+        {!checksOnly && canWrite && <Button asChild size="sm"><Link href={publicProjectPath(`${base}/collection/${encodeURIComponent(blog)}/new`)}><Plus aria-hidden="true" />{t("Nový článek","New article")}</Link></Button>}
+        {!checksOnly && config && republish.length > 0 && <RepoActionButtons actions={republish} owner={config.owner} repo={config.repo} refName={config.branch} contextType="repo" />}
+        {!checksOnly && links.map(link => <Button asChild size="sm" key={link.label} variant="outline">
+          <a href={link.href ?? undefined} target="_blank" rel="noreferrer" title={link.tip}><ArrowUpRight aria-hidden />{link.label}</a>
+        </Button>)}
+        <Button type="button" size="icon-sm" variant="ghost" disabled={busy} title={t("Obnovit přehled","Refresh overview")} aria-label={t("Obnovit přehled","Refresh overview")} onClick={() => void load()}><RefreshCw aria-hidden /></Button>
+      </div>
     </div>
     {error && <div role="alert" className="rounded-xl border border-destructive/40 bg-destructive/5 p-4 text-sm"><p className="font-medium">{t("Přehled se nepodařilo načíst.", "Could not load the overview.")}</p><p className="mt-1 text-muted-foreground">{t(error, "Please refresh and try again. If the problem continues, contact your administrator.")}</p><p className="mt-2 text-muted-foreground">{t("Návod níže i úpravy obsahu v menu můžete používat dál.", "You can still use the guide below and edit content from the menu.")}</p></div>}
     {busy && !site && <p role="status" className="rounded-xl border p-5 text-sm text-muted-foreground">{t("Načítáme stav webu a poptávky…", "Loading website status and enquiries…")}</p>}
-    {site && <div className="grid gap-4 md:grid-cols-2">
-      <section className="rounded-xl border p-5"><h2 className="mb-3 font-semibold">{t("Co je hotové", "Website checklist")}</h2><SiteChecklist language={language} checks={site.checks}/>
-        {site.openRequest && <p className="mt-4 text-sm">{t("Rozpracovaná úprava:", "Change in progress:")} <strong>{(language === "en" ? englishStates : requestLabel)[site.openRequest.state] ?? site.openRequest.state}</strong>{site.openRequest.previewUrl && <> · <a className="underline" href={site.openRequest.previewUrl} target="_blank" rel="noopener noreferrer">{t("náhled", "preview")}</a></>}</p>}
-      </section>
-      <section className="rounded-xl border p-5"><h2 className="mb-3 font-semibold">{t("Poptávky", "Enquiries")}</h2><dl className="grid grid-cols-3 gap-3 text-center">
+    {site && checksOnly && <section className="space-y-4 rounded-xl border bg-card p-5">
+      {openChecks.length > 0 && <SiteChecklist language={language} checks={openChecks} />}
+      {doneChecks.length > 0 && <details>
+        <summary className="mb-3 cursor-pointer text-sm font-medium">{t("Hotové kontroly","Completed checks")} ({doneChecks.length})</summary>
+        <SiteChecklist language={language} checks={doneChecks} />
+      </details>}
+      {site.checks.length === 0 && <p className="text-sm text-muted-foreground">{t("Žádné kontroly.","No checks.")}</p>}
+    </section>}
+    {!checksOnly && <McpConnector />}
+    {site && !checksOnly && <div className="grid gap-4 md:grid-cols-2">
+      <section className="rounded-xl border bg-card p-5"><h2 className="mb-3 font-semibold">{t("Poptávky", "Enquiries")}</h2><dl className="grid grid-cols-3 gap-3 text-center">
         {[ [t("7 dní", "7 days"),site.leads.last7], [t("30 dní", "30 days"),site.leads.last30], [t("Nedoručeno", "Undelivered"),site.leads.failed30] ].map(([label, count], i) => <div key={label}><dt className="text-xs text-muted-foreground">{label}</dt><dd className={`text-2xl font-semibold ${i === 2 && count ? "text-destructive" : ""}`}>{count}</dd></div>)}
-      </dl><Link className="mt-4 inline-block text-sm underline" href={`${base}/submissions`}>{t("Formuláře a poptávky", "Forms and enquiries")}</Link></section>
+      </dl><Link className="mt-4 inline-block text-sm underline" href={publicProjectPath(`${base}/submissions`)}>{t("Přijaté poptávky", "Received enquiries")}</Link></section>
+      <section className="space-y-3 rounded-xl border bg-card p-5">
+        <h2 className="font-semibold">{t("Rozpracovaná úprava", "Change in progress")}</h2>
+        <p className="text-sm text-muted-foreground">{site.openRequest ? (language === "en" ? englishStates : requestLabel)[site.openRequest.state] ?? site.openRequest.state : t("Žádná rozpracovaná úprava.","No changes in progress.")}</p>
+        <div className="flex flex-wrap gap-2">
+          {websiteUrl(site.openRequest?.previewUrl) && <Button asChild variant="outline" size="sm"><a href={site.openRequest?.previewUrl ?? undefined} target="_blank" rel="noreferrer">{t("Náhled úpravy","Preview changes")}</a></Button>}
+          {site.openRequest && <Button type="button" variant="outline" size="sm" onClick={() => openAnnotations()}>{t("Anotace", "Annotations")}</Button>}
+        </div>
+      </section>
+      {site.checks.some(check => check.state === "todo") && <section className="rounded-xl border bg-card p-4 text-sm md:col-span-2">
+        <Link className="underline" href={publicProjectPath(`${base}/stav-webu`)}>{t("Stav webu", "Website status")} · {site.checks.filter(check=>check.state==="todo").length} {t("k doplnění","to review")}</Link>
+      </section>}
     </div>}
-    <ManagementGuide/>
+    {!checksOnly && <ManagementGuide/>}
   </section>;
 }

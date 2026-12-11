@@ -4,6 +4,8 @@ import fs from 'node:fs';
 import ts from 'typescript';
 import YAML from 'yaml';
 import {createRequire} from 'node:module';
+import {editorialPageIdentity} from '../lib/editorial-page-reference.ts';
+import {editorialCollection} from '../lib/editorial-article.ts';
 const require=createRequire(import.meta.url);
 const dateModule={exports:{}};
 const dateSource=ts.transpileModule(fs.readFileSync(new URL('../fields/core/date/index.ts',import.meta.url),'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText;
@@ -25,6 +27,8 @@ export function harness({ denied = false, filename = '{title}.md', dateReader = 
     },
     '@/lib/api-repo-context': { getRepoReadContext: async () => { if (denied) throw Object.assign(new Error('Denied'),{status:403}); return { token:'test',config:{object:{}} }; } },
     '@/lib/utils/file': { normalizePath: path => path },
+    '@/lib/editorial-page-reference': {editorialPageIdentity},
+    '@/lib/editorial-article': {editorialCollection},
     '@/lib/github-cache-file': { getCollectionCache: async (...args) => {
       calls.push(args);
       // Simulate stale cache containing only a placeholder, despite an external article commit.
@@ -38,6 +42,14 @@ export function harness({ denied = false, filename = '{title}.md', dateReader = 
 }
 const request = (query='') => ({nextUrl:new URL('https://cms.example/api?path=blog/cs&fields=title,status'+query)});
 const context = repo => ({params:Promise.resolve({owner:'leadgen-labs',repo,branch:'main',name:'blog-cs'})});
+
+test('a legacy page can be linked before the first save and carries its identity when renamed',()=>{
+  const identity=editorialPageIdentity('stranky/redakcni/cs/moje-sluzba.json',{});
+  assert.equal(identity,'legacy-moje-sluzba');
+  assert.equal(editorialPageIdentity('stranky/redakcni/cs/jina-sluzba.json',{page_id:identity}),identity);
+  assert.equal(editorialPageIdentity('stranky/redakcni/cs/jina-sluzba.json',{page_id:'<invalid>'}),'legacy-jina-sluzba');
+  assert.equal(editorialPageIdentity('blog/cs/moje-sluzba.md',{}),undefined);
+});
 
 test('editorial list refreshes stale cache and returns the published article',async()=>{
  const h=harness(); const result=await h.get(request(),context('webs-obsah-kesek')); const body=await result.json();

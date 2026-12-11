@@ -5,6 +5,7 @@ import { useUi } from "@/components/use-ui";
 import { useEffect } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { useLanguage } from "@/contexts/language-context";
 import useSWR from "swr";
 import { ArrowUpRight, MessageSquare } from "lucide-react";
 import { internalProjectPath, publicProjectPath } from "@/lib/project-url";
@@ -46,7 +47,7 @@ function RepoHeader({ editorial, contentWorkspace, fixedPageUrl }: {
   fixedPageUrl: string | null;
 }) {
   const ui = useUi();
-  const { header, pageUrl } = useRepoHeaderState();
+  const { header, pageUrl, ownsActions } = useRepoHeaderState();
   const page = websiteUrl(pageUrl ?? fixedPageUrl);
   const hasHeaderContent =
     header !== null &&
@@ -62,7 +63,7 @@ function RepoHeader({ editorial, contentWorkspace, fixedPageUrl }: {
     )}>
       <SidebarTrigger className="mr-2 shrink-0 md:hidden" />
       {hasHeaderContent && <div className="min-w-0 flex-1 self-center">{header}</div>}
-      {contentWorkspace && <div className="ml-auto flex shrink-0 items-center gap-1 pl-2">
+      {contentWorkspace && !ownsActions && <div className="ml-auto flex shrink-0 items-center gap-1 pl-2">
         {page && <>
           <Button asChild size="sm" variant="ghost" className="max-lg:size-8 max-lg:p-0">
             <a href={page.href} target="_blank" rel="noreferrer" aria-label={ui("View page")} title={ui("View page")}>
@@ -82,6 +83,7 @@ function RepoHeader({ editorial, contentWorkspace, fixedPageUrl }: {
 
 export function RepoLayout({ children, visualPageEditor = false }: { children: React.ReactNode; visualPageEditor?: boolean }) {
   const ui = useUi();
+  const { t } = useLanguage();
   const { config } = useConfig();
   const { owner, repo } = useRepo();
   const pathname = internalProjectPath(usePathname());
@@ -91,11 +93,16 @@ export function RepoLayout({ children, visualPageEditor = false }: { children: R
   const { data: navigation } = useSWR(contentWorkspace ? `/api${base}/webs-overview?view=navigation` : null, loadNavigation, { revalidateOnFocus: false });
   const file = pathname.match(/\/file\/([a-z0-9_-]+)\/?$/i)?.[1];
   const schema = file ? getSchemaByName(config?.object, file) : null;
+  const isBlocks = contentWorkspace && file && ["opakovatelne-bloky", "bannery-clanku"].includes(file);
+  const blockTabs = isBlocks ? [
+    { name:"opakovatelne-bloky", label:t("Sdílené bloky", "Shared blocks") },
+    { name:"bannery-clanku", label:t("Bannery v článcích", "Article banners") },
+  ].filter(item => getSchemaByName(config?.object, item.name)?.type === "file") : [];
   const fixedPageUrl = staticPageUrl(navigation, schema?.type === "file" ? schema.path : undefined);
   const pilot = visualPageEditor && config && isVisualPage(config.owner, config.repo, config.branch, visualPagePath)
-    ? config.object.content?.find((item: { type: string; path?: string }) => item.type === "file" && item.path === visualPagePath)
+    ? getSchemaByName(config.object,"stranka-cs-index")
     : undefined;
-  const visualEditorUrl = pilot ? publicProjectPath(`${base}/file/${encodeURIComponent(pilot.name)}`) : null;
+  const visualEditorUrl = pilot?.type === "file" && pilot.path === visualPagePath ? publicProjectPath(`${base}/file/${encodeURIComponent(pilot.name)}`) : null;
   const editorial = contentWorkspace && /\/collection\/(?:blog|redakcni-stranky)-[a-z]{2}(?:-[a-z]{2})?(?:\/|$)/.test(pathname);
   const review = config?.repo.startsWith("webs-obsah-")
     ? ["kontrola-importu", "kontrola-presmerovani"].find((name) => {
@@ -117,6 +124,11 @@ export function RepoLayout({ children, visualPageEditor = false }: { children: R
         <SidebarInset className="min-h-screen">
           <RepoHeader editorial={editorial} contentWorkspace={contentWorkspace} fixedPageUrl={fixedPageUrl} />
           <div className={cn("min-w-0 flex-1 p-4 md:p-6", editorial && "bg-[var(--editorial-work)] px-3 sm:px-6")}>
+            {blockTabs.length > 1 && <nav aria-label={t("Opakovatelné bloky", "Reusable blocks")} className="mx-auto mb-5 flex max-w-screen-md gap-4 border-b text-sm">
+              {blockTabs.map(item => <Link key={item.name} href={publicProjectPath(`${base}/file/${item.name}`)}
+                aria-current={file === item.name ? "page" : undefined}
+                className={cn("border-b px-1 pb-2", file === item.name ? "border-foreground font-medium" : "border-transparent text-muted-foreground")}>{item.label}</Link>)}
+            </nav>}
             {review && config && (
               <div className="mb-4 flex flex-wrap items-center gap-2 rounded-lg border bg-muted/40 px-4 py-3 text-sm">
                 <Link className="font-medium underline underline-offset-4" href={publicProjectPath(`/${config.owner}/${config.repo}/${encodeURIComponent(config.branch)}/transfer`) + (review === "kontrola-presmerovani" ? "?tab=redirects" : "?tab=content")}><UiText text={"← Export a import"}/></Link>

@@ -20,7 +20,7 @@ export async function GET(request: NextRequest) {
   if(state!==pending.state) return redirect("/");
   const {owner,repo,branch,resource,verifier,email}=pending;
   const back=(status:string)=>{
-    const response=redirect(`/${owner}/${repo}/${encodeURIComponent(branch)}/submissions?bookingGoogle=${status}`);
+    const response=redirect(`/${owner}/${repo}/${encodeURIComponent(branch)}/submissions/settings?bookingGoogle=${status}`);
     response.cookies.set(bookingCookie,"",{...bookingCookieOptions(base.protocol==="https:"),maxAge:0});
     return response;
   };

@@ -27,6 +27,7 @@ import {
   ListTree,
   ListOrdered,
   Minus,
+  Palette,
   Plus,
   Redo2,
   RemoveFormatting,
@@ -42,6 +43,7 @@ import {
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import SlashCommands from "./slash-command/commands";
 import { requestImageAndInsert } from "./slash-command/suggestion";
 import { ArticleBlocks, openArticleInserter } from "./article-blocks";
@@ -49,6 +51,7 @@ import { articleInsertionBoundary, changeSelectedArticleColumn, selectedArticleC
 import { ArticleOutline } from "./article-outline";
 import { ArticleColumn, ArticleColumns } from "./article-columns";
 import { ArticleRecommendation } from "./article-recommendation";
+import { TextTone, textTones } from "./text-tone";
 import type {
   ImagePickerContext,
   ImagePickerFileResult,
@@ -175,6 +178,7 @@ type ActiveState = {
   strike: boolean;
   code: boolean;
   link: boolean;
+  tone: string;
   canUndo: boolean;
   canRedo: boolean;
   selectedColumnCount: number;
@@ -188,6 +192,7 @@ const defaultActiveState: ActiveState = {
   strike: false,
   code: false,
   link: false,
+  tone: "",
   canUndo: false,
   canRedo: false,
   selectedColumnCount: 0,
@@ -287,6 +292,9 @@ export function Editor({
   const [showTableActions, setShowTableActions] = useState(false);
   const [showAltInput, setShowAltInput] = useState(false);
   const [showBlockOutline, setShowBlockOutline] = useState(false);
+  const [toneOpen,setToneOpen] = useState(false);
+  const toneSelection = useRef<{doc:ProseMirrorNode;from:number;to:number} | null>(null);
+  const toneApplied = useRef(false);
   const outlineToggle = useRef<HTMLButtonElement>(null);
   const [isInTable, setIsInTable] = useState(false);
   const [isOnImage, setIsOnImage] = useState(false);
@@ -341,6 +349,7 @@ export function Editor({
       TableRow,
       TableHeader,
       TableCell,
+      TextTone,
       Placeholder.configure({
         placeholder: ({
           node,
@@ -483,6 +492,7 @@ export function Editor({
         strike: currentEditor.isActive("strike"),
         code: currentEditor.isActive("code"),
         link: currentEditor.isActive("link"),
+        tone: currentEditor.getAttributes("websTone").tone ?? "",
         canUndo: articleToolbar && currentEditor.can().undo(),
         canRedo: articleToolbar && currentEditor.can().redo(),
         selectedColumnCount: articleToolbar ? selectedArticleColumnCount(currentEditor) : 0,
@@ -1034,6 +1044,7 @@ export function Editor({
             ...inlineActions.slice(0, 3),
             { label: "Bulleted list", icon: List, run: () => editor.chain().focus().toggleBulletList().run(), pressed: activeState.blockType === "bulletList" },
             { label: "Numbered list", icon: ListOrdered, run: () => editor.chain().focus().toggleOrderedList().run(), pressed: activeState.blockType === "orderedList" },
+            { label: "Insert table", icon: TableIcon, run: () => { if (!editor.isActive("table")) editor.chain().focus().insertTable({rows:3,cols:3,withHeaderRow:true}).run(); } },
             { label: "Link", icon: LinkIcon, run: openLinkInput, pressed: activeState.link || showLinkInput },
             ...(enableImages && onRequestImage ? [{
               label: "Image",
@@ -1058,6 +1069,26 @@ export function Editor({
               <Icon aria-hidden="true" />
             </Button>
           ))}
+          <Popover open={toneOpen} onOpenChange={open=>{
+            if (open) { const {doc,selection:{from,to}}=editor.state;toneSelection.current={doc,from,to};toneApplied.current=false; }
+            setToneOpen(open);
+          }}>
+            <PopoverTrigger asChild><Button type="button" size="icon" variant={activeState.tone ? "secondary" : "ghost"} aria-label={ui("Text color")} title={ui("Text color")} onMouseDown={event=>event.preventDefault()}><Palette aria-hidden="true" /></Button></PopoverTrigger>
+            <PopoverContent align="start" className="w-36 space-y-0.5 p-1" onCloseAutoFocus={event=>{if(toneApplied.current)event.preventDefault();}}>
+              {["",...Object.keys(textTones)].map(key=>{
+                const color=Object.hasOwn(textTones,key) ? textTones[key as keyof typeof textTones] : null;
+                return <Button key={key} type="button" size="sm" variant="ghost" className="w-full justify-start" aria-pressed={activeState.tone===key} onClick={()=>{
+                  const range=toneSelection.current;
+                  const command=editor.chain();
+                  if (range && range.doc===editor.state.doc) command.setTextSelection({from:range.from,to:range.to});
+                  if (color) command.setMark("websTone",{tone:key});else command.unsetMark("websTone");
+                  toneApplied.current=true;command.focus().run();setToneOpen(false);
+                }}>
+                  <span className="size-3 rounded-sm border" style={color ? {background:color.hex} : undefined} aria-hidden="true" />{ui(color?.en ?? "Default color")}
+                </Button>;
+              })}
+            </PopoverContent>
+          </Popover>
         </div>
       )}
       <BubbleMenu
