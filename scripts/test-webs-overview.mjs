@@ -45,6 +45,17 @@ test('mutating chat calls are never replayed', async () => {
   let calls=0; fetchImpl=async()=>{calls++;throw new Error('network')};
   await assert.rejects(callWebsBot('/cms/chat',{op:'send'})); assert.equal(calls,1);
 });
+test('existing billing, attachment and submission endpoints and the pilot use the trusted Worker directly', async () => {
+  const calls = [];
+  fetchImpl = async (url, options) => {
+    calls.push(url);
+    assert.equal(options.redirect, 'error');
+    return Response.json({ ok: true });
+  };
+  const endpoints = ['/api/mobilut/orders/cms', '/cms/issue-report', '/cms/submissions', '/cms/visual-page'];
+  for (const endpoint of endpoints) assert.equal((await callWebsBot(endpoint, { op: 'status' })).status, 200);
+  assert.deepEqual(calls, endpoints.map(endpoint => 'https://webs-bot.crimson-bonus-69e4.workers.dev' + endpoint));
+});
 test('unrelated bot URLs receive no implicit fallback', async () => {
   env.WEBS_BOT_URL='https://other.example';let calls=0;
   fetchImpl=async()=>{calls++;return new Response('not found',{status:404})};

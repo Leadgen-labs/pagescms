@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useConfig } from "@/contexts/config-context";
 import { useLanguage } from "@/contexts/language-context";
 import { ManagementGuide, McpConnector } from "@/components/webs/management-guide";
+import { MobilutLaunch } from "@/components/webs/mobilut-launch";
 import { Button } from "@/components/ui/button";
 import { requestLabel, SiteChecklist, type SiteOverviewData } from "@/components/webs/site-checklist";
 import { ArrowUpRight, Plus, RefreshCw } from "lucide-react";
@@ -83,6 +84,14 @@ export function SiteOverview({ checksOnly = false }: { checksOnly?: boolean } = 
       {site.checks.length === 0 && <p className="text-sm text-muted-foreground">{t("Žádné kontroly.","No checks.")}</p>}
     </section>}
     {!checksOnly && <McpConnector />}
+    {!checksOnly && site?.portfolioBilling ? <section className="space-y-1 rounded-xl border bg-card p-5 sm:p-6">
+      <h2 className="text-lg font-semibold">{t(`Portfolio ${site.portfolioBilling.name}`, `${site.portfolioBilling.name} portfolio`)}</h2>
+      <p className="text-sm">{t(
+        `${site.portfolioBilling.amountCzk} Kč měsíčně za celé portfolio`,
+        `CZK ${site.portfolioBilling.amountCzk} per month for the whole portfolio`,
+      )}</p>
+      <p className="text-sm text-muted-foreground">{t("Inkaso je vypnuté. Weby zůstávají v provozu.", "Collection is disabled. Websites stay online.")}</p>
+    </section> : !checksOnly && site && <MobilutLaunch key={base} base={base} />}
     {site && !checksOnly && <div className="grid gap-4 md:grid-cols-2">
       <section className="rounded-xl border bg-card p-5"><h2 className="mb-3 font-semibold">{t("Poptávky", "Enquiries")}</h2><dl className="grid grid-cols-3 gap-3 text-center">
         {[ [t("7 dní", "7 days"),site.leads.last7], [t("30 dní", "30 days"),site.leads.last30], [t("Nedoručeno", "Undelivered"),site.leads.failed30] ].map(([label, count], i) => <div key={label}><dt className="text-xs text-muted-foreground">{label}</dt><dd className={`text-2xl font-semibold ${i === 2 && count ? "text-destructive" : ""}`}>{count}</dd></div>)}
