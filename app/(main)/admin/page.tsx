@@ -176,9 +176,9 @@ export default async function Page({
   const safeCurrentPage = Math.min(currentPage, totalUserPages);
 
   return (
-    <MainRootLayout>
+    <MainRootLayout adminSection="users">
       <DocumentTitle title={ui("User administration")} />
-      <div className="max-w-screen-lg mx-auto p-4 md:p-6 space-y-6">
+      <div className="space-y-6">
         <Link
           className={cn(
             buttonVariants({ variant: "outline", size: "xs" }),
@@ -190,7 +190,7 @@ export default async function Page({
           <UiText text={"Go home"} /> </Link>
 
         <header className="flex flex-wrap items-center justify-between gap-3">
-          <h1 className="font-semibold tracking-tight text-lg md:text-2xl">
+          <h1 className="cms-page-heading">
             <UiText text="User administration" /></h1>
           <Link className={buttonVariants({ variant: "default", size: "sm" })} href="/admin/weby">
             <UiText text="Superadmin overview" /></Link>

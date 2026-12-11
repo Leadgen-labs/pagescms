@@ -21,5 +21,5 @@ export default async function Page() {
     alerts=Array.isArray(result.data.alerts)?result.data.alerts:[];
     checkedForSeconds=result.data.checkedForSeconds??0;
   } catch(cause) { error=cause instanceof Error?cause.message:String(cause); }
-  return <MainRootLayout><DocumentTitle title="Superadmin overview"/><SuperadminDashboard sites={sites} alerts={alerts} checkedForSeconds={checkedForSeconds} error={error}/></MainRootLayout>;
+  return <MainRootLayout adminSection="portfolio"><DocumentTitle title="Superadmin overview"/><SuperadminDashboard sites={sites} alerts={alerts} checkedForSeconds={checkedForSeconds} error={error}/></MainRootLayout>;
 }

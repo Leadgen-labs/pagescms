@@ -17,7 +17,7 @@ export function WebsiteDashboard() {
   const [search, setSearch] = useState("");
   const websites = (data?.websites || []).filter((website) => (website.displayName || projectName(website.repo)).toLocaleLowerCase().includes(search.toLocaleLowerCase()));
   return (
-    <section className="mx-auto max-w-5xl space-y-6 p-4 md:p-6">
+    <section className="space-y-5">
       {user?.isAdmin && (
         <aside className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-primary/25 bg-primary/5 p-5">
           <div className="flex min-w-0 items-start gap-3">
@@ -30,7 +30,7 @@ export function WebsiteDashboard() {
           </div>
         </aside>
       )}
-      <header className="flex flex-wrap items-start justify-between gap-4"><div><h1 className="text-2xl font-semibold">{ui("My websites")}</h1><p className="mt-1 text-muted-foreground">{ui("Choose a website to open its overview and manage its content.")}</p></div><Button variant="outline" disabled={isValidating} onClick={() => void mutate()}>{ui("Refresh")}</Button></header>
+      <header className="cms-title-row"><div><h1 className="cms-page-heading"><LayoutDashboard aria-hidden />{ui("My websites")}</h1><p className="mt-1 text-muted-foreground">{ui("Choose a website to open its overview and manage its content.")}</p></div><Button variant="outline" disabled={isValidating} onClick={() => void mutate()}>{ui("Refresh")}</Button></header>
       <Input aria-label={ui("Search websites…")} placeholder={ui("Search websites…")} value={search} onChange={(event) => setSearch(event.target.value)} />
       {data?.failedAccounts ? <p role="alert" className="rounded-lg border p-4 text-sm">{ui("Some websites could not be loaded. Open the overview to retry.")}</p> : null}
       {isLoading ? <p role="status">{ui("Loading websites…")}</p> : websites.length ? (

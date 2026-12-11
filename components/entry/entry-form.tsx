@@ -1307,31 +1307,31 @@ const EntryForm = ({
                 className={cn("-mb-px border-b px-1.5 py-2 text-sm", showingSeo ? "border-foreground font-medium" : "border-transparent text-muted-foreground hover:text-foreground")}>{t("SEO", "SEO")}</button>
             </div>}
             <div className="min-w-0">
-              <div hidden={showingSeo} data-editor-section="content" className="rounded-2xl bg-muted p-1.5">
-                <h2 className="px-3 py-2 text-sm font-medium">{article.page ? t("Hlavní obsah", "Main content") : t("Napsat článek", "Write article")}</h2>
+              <div hidden={showingSeo} data-editor-section="content" className="cms-well">
+                <h2 className="cms-section-label px-3 py-2">{t("Hlavní obsah", "Main content")}</h2>
                 <ArticleWritingSurface locale={article.locale} page={article.page}>
                   {render(namedFields(["title"]))}
                   {render(namedFields(["description"]))}
                   {render(namedFields(["body"]))}
                 </ArticleWritingSurface>
               </div>
-              {seoFields.length > 0 && <div hidden={!showingSeo} data-editor-section="seo" className="rounded-2xl bg-muted p-1.5">
-                <h2 className="px-3 py-2 text-sm font-medium">{t("SEO a sdílení", "SEO and sharing")}</h2>
-                <div className="min-w-0 space-y-5 rounded-xl border bg-card p-4 sm:p-5">{render(seoFields)}{shareImage && <SharePreview field={shareImage} />}</div>
+              {seoFields.length > 0 && <div hidden={!showingSeo} data-editor-section="seo" className="cms-well">
+                <h2 className="cms-section-label px-3 py-2">{t("SEO a sdílení", "SEO and sharing")}</h2>
+                <div className="cms-panel space-y-5 p-4 sm:p-5">{render(seoFields)}{shareImage && <SharePreview field={shareImage} />}</div>
               </div>}
             </div>
-            <div className="min-w-0 space-y-4 @min-[980px]/article:sticky @min-[980px]/article:top-20">
+            <div className="min-w-0 space-y-3.5 @min-[980px]/article:sticky @min-[980px]/article:top-28">
             {article.previewActions}
             {article.status && <div className="rounded-xl bg-muted px-3 py-1">{article.status}</div>}
             <EntrySettings open={article.settingsOpen ?? false} onOpenChange={article.onSettingsOpenChange ?? (() => {})} returnFocus={article.returnSettingsFocus}>
-            <div className="rounded-2xl bg-muted p-1.5">
-            <aside id="article-details" tabIndex={-1} className="min-w-0 scroll-mt-32 divide-y overflow-clip rounded-xl border bg-card text-card-foreground focus-visible:outline-2 focus-visible:outline-ring" aria-labelledby="article-details-title">
+            <div className="cms-well">
+            <aside id="article-details" tabIndex={-1} className="cms-panel scroll-mt-32 divide-y overflow-clip text-card-foreground focus-visible:outline-2 focus-visible:outline-ring" aria-labelledby="article-details-title">
               <h2 id="article-details-title" className="sr-only">{t("Nastavení", "Settings")}</h2>
               {(visibilityFields.length > 0 || article.dateControl || namedFields([...metadataNames]).length > 0) && (article.page ? <div className="min-w-0 space-y-4 p-3.5">
                 {render(visibilityFields)}{article.dateControl}{render(namedFields([...metadataNames]))}
               </div> : <details className="group/article-detail min-w-0">
                 <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 px-3.5 py-2 text-sm font-medium hover:bg-muted/40">
-                  {t("Kategorie, autor a viditelnost", "Category, author and visibility")}<ChevronRight aria-hidden="true" className="size-4 shrink-0 text-muted-foreground group-open/article-detail:rotate-90" />
+                  {t("Kategorie, autor a datum", "Category, author and date")}<ChevronRight aria-hidden="true" className="size-4 shrink-0 text-muted-foreground group-open/article-detail:rotate-90" />
                 </summary>
                 <div className="min-w-0 space-y-4 px-3.5 pb-4 pt-1">{render(namedFields([...metadataNames]))}{render(visibilityFields)}{article.dateControl}</div>
               </details>)}

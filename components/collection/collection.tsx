@@ -272,9 +272,10 @@ export function Collection({ name, path }: { name: string; path?: string }) {
       paths.add("status");
       paths.add("visibility");
       paths.add("published_at");
+      if (schema.fields?.some((field: { name?: string }) => field.name === "author")) paths.add("author");
     }
     return Array.from(paths);
-  }, [isArticleList, primaryField, viewFields]);
+  }, [isArticleList, primaryField, schema.fields, viewFields]);
 
   const handleTableSearchChange = useCallback((value: string) => {
     setTableSearch(value);
@@ -1013,7 +1014,8 @@ export function Collection({ name, path }: { name: string; path?: string }) {
   );
 
   useRepoHeader({
-    header: headerNode,
+    header: isArticleList && collectionPath === schema.path && collectionActions.length === 0 ? null : headerNode,
+    ownsActions: isArticleList,
   });
 
   const isLoading =
@@ -1025,6 +1027,7 @@ export function Collection({ name, path }: { name: string; path?: string }) {
         key={name + ":" + collectionPath}
         name={name}
         entries={data as ArticleCollectionEntry[]}
+        authorOptions={schema.fields?.find((field: { name?: string }) => field.name === "author")?.options?.values}
         addHref={publicProjectPath(addEntryHref)}
         editHref={(entryPath) => publicProjectPath(
           `/${config.owner}/${config.repo}/${encodeURIComponent(config.branch)}/collection/${encodeURIComponent(name)}/edit/${encodeURIComponent(entryPath)}`,

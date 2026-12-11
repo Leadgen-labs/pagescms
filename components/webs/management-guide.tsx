@@ -1,6 +1,7 @@
 "use client";
 import { useState } from "react";
-import { Check, ChevronDown, Copy, FilePenLine, MessageCircle, PlugZap, Inbox, ChartNoAxesCombined, LifeBuoy } from "lucide-react";
+import Link from "next/link";
+import { Check, ChevronDown, Copy, FileText, MessageCircle, Newspaper, Plug, Inbox, ChartNoAxesCombined, LifeBuoy } from "lucide-react";
 import { useLanguage } from "@/contexts/language-context";
 import { Button } from "@/components/ui/button";
 
@@ -14,13 +15,13 @@ export function McpConnector() {
     catch { setCopyError(true); }
   }
   return <section className="rounded-xl border bg-card" aria-labelledby="mcp-title">
-    <div className="flex flex-wrap items-center gap-3 p-4">
-      <span className="grid size-9 shrink-0 place-items-center rounded-lg border bg-muted"><PlugZap aria-hidden className="size-4" /></span>
-      <div className="min-w-0 flex-1">
+    <div className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-3 gap-y-2 p-4 sm:grid-cols-[auto_minmax(0,1fr)_auto]">
+      <span className="grid size-9 shrink-0 place-items-center rounded-lg border bg-[var(--cms-control)] text-muted-foreground"><Plug aria-hidden className="size-4" /></span>
+      <div className="min-w-0">
         <h2 id="mcp-title" className="font-semibold">{t("MCP konektor", "MCP connector")}</h2>
         <p className="text-sm text-muted-foreground">{t("Spravujte web z ChatGPT nebo Claude.", "Manage your website from ChatGPT or Claude.")}</p>
       </div>
-      <Button type="button" variant="outline" size="sm" onClick={() => void copy()}>{copied ? <Check aria-hidden /> : <Copy aria-hidden />}{copied ? t("Zkopírováno", "Copied") : t("Kopírovat adresu", "Copy address")}</Button>
+      <Button type="button" variant="outline" className="col-start-2 h-10 justify-self-start sm:col-start-3" onClick={() => void copy()}>{copied ? <Check aria-hidden /> : <Copy aria-hidden />}{copied ? t("Zkopírováno", "Copied") : t("Kopírovat adresu", "Copy address")}</Button>
     </div>
     {copyError && <p role="status" className="px-4 pb-3 text-sm text-muted-foreground">{t("Adresu zkopírujte ručně z postupu níže.", "Copy the address manually from the instructions below.")}</p>}
     <details className="border-t px-4 py-3 text-sm">
@@ -35,18 +36,20 @@ export function McpConnector() {
   </section>;
 }
 
-export function ManagementGuide() {
+export function ManagementGuide({ articlesHref, pagesHref }: { articlesHref?: string; pagesHref?: string }) {
   const { t } = useLanguage();
-  const cards = [
-    { icon: FilePenLine, title: t("Texty, fotky a články", "Text, photos and articles"), body: t("V levém menu otevřete stránku, článek nebo nastavení, upravte obsah a uložte ho.", "Open a page, article or settings in the left menu, edit the content and save."), timing: t("Články přibližně do minuty · stránky za 3 až 5 minut", "Articles in about a minute · pages in 3 to 5 minutes") },
-    { icon: MessageCircle, title: t("Nové stránky a změny vzhledu", "New pages and design changes"), body: t("Klikněte na Napsat botovi vpravo dole, nebo napište přes WhatsApp či e-mail. Popište změnu, například: Přidejte stránku s ceníkem.", "Click Message the bot in the bottom right, or use WhatsApp or email. Describe the change, for example: Add a pricing page."), timing: t("Zadání → náhled → vaše potvrzení → nasazení", "Request → preview → your approval → deploy") },
-  ];
-  return <article className="space-y-5" aria-labelledby="manage-title">
-    <div><h2 id="manage-title" className="text-xl font-semibold">{t("Jak web spravovat", "How to manage your website")}</h2><p className="mt-1 text-sm text-muted-foreground">{t("Vyberte si způsob podle toho, co chcete změnit.", "Choose a way to work based on what you want to change.")}</p></div>
-    <div className="grid gap-4 md:grid-cols-2">{cards.map(({ icon: Icon, title, body, timing }) => <section key={title} className="rounded-xl border bg-card p-5">
-      <Icon aria-hidden className="mb-4 size-6 text-primary"/><h3 className="font-semibold">{title}</h3><p className="mt-2 text-sm leading-relaxed text-muted-foreground">{body}</p><p className="mt-4 border-t pt-3 text-xs font-medium">{timing}</p>
-    </section>)}</div>
-    <details className="group/guide rounded-xl border bg-card px-4 py-2">
+  return <section className="cms-well" aria-labelledby="manage-title">
+    <article className="cms-panel space-y-3.5 p-4 sm:p-5">
+      <h2 id="manage-title" className="font-semibold">{t("Jak web spravovat", "How to manage your website")}</h2>
+      <p className="text-[13px] text-muted-foreground">{t("Obsah upravujte v redakci. Větší změny, nové stránky a dotazy můžete zadat botovi.", "Edit content in the CMS. Ask the bot for larger changes, new pages or help.")}</p>
+      <div className="flex flex-wrap gap-2">
+        {articlesHref && <Button asChild variant="outline" className="h-10"><Link href={articlesHref}><Newspaper aria-hidden />{t("Články", "Articles")}</Link></Button>}
+        {pagesHref && <Button asChild variant="outline" className="h-10"><Link href={pagesHref}><FileText aria-hidden />{t("Stránky", "Pages")}</Link></Button>}
+        <Button type="button" variant="outline" className="h-10" onClick={() => window.dispatchEvent(new CustomEvent("webs-open-chat"))}>
+          <MessageCircle aria-hidden />{t("Napsat botovi", "Message the bot")}
+        </Button>
+      </div>
+    <details className="group/guide border-t pt-1.5">
       <summary className="flex min-h-9 cursor-pointer list-none items-center gap-2 text-sm font-medium [&::-webkit-details-marker]:hidden">
         <ChevronDown aria-hidden="true" className="size-4 transition-transform group-open/guide:rotate-180" />
         {t("Měření a pomoc", "Analytics and help")}
@@ -57,5 +60,6 @@ export function ManagementGuide() {
       { icon: LifeBuoy, title: t("Potřebujete pomoc?", "Need help?"), body: t("Napište botovi, co nefunguje. Dotaz předá našemu týmu. O nedoručených poptávkách dostáváme upozornění i my.", "Tell the bot what is wrong. It will pass the issue to our team. We also receive alerts about undelivered enquiries.") },
     ].map(({ icon: Icon, title, body }) => <section key={title} className="rounded-xl border p-4"><Icon aria-hidden className="mb-3 size-5 text-muted-foreground"/><h3 className="text-sm font-semibold">{title}</h3><p className="mt-2 text-sm leading-relaxed text-muted-foreground">{body}</p></section>)}</div>
     </details>
-  </article>;
+    </article>
+  </section>;
 }

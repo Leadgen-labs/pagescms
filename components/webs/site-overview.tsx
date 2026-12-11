@@ -2,16 +2,18 @@
 import { ui, useUi } from "@/components/use-ui";
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { useConfig } from "@/contexts/config-context";
 import { useLanguage } from "@/contexts/language-context";
+import { useContentLanguage } from "@/contexts/use-content-language";
 import { ManagementGuide, McpConnector } from "@/components/webs/management-guide";
 import { MobilutLaunch } from "@/components/webs/mobilut-launch";
 import { Button } from "@/components/ui/button";
 import { requestLabel, SiteChecklist, type SiteOverviewData } from "@/components/webs/site-checklist";
-import { ArrowUpRight, Plus, RefreshCw } from "lucide-react";
+import { ArrowUpRight, Eye, LayoutDashboard, MessageSquare, Plus, RefreshCw } from "lucide-react";
 import { getRootActions } from "@/lib/actions";
 import { RepoActionButtons } from "@/components/repo/repo-action-buttons";
-import { publicProjectPath } from "@/lib/project-url";
+import { internalProjectPath, publicProjectPath } from "@/lib/project-url";
 import { getSchemaByName } from "@/lib/schema";
 import { resolveContentOperations } from "@/lib/operations";
 import { openAnnotations, websiteUrl } from "@/lib/webs/site-navigation";
@@ -26,6 +28,7 @@ export function SiteOverview({ checksOnly = false }: { checksOnly?: boolean } = 
   const [busy, setBusy] = useState(true);
   const controller = useRef<AbortController | null>(null);
   const base = config ? `/${config.owner}/${config.repo}/${encodeURIComponent(config.branch)}` : "";
+  const pathname = internalProjectPath(usePathname());
   const load = useCallback(async () => {
     if (!base) return;
     controller.current?.abort();
@@ -43,71 +46,73 @@ export function SiteOverview({ checksOnly = false }: { checksOnly?: boolean } = 
   }, [base, ui]);
   useEffect(() => { setSite(null); void load(); return () => controller.current?.abort(); }, [load]);
   const republish = getRootActions(config?.object).filter(action => action.name === "publikovat");
-  const blogNames = (config?.object.content ?? []).filter((item: {name?: string;type?: string}) => item.type === "collection" && /^blog-[a-z]{2}(?:-[a-z]{2})?$/.test(item.name ?? "")).map((item:{name:string})=>item.name);
-  const blog = blogNames.includes("blog-"+language) ? "blog-"+language : blogNames[0];
+  const blogNames: string[] = (config?.object.content ?? []).filter((item: {name?: string;type?: string}) => item.type === "collection" && /^blog-[a-z]{2}(?:-[a-z]{2})?$/.test(item.name ?? "")).map((item:{name:string})=>item.name);
+  const pagesNames: string[] = (config?.object.content ?? []).filter((item: {name?: string;type?: string}) => item.type === "collection" && /^redakcni-stranky-[a-z]{2}(?:-[a-z]{2})?$/.test(item.name ?? "")).map((item:{name:string})=>item.name);
+  const { active: contentLanguage } = useContentLanguage(base, pathname, [...new Set([...blogNames.map(name=>name.slice(5)), ...pagesNames.map(name=>name.slice(17))])]);
+  const blog = blogNames.includes("blog-"+contentLanguage) ? "blog-"+contentLanguage : blogNames[0];
   const blogSchema = blog && getSchemaByName(config?.object,blog);
   const canWrite = Boolean(blogSchema && resolveContentOperations({schema:blogSchema}).create);
+  const pages = pagesNames.includes("redakcni-stranky-"+contentLanguage) ? "redakcni-stranky-"+contentLanguage : pagesNames[0];
   const openChecks = site?.checks.filter(check => check.state !== "done") ?? [];
   const doneChecks = site?.checks.filter(check => check.state === "done") ?? [];
   const liveHref = websiteUrl(site?.links.site)?.href;
   const previewHref = websiteUrl(site?.links.preview)?.href;
   const links = site ? [
-    {label:t("Náhled","Preview"),href:previewHref !== liveHref ? previewHref : null,tip:t("Náhledové nasazení","Preview deployment")},
+    {label:t("Otevřít web","Open website"),href:liveHref,tip:t("Veřejná verze webu","Public website"),icon:ArrowUpRight},
+    {label:t("Náhled","Preview"),href:previewHref !== liveHref ? previewHref : null,tip:t("Náhledové nasazení","Preview deployment"),icon:Eye},
     ...(site.measurement.clientAccess ? [
       {label:"GA4",href:site.links.ga4,tip:"Google Analytics 4"},
       {label:"GTM",href:site.links.gtm,tip:"Google Tag Manager"},
       {label:"GSC",href:site.links.gsc,tip:"Google Search Console"},
     ] : []),
-    {label:t("Otevřít web","Open website"),href:liveHref,tip:t("Veřejná verze webu","Public website")},
   ].filter(link=>websiteUrl(link.href)) : [];
-  return <section lang={language} className="mx-auto max-w-5xl space-y-6 p-4 pb-24 md:p-6 md:pb-24">
-    <div className="flex flex-wrap items-start justify-between gap-4">
-      <div><h1 className="text-2xl font-semibold">{checksOnly ? t("Stav webu", "Website status") : site?.name ?? t("Přehled webu", "Website overview")}</h1>
-      </div>
-      <div className="flex flex-wrap items-center gap-2">
+  return <section lang={language} className="space-y-3.5 pb-12" data-site-overview>
+    <div className="cms-title-row">
+      <h1 className="cms-page-heading"><LayoutDashboard aria-hidden />{checksOnly ? t("Stav webu", "Website status") : site?.name ?? t("Přehled webu", "Website overview")}</h1>
+      <div className="flex flex-wrap items-center gap-1.5">
         {!checksOnly && canWrite && <Button asChild size="sm"><Link href={publicProjectPath(`${base}/collection/${encodeURIComponent(blog)}/new`)}><Plus aria-hidden="true" />{t("Nový článek","New article")}</Link></Button>}
         {!checksOnly && config && republish.length > 0 && <RepoActionButtons actions={republish} owner={config.owner} repo={config.repo} refName={config.branch} contextType="repo" />}
-        {!checksOnly && links.map(link => <Button asChild size="sm" key={link.label} variant="outline">
-          <a href={link.href ?? undefined} target="_blank" rel="noreferrer" title={link.tip}><ArrowUpRight aria-hidden />{link.label}</a>
-        </Button>)}
+        {!checksOnly && links.map(link => {
+          const Icon = "icon" in link && link.icon ? link.icon : ArrowUpRight;
+          return <Button asChild key={link.label} variant="outline">
+            <a href={link.href ?? undefined} target="_blank" rel="noreferrer" title={link.tip}><Icon aria-hidden />{link.label}</a>
+          </Button>;
+        })}
         <Button type="button" size="icon-sm" variant="ghost" disabled={busy} title={t("Obnovit přehled","Refresh overview")} aria-label={t("Obnovit přehled","Refresh overview")} onClick={() => void load()}><RefreshCw aria-hidden /></Button>
       </div>
     </div>
     {error && <div role="alert" className="rounded-xl border border-destructive/40 bg-destructive/5 p-4 text-sm"><p className="font-medium">{t("Přehled se nepodařilo načíst.", "Could not load the overview.")}</p><p className="mt-1 text-muted-foreground">{t(error, "Please refresh and try again. If the problem continues, contact your administrator.")}</p><p className="mt-2 text-muted-foreground">{t("Návod níže i úpravy obsahu v menu můžete používat dál.", "You can still use the guide below and edit content from the menu.")}</p></div>}
     {busy && !site && <p role="status" className="rounded-xl border p-5 text-sm text-muted-foreground">{t("Načítáme stav webu a poptávky…", "Loading website status and enquiries…")}</p>}
-    {site && checksOnly && <section className="space-y-4 rounded-xl border bg-card p-5">
+    {site && checksOnly && <div className="cms-well"><section className="cms-panel space-y-4 p-5">
       {openChecks.length > 0 && <SiteChecklist language={language} checks={openChecks} />}
       {doneChecks.length > 0 && <details>
         <summary className="mb-3 cursor-pointer text-sm font-medium">{t("Hotové kontroly","Completed checks")} ({doneChecks.length})</summary>
         <SiteChecklist language={language} checks={doneChecks} />
       </details>}
       {site.checks.length === 0 && <p className="text-sm text-muted-foreground">{t("Žádné kontroly.","No checks.")}</p>}
-    </section>}
+    </section></div>}
     {!checksOnly && <McpConnector />}
-    {!checksOnly && site?.portfolioBilling ? <section className="space-y-1 rounded-xl border bg-card p-5 sm:p-6">
-      <h2 className="text-lg font-semibold">{t(`Portfolio ${site.portfolioBilling.name}`, `${site.portfolioBilling.name} portfolio`)}</h2>
-      <p className="text-sm">{t(
-        `${site.portfolioBilling.amountCzk} Kč měsíčně za celé portfolio`,
-        `CZK ${site.portfolioBilling.amountCzk} per month for the whole portfolio`,
-      )}</p>
-      <p className="text-sm text-muted-foreground">{t("Inkaso je vypnuté. Weby zůstávají v provozu.", "Collection is disabled. Websites stay online.")}</p>
-    </section> : !checksOnly && site && <MobilutLaunch key={base} base={base} />}
-    {site && !checksOnly && <div className="grid gap-4 md:grid-cols-2">
-      <section className="rounded-xl border bg-card p-5"><h2 className="mb-3 font-semibold">{t("Poptávky", "Enquiries")}</h2><dl className="grid grid-cols-3 gap-3 text-center">
-        {[ [t("7 dní", "7 days"),site.leads.last7], [t("30 dní", "30 days"),site.leads.last30], [t("Nedoručeno", "Undelivered"),site.leads.failed30] ].map(([label, count], i) => <div key={label}><dt className="text-xs text-muted-foreground">{label}</dt><dd className={`text-2xl font-semibold ${i === 2 && count ? "text-destructive" : ""}`}>{count}</dd></div>)}
-      </dl><Link className="mt-4 inline-block text-sm underline" href={publicProjectPath(`${base}/submissions`)}>{t("Přijaté poptávky", "Received enquiries")}</Link></section>
-      <section className="space-y-3 rounded-xl border bg-card p-5">
+    {site && !checksOnly && <div className="grid gap-3.5 xl:grid-cols-[1.35fr_minmax(0,1fr)]">
+      <div className="cms-well"><section className="cms-panel h-full p-4 sm:p-5"><h2 className="mb-3 font-semibold">{t("Poptávky", "Enquiries")}</h2><dl className="grid grid-cols-3 gap-2">
+        {[ [t("7 dní", "7 days"),site.leads.last7], [t("30 dní", "30 days"),site.leads.last30], [t("Nedoručeno", "Undelivered"),site.leads.failed30] ].map(([label, count], i) => <div key={label} className="min-w-0 rounded-xl border p-2.5"><dt className="text-xs wrap-anywhere">{label}</dt><dd className={`mt-1 text-xl font-semibold tabular-nums ${i === 2 && count ? "text-destructive" : ""}`}>{count}</dd></div>)}
+      </dl><Button asChild variant="outline" className="mt-4 h-10"><Link href={publicProjectPath(`${base}/submissions`)}>{t("Přijaté poptávky", "Received enquiries")}</Link></Button></section></div>
+      <div className="cms-well"><section className="cms-panel h-full space-y-3 p-4 sm:p-5">
         <h2 className="font-semibold">{t("Rozpracovaná úprava", "Change in progress")}</h2>
         <p className="text-sm text-muted-foreground">{site.openRequest ? (language === "en" ? englishStates : requestLabel)[site.openRequest.state] ?? site.openRequest.state : t("Žádná rozpracovaná úprava.","No changes in progress.")}</p>
         <div className="flex flex-wrap gap-2">
           {websiteUrl(site.openRequest?.previewUrl) && <Button asChild variant="outline" size="sm"><a href={site.openRequest?.previewUrl ?? undefined} target="_blank" rel="noreferrer">{t("Náhled úpravy","Preview changes")}</a></Button>}
-          {site.openRequest && <Button type="button" variant="outline" size="sm" onClick={() => openAnnotations()}>{t("Anotace", "Annotations")}</Button>}
+          {site.openRequest && <Button type="button" variant="outline" onClick={() => openAnnotations()}><MessageSquare aria-hidden />{t("Anotace", "Annotations")}</Button>}
         </div>
-      </section>
-      {site.checks.some(check => check.state === "todo") && <section className="rounded-xl border bg-card p-4 text-sm md:col-span-2">
+      </section></div>
+      {site.checks.some(check => check.state === "todo") && <section className="cms-panel p-4 text-sm xl:col-span-2">
         <Link className="underline" href={publicProjectPath(`${base}/stav-webu`)}>{t("Stav webu", "Website status")} · {site.checks.filter(check=>check.state==="todo").length} {t("k doplnění","to review")}</Link>
       </section>}
     </div>}
-    {!checksOnly && <ManagementGuide/>}
+    {!checksOnly && <ManagementGuide articlesHref={blog ? publicProjectPath(`${base}/collection/${blog}`) : undefined} pagesHref={pages ? publicProjectPath(`${base}/collection/${pages}`) : undefined} />}
+    {!checksOnly && site?.portfolioBilling ? <section className="cms-panel space-y-1 p-5">
+      <h2 className="font-semibold">{t(`Portfolio ${site.portfolioBilling.name}`, `${site.portfolioBilling.name} portfolio`)}</h2>
+      <p className="text-sm">{t(`${site.portfolioBilling.amountCzk} Kč měsíčně za celé portfolio`, `CZK ${site.portfolioBilling.amountCzk} per month for the whole portfolio`)}</p>
+      <p className="text-sm text-muted-foreground">{t("Inkaso je vypnuté. Weby zůstávají v provozu.", "Collection is disabled. Websites stay online.")}</p>
+    </section> : !checksOnly && site && <MobilutLaunch key={base} base={base} />}
   </section>;
 }

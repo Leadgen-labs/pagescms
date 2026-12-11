@@ -883,7 +883,7 @@ function StandardEntry({
   ), [breadcrumbNode, canDelete, canRename, filenameChanged, filenameFieldMode, filenameValue, handleDelete, handleRename, hasRegisteredChanges, headerActionsNode, headerMeta, historyData, isBusy, isFilenameUnlocked, isFormDirty, isLoading, name, path, schemaType, sha, showFilenameField, showHeaderActions, ui]);
 
   const articleHeader = useMemo(() => (
-    <div className="mx-auto flex min-w-0 max-w-[1160px] flex-wrap items-center justify-between gap-x-4 gap-y-2">
+    <div className="cms-title-row min-w-0">
       <div className="flex min-w-0 flex-1 basis-full items-center gap-2 sm:basis-auto">
         <Button asChild variant="ghost" size="icon-sm" className="shrink-0" aria-label={t("Zpět na seznam", "Back to list")}>
           <Link href={publicProjectPath(collectionPath)}><ArrowLeft aria-hidden="true" /></Link>
@@ -891,7 +891,7 @@ function StandardEntry({
         <div className="flex min-w-0 items-center gap-2 text-sm leading-tight">
           <span className="sr-only">{siteName}</span>
           <span aria-hidden="true" className={isScheduledArticle ? "size-2 shrink-0 rounded-full bg-amber-500" : isPublishedArticle ? "size-2 shrink-0 rounded-full bg-emerald-500" : "size-2 shrink-0 rounded-full bg-muted-foreground/50"} />
-          <h1 className="min-w-0 break-words text-lg font-semibold tracking-tight sm:text-xl">
+          <h1 className="min-w-0 wrap-anywhere text-[21px] font-semibold tracking-tight">
             {path ? String(entry?.contentObject?.title || getFileName(path)) : isPage ? t("Nová stránka", "New page") : t("Nový článek", "New article")}
           </h1>
         </div>

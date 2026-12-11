@@ -15,7 +15,7 @@ export default async function Page() {
   const session = await auth.api.getSession({ headers: await headers() });
   if (!session?.user) throw new Error("User not found");
   return (
-    <MainRootLayout>
+    <MainRootLayout section="account">
       <DocumentTitle title={ui("Account settings")} />
       <div className="mx-auto max-w-screen-sm space-y-6 p-4 md:p-6">
         <Link className={buttonVariants({variant:"outline",size:"xs"})} href="/"><ArrowLeft /><UiText text="All websites" /></Link>

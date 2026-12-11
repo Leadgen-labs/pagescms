@@ -3,15 +3,11 @@
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import {
-  CalendarClock,
   ChevronLeft,
   ChevronRight,
-  CircleCheck,
-  CircleDashed,
   Ellipsis,
   FileText,
   Folder,
-  ListFilter,
   Plus,
   RefreshCw,
   Search,
@@ -19,10 +15,8 @@ import {
 } from "lucide-react";
 import { useLanguage } from "@/contexts/language-context";
 import { FileOptions } from "@/components/file/file-options";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { cn } from "@/lib/utils";
@@ -38,16 +32,15 @@ import {
 
 const PAGE_SIZE = 25;
 const FILTERS: ArticleFilter[] = ["all", "draft", "private", "scheduled", "published"];
-const STATUS_STYLE = {
-  draft: { icon: CircleDashed, classes: "bg-muted text-foreground" },
-  private: { icon: CircleDashed, classes: "bg-muted text-foreground" },
-  scheduled: { icon: CalendarClock, classes: "bg-amber-50 text-amber-900 dark:bg-amber-950 dark:text-amber-200" },
-  published: { icon: CircleCheck, classes: "bg-emerald-50 text-emerald-900 dark:bg-emerald-950 dark:text-emerald-200" },
-} satisfies Record<ArticleStatus, { icon: typeof CircleDashed; classes: string }>;
+const STATUS_DOT = {
+  draft: "bg-[#858590]", private: "bg-[#858590]",
+  scheduled: "bg-[#b67418] dark:bg-[#e9b46b]", published: "bg-[#198259] dark:bg-[#65dba0]",
+} satisfies Record<ArticleStatus, string>;
 
 type ArticleListProps = {
   name: string;
   entries: ArticleCollectionEntry[];
+  authorOptions?: unknown;
   editHref: (path: string) => string;
   addHref: string;
   onFolder: (path: string) => void;
@@ -63,7 +56,7 @@ type ArticleListProps = {
 };
 
 export function ArticleList({
-  name, entries, editHref, addHref, onFolder, onDelete, onRename, canCreate, canDelete,
+  name, entries, authorOptions, editHref, addHref, onFolder, onDelete, onRename, canCreate, canDelete,
   canRename, loading, refreshing, error, onRefresh,
 }: ArticleListProps) {
   const { language, t } = useLanguage();
@@ -116,26 +109,30 @@ export function ArticleList({
   const refresh = t("Obnovit seznam", "Refresh list");
   const search = isPage ? t("Hledat stránky", "Search pages") : t("Hledat články", "Search articles");
   const sortLabel = t("Řazení", "Sort order");
+  const showAuthor = authorOptions !== undefined || entries.some(entry => typeof entry.fields?.author === "string");
+  const authorLabels = new Map<string, string>();
+  if (Array.isArray(authorOptions)) for (const option of authorOptions) {
+    if (option && typeof option.value === "string" && typeof option.label === "string") authorLabels.set(option.value, option.label);
+  }
+  const changeFilter = (value: ArticleFilter) => { setFilter(value); setPage(0); };
 
   return (
-    <section className="mx-auto max-w-6xl space-y-4" aria-labelledby="articles-heading">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="min-w-0">
-          <h1 id="articles-heading" className="text-3xl font-semibold tracking-tight sm:text-4xl">{isPage ? t("Stránky", "Pages") : t("Články", "Articles")}</h1>
-          {!loading && !error && (
-            <p className="mt-1 text-sm text-muted-foreground">{t(`Celkem ${counts.all} · Koncepty ${counts.draft}`, `${counts.all} total · ${counts.draft} drafts`)}</p>
-          )}
-        </div>
+    <section className="space-y-4" aria-labelledby="articles-heading">
+      <div className="cms-title-row">
+        <h1 id="articles-heading" className="cms-page-heading"><FileText aria-hidden />{isPage ? t("Stránky", "Pages") : t("Články", "Articles")}</h1>
         {canCreate && (
-          <Button asChild className="h-10 sm:hidden">
+          <Button asChild className="h-10">
             <Link href={addHref}><Plus aria-hidden />{newArticle}</Link>
           </Button>
         )}
       </div>
+      <div className="cms-tabs" role="group" aria-label={t("Stav obsahu", "Content status")}>
+        {(["all", "draft", "published"] as const).map(value => <button key={value} type="button" aria-pressed={filter === value} onClick={() => changeFilter(value)}>{filterLabels[value]}</button>)}
+      </div>
 
       <div className="@container/list space-y-3">
         <div className="flex flex-wrap items-center gap-2">
-          <div className="relative min-w-0 basis-full @min-[660px]/list:basis-64">
+          <div className="relative min-w-0 basis-full @min-[660px]/list:basis-[385px]">
             <Search aria-hidden className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
             <Input
               type="search"
@@ -146,29 +143,17 @@ export function ArticleList({
               className="h-10 bg-background pl-9"
             />
           </div>
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <Button type="button" variant="outline" className="h-10 border-dashed" aria-label={t("Stav publikace", "Publication status")}>
-                <ListFilter aria-hidden />
-                {filter === "all" ? t("Stav", "Status") : filterLabels[filter]}
-              </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="start" className="w-44">
-              <DropdownMenuRadioGroup value={filter} onValueChange={(value) => { setFilter(value as ArticleFilter); setPage(0); }}>
-                {FILTERS.map((value) => (
-                  <DropdownMenuRadioItem key={value} value={value} className="justify-between">
-                    {filterLabels[value]}
-                    {!loading && <span className="tabular-nums text-muted-foreground">{counts[value]}</span>}
-                  </DropdownMenuRadioItem>
-                ))}
-              </DropdownMenuRadioGroup>
-            </DropdownMenuContent>
-          </DropdownMenu>
+          <select value={filter} onChange={(event) => changeFilter(event.target.value as ArticleFilter)}
+            aria-label={t("Stav publikace", "Publication status")} className="cms-select">
+            {FILTERS.map(value => <option value={value} key={value}>
+              {value === "all" ? t("Všechny stavy", "All statuses") : filterLabels[value]}
+            </option>)}
+          </select>
           <select
             value={sort}
             onChange={(event) => { setSort(event.target.value as ArticleSort); setPage(0); }}
             aria-label={sortLabel}
-            className="h-10 min-w-0 max-w-full rounded-md border bg-background px-2 text-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+            className="cms-select"
           >
             <option value="newest">{t("Nejnovější vydání", "Newest publication")}</option>
             <option value="oldest">{t("Nejstarší vydání", "Oldest publication")}</option>
@@ -184,14 +169,10 @@ export function ArticleList({
               <X aria-hidden />{t("Zrušit filtry", "Clear filters")}
             </Button>
           )}
-          {canCreate && (
-            <Button asChild className="ml-auto hidden h-10 sm:inline-flex">
-              <Link href={addHref}><Plus aria-hidden />{newArticle}</Link>
-            </Button>
-          )}
         </div>
 
-        <div className="overflow-hidden rounded-lg border bg-card text-card-foreground">
+        <div className="cms-well">
+        <div className="cms-table">
 
           {error && (
             <div role="alert" className="flex flex-wrap items-center justify-between gap-3 border-b border-destructive/30 bg-destructive/5 p-4">
@@ -215,11 +196,12 @@ export function ArticleList({
             </div>
           ) : shown.length ? (
             <Table className="table-fixed">
-              <TableHeader className="bg-muted/45">
+              <TableHeader>
                 <TableRow>
                   <TableHead scope="col" className="px-4">{t("Nadpis", "Title")}</TableHead>
                   <TableHead scope="col" className="hidden w-[22%] @min-[680px]/list:table-cell">{t("Slug", "Slug")}</TableHead>
                   <TableHead scope="col" className="hidden w-34 @min-[680px]/list:table-cell">{t("Stav", "Status")}</TableHead>
+                  {showAuthor && <TableHead scope="col" className="hidden w-[13%] @min-[820px]/list:table-cell">{t("Autor", "Author")}</TableHead>}
                   <TableHead scope="col" className="hidden w-40 @min-[680px]/list:table-cell">{t("Datum vydání", "Publication date")}</TableHead>
                   <TableHead scope="col" className="w-15 text-right"><span className="sr-only">{t("Akce", "Actions")}</span></TableHead>
                 </TableRow>
@@ -229,7 +211,7 @@ export function ArticleList({
                   if (row.type === "dir") {
                     return (
                       <TableRow key={row.path}>
-                        <TableCell colSpan={5} className="px-4 py-2">
+                        <TableCell colSpan={showAuthor ? 6 : 5} className="px-4 py-1">
                           <Button type="button" variant="ghost" className="h-11 max-w-full justify-start px-2" onClick={() => onFolder(row.path)}>
                             <Folder aria-hidden className="text-muted-foreground" /><span className="truncate">{row.title}</span>
                           </Button>
@@ -237,22 +219,19 @@ export function ArticleList({
                       </TableRow>
                     );
                   }
-                  const { icon: StatusIcon, classes } = STATUS_STYLE[row.status];
                   const status = (
-                    <Badge className={cn("px-2 py-1", classes)}>
-                      <StatusIcon aria-hidden />{statusLabels[row.status]}
-                    </Badge>
+                    <span className="inline-flex items-center gap-2 text-muted-foreground">
+                      <span className={cn("size-2 shrink-0 rounded-full", STATUS_DOT[row.status])} aria-hidden />{statusLabels[row.status]}
+                    </span>
                   );
                   const date = row.publishedAt
                     ? <time dateTime={row.publishedAt}>{dateFormatter.format(new Date(row.publishedAt + "Z"))}</time>
                     : null;
                   return (
                     <TableRow key={row.path}>
-                      <TableCell className="px-4 py-2 whitespace-normal">
-                        <div className="flex items-start gap-3">
-                          <span className="mt-1 hidden size-8 shrink-0 items-center justify-center rounded-md bg-muted text-muted-foreground lg:flex" aria-hidden>
-                            <FileText className="size-4" />
-                          </span>
+                      <TableCell className="px-4 py-0 whitespace-normal">
+                        <div className="flex items-start gap-2">
+                          <span className={cn("mt-[18px] size-2 shrink-0 rounded-full", STATUS_DOT[row.status])} aria-hidden />
                           <div className="min-w-0">
                             <Link href={editHref(row.path)} className="flex min-h-11 items-center rounded-sm py-1 font-medium wrap-anywhere hover:text-primary hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
                               {row.title}
@@ -265,6 +244,9 @@ export function ArticleList({
                       </TableCell>
                       <TableCell className="hidden whitespace-normal break-all text-muted-foreground @min-[680px]/list:table-cell"><code className="text-xs">{row.slug}</code></TableCell>
                       <TableCell className="hidden @min-[680px]/list:table-cell">{status}</TableCell>
+                      {showAuthor && <TableCell className="hidden whitespace-normal text-muted-foreground @min-[820px]/list:table-cell">
+                        {typeof row.fields?.author === "string" && row.fields.author ? <span className="inline-block rounded border px-1.5 py-0.5 text-xs">{authorLabels.get(row.fields.author) ?? row.fields.author}</span> : "—"}
+                      </TableCell>}
                       <TableCell className="hidden text-muted-foreground @min-[680px]/list:table-cell">{date ?? "—"}</TableCell>
                       <TableCell className="pr-3 text-right">
                         {row.sha && (
@@ -288,10 +270,12 @@ export function ArticleList({
             </div>
           )}
 
-          {!loading && !!shown.length && (
-            <div className="flex flex-wrap items-center justify-between gap-2 border-t px-4 py-2">
+        </div>
+          {!loading && !error && (
+            <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-3">
               <p className="text-sm tabular-nums text-muted-foreground" role="status">
-                {t(`${firstRow + 1}–${firstRow + shown.length} z ${rows.length}`, `${firstRow + 1}–${firstRow + shown.length} of ${rows.length}`)}
+                {shown.length > 0 && currentPage > 0 ? t(`${firstRow + 1}–${firstRow + shown.length} z ${rows.length}`, `${firstRow + 1}–${firstRow + shown.length} of ${rows.length}`)
+                  : t(`${shown.length} z ${counts.all}`, `${shown.length} of ${counts.all}`)}
               </p>
               {pageCount > 1 && (
                 <nav className="flex items-center gap-1" aria-label={t("Stránkování seznamu", "List pagination")}>

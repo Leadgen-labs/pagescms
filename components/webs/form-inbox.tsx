@@ -51,9 +51,9 @@ export function FormInbox({ settings = false, initialForm = "" }: { settings?: b
  useEffect(()=>{if(settings&&!form&&forms.length)setForm(forms[0].form);},[forms,form,settings]);
  useEffect(()=>{const selected=forms.find(f=>f.form===form);setDays(String(selected?.anonymize_days??180));setStorageMode(selected?.storage_mode??'metadata');setStoredFields(selected?.storedFields??[]);setProviderFields(selected?.providerFields??[]);},[forms,form]);
  const action=async(fn:()=>Promise<void>)=>{setBusy(true);setError('');setNotice('');try{await fn();}catch(e){setError((e as Error).message);}finally{setBusy(false);}};
- return <section className="mx-auto max-w-6xl space-y-6">
+ return <section className="space-y-4">
   <div className="flex flex-wrap items-center justify-between gap-4">
-    <h1 className="text-2xl font-semibold">{t("Poptávky", "Enquiries")}</h1>
+    <h1 className="cms-page-heading">{t("Poptávky", "Enquiries")}</h1>
     {!settings&&<Button variant="outline" disabled={busy} onClick={()=>void load()}><UiText text={"Obnovit"} /></Button>}
   </div>
   <FormAreaNav active={settings?"settings":"received"} manager={role==='manager'}/>

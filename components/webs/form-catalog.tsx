@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import useSWR from "swr";
-import { ArrowDown, ArrowLeft, ArrowUpRight, LockKeyhole } from "lucide-react";
+import { ArrowDown, ArrowLeft, ArrowUpRight, Inbox, LockKeyhole } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { FormAreaNav } from "./form-area-nav";
 import { useConfig } from "@/contexts/config-context";
@@ -42,12 +42,12 @@ export function FormCatalog({formId}:{formId?:string}) {
   const simulation=catalogSimulationLink(website,current?.simulation);
   const action=(item:CatalogForm)=>item.mode==="managed" ? t("Upravit pole","Edit fields") : t("Zobrazit detail","View details");
   const position=(item:CatalogForm)=>item.paths.length ? item.paths[0]! : items.some(parent=>parent.onRejected===item.id) ? t("Navazující větev","Follow-up branch") : t("Bez uvedené stránky","No page listed");
-  return <section className="mx-auto max-w-6xl space-y-5">
-    <h1 className="text-2xl font-semibold">{t("Poptávky","Enquiries")}</h1>
+  return <section className="space-y-4">
+    <h1 className="cms-page-heading"><Inbox aria-hidden />{t("Poptávky","Enquiries")}</h1>
     <FormAreaNav active="forms" manager={evidence?.role==="manager"}/>
     {!formId ? <>
       <div><h2 className="text-xl font-semibold">{t("Formuláře","Forms")}</h2><p className="mt-1 text-sm text-muted-foreground">{t("Vyberte formulář a otevřete jeho pole nebo přehled kroků.","Choose a form to edit its fields or view its steps.")}</p></div>
-      {items.length>0 ? <div className="overflow-hidden rounded-lg border bg-card">
+      {items.length>0 ? <div className="cms-well"><div className="cms-table">
         <table className="w-full text-start text-sm"><thead className="bg-muted/50 text-muted-foreground"><tr>
           <th scope="col" className="p-3 text-start font-medium">{t("Formulář","Form")}</th><th scope="col" className="hidden p-3 text-start font-medium sm:table-cell">{t("Umístění","Location")}</th><th scope="col" className="hidden p-3 text-start font-medium md:table-cell">{t("Správa","Managed by")}</th><th scope="col" className="p-3 text-end font-medium"><span className="sr-only">{t("Akce","Actions")}</span></th>
         </tr></thead><tbody className="divide-y">
@@ -58,7 +58,7 @@ export function FormCatalog({formId}:{formId?:string}) {
             <td className="p-3 text-end"><Button asChild size="sm" variant="outline" className="h-auto whitespace-normal text-start"><Link href={item.mode==="managed"?editor:formUrl(item.id)} aria-label={`${action(item)} · ${name(item)}`}>{action(item)}</Link></Button></td>
           </tr>)}
         </tbody></table>
-      </div> : <p role="status" className="rounded-lg border border-dashed p-6 text-sm text-muted-foreground">{isLoading ? t("Načítání formulářů…","Loading forms…") : evidenceError ? t("Výpis z evidence se nepodařilo načíst.","Could not load forms from the inbox.") : t("Web nemá formuláře propojené s CMS.","No website forms are connected to the CMS.")}</p>}
+      </div></div> : <p role="status" className="rounded-lg border border-dashed p-6 text-sm text-muted-foreground">{isLoading ? t("Načítání formulářů…","Loading forms…") : evidenceError ? t("Výpis z evidence se nepodařilo načíst.","Could not load forms from the inbox.") : t("Web nemá formuláře propojené s CMS.","No website forms are connected to the CMS.")}</p>}
     </> : <>
       <Button asChild variant="ghost" size="sm" className="-ms-2"><Link href={home}><ArrowLeft aria-hidden="true"/>{t("Všechny formuláře","All forms")}</Link></Button>
       {current ? <>

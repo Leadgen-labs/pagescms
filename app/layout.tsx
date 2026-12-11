@@ -5,6 +5,7 @@ import { Inter, JetBrains_Mono, Source_Serif_4 } from "next/font/google";
 import { getBaseUrl } from "@/lib/base-url";
 import { cn } from "@/lib/utils";
 import "./globals.css";
+import "./cms-interface.css";
 
 const inter = Inter({
   subsets: ["latin"],

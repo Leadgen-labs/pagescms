@@ -113,7 +113,7 @@ export function ArticleWritingSurface({ locale, page, children }: { locale: stri
     setEnabled(useWebsite);
   }
 
-  return <section className="editorial-manuscript relative min-w-0 rounded-xl border bg-card px-4 py-4 text-card-foreground shadow-xs sm:px-5 sm:py-5"
+  return <section className="cms-panel editorial-manuscript relative px-3.5 py-4 text-card-foreground"
     aria-labelledby="article-writing-title" data-site-appearance={enabled && appearance ? "" : undefined} style={enabled ? appearance ?? undefined : undefined}>
     <h2 id="article-writing-title" className="sr-only">{page ? t("Obsah stránky", "Page content") : t("Obsah článku", "Article content")}</h2>
     <div className="mb-4 flex flex-wrap items-center gap-2" role="group" aria-label={t("Jak chcete psát", "Writing mode")}>
