@@ -83,6 +83,8 @@ const seed = {
     translation_key: 'paired-example', published_at: publishedAt, custom_source: 'en-original' }, 'English text before editing.'),
   [pagePath]: JSON.stringify({ title: 'Kontakt', description: 'Kde nás najdete', status: 'published',
     page_id: 'd4eae6d9-0630-417e-9af0-42e3533570fe', published_at: publishedAt, body: 'Otevřeno máme každý všední den.' }),
+  'stranky/redakcni/cs/planovana.json': JSON.stringify({ title: 'Testovací plánovaná stránka', status: 'published',
+    published_at: '2099-11-30T09:00', body: 'Obsah k vydání.' }),
   [reusableBlocks.path]: JSON.stringify([{ id: 'oteviraci-doba', nazev: 'Otevírací doba', text: '**Všední dny**', jazyk: 'cs' }]),
   [articleBanners.path]: JSON.stringify([{ id: 'rezervace', nazev: 'Rezervace', jazyk: 'cs', aktivni: true, predH2: 2 }]),
   'kategorie/cs/kava.md': frontmatter({ title: 'Káva' }, ''),

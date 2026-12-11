@@ -7,7 +7,7 @@ const localePattern = new RegExp(`^${localeId}$`);
 export function contentLocale(node:LocalisedKey) {
   return node.type === "collection" ? collection.exec(node.name)?.[2]
     : node.type === "file" ? file.exec(node.name)?.[1]
-    : node.type === "pages" && localePattern.test(node.name) ? node.name : undefined;
+    : (node.type === "pages" || node.type === "scheduled") && localePattern.test(node.name) ? node.name : undefined;
 }
 type LocalisedKey=Pick<LocalizedNode,"type"|"name">;
 
@@ -30,6 +30,11 @@ export function pagesForLocale<T extends LocalizedNode>(nodes: T[], locale: stri
   visit(nodes);
   const editorial = nodes.find(node => node.type === "collection" && node.name === `redakcni-stranky-${locale}`);
   return { templates: [...files.values()], editorial };
+}
+
+export function scheduledCollections(nodes: LocalizedNode[], locale: string) {
+  return [`blog-${locale}`, `redakcni-stranky-${locale}`].filter(name =>
+    nodes.some(node => node.type === "collection" && node.name === name));
 }
 
 export function editorialLocales(nodes:LocalizedNode[]):string[] {
@@ -62,6 +67,7 @@ export function editorialRoute(path:string,root:string) {
 export function switchEditorialRoute(path:string,root:string,target:string,nodes:LocalizedNode[]) {
   const route=editorialRoute(path,root);
   if (!route || route.locale===target) return undefined;
+  if (route.type === "scheduled") return `${root}/scheduled/${target}`;
   const {sections,pages}=editorialLanguageMenu(nodes,target,{});
   const hasPages = pages.editorial || pages.templates.length;
   const same=route.type==="collection"
