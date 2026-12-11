@@ -55,9 +55,10 @@ const reusableBlocks = { name: 'opakovatelne-bloky', label: 'Opakovatelné bloky
     { name: 'text', type: 'rich-text' }, { name: 'aktivni', type: 'boolean' }, { name: 'predH2', type: 'number' },
   ] };
 const articleBanners = { ...reusableBlocks, name: 'bannery-clanku', label: 'Bannery v článcích', path: 'nastaveni/bannery.json' };
+const settings = { name: 'nastaveni', label: 'Nastavení', type: 'group', items: [reusableBlocks, articleBanners] };
 const legacyConfig = YAML.parse(readFileSync(new URL('./fixtures/kesek-legacy.pages.yml', import.meta.url), 'utf8'));
 const templateGroup = legacyConfig.content.find(item => item.name === 'stranky');
-const config = YAML.stringify({ settings: { cache: false, content: { merge: true } }, content: [...schemas, page, emptyPageCollection, category, templateGroup, reusableBlocks, articleBanners],
+const config = YAML.stringify({ settings: { cache: false, content: { merge: true } }, content: [...schemas, page, emptyPageCollection, category, templateGroup, settings],
   media: { label: 'Média', input: 'media', output: '/media', extensions: ['png'] },
   actions: [{ name: 'publish', label: 'Publish', workflow: 'publikovat.yml' }] });
 const pilotNavigationPath = 'nastaveni/navigace.json';

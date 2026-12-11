@@ -390,8 +390,10 @@ test('real CMS renders the Statamic interface across desktop and mobile', { time
           const home = list.getByRole('row').filter({ hasText: 'Úvodní stránka' });
           await home.locator('code[title="/"]').first().waitFor({ state: 'attached' });
           const contact = list.getByRole('link', { name: 'Kontakt', exact: true });
-          assert.deepEqual((await contact.evaluateAll(links => links.map(link => link.getAttribute('href')))).sort(),
-            [base + '/file/stranka-cs-kontakt', ...(!legacy ? [base + '/collection/redakcni-stranky-cs/edit/' + encodeURIComponent(pagePath)] : [])].sort());
+          const contactHrefs = [base + '/file/stranka-cs-kontakt', ...(!legacy
+            ? [base + '/collection/redakcni-stranky-cs/edit/' + encodeURIComponent(pagePath)] : [])];
+          for (const href of contactHrefs) await contact.and(screen.locator(`[href="${href}"]`)).waitFor();
+          assert.deepEqual((await contact.evaluateAll(links => links.map(link => link.getAttribute('href')))).sort(), contactHrefs.sort());
           assert.equal(await screen.getByRole('link', { name: 'Nová stránka', exact: true }).count(), legacy ? 0 : 1);
           assert.equal(await screen.getByRole('button', { name: 'Pevné stránky', exact: true }).count(), 0);
           if (width > 767) assert.equal(await screen.getByRole('link', { name: 'Stránky', exact: true }).getAttribute('href'), base + '/pages/cs');
@@ -538,6 +540,8 @@ test('real CMS renders the Statamic interface across desktop and mobile', { time
           await screen.getByText('kavarna.png', { exact: true }).waitFor();
         }
         if (name === 'blocks' && width === 1440) {
+          assert.equal(await screen.getByRole('link', { name: 'Opakovatelné bloky', exact: true }).getAttribute('href'),
+            base + '/file/opakovatelne-bloky');
           await screen.getByRole('button', { name: 'Otevírací doba' }).click();
           await screen.getByRole('textbox', { name: 'Interní název' }).waitFor();
           await screen.getByRole('button', { name: 'Zpět na seznam' }).click();
@@ -555,7 +559,9 @@ test('real CMS renders the Statamic interface across desktop and mobile', { time
         await status.getByText('Ověřuje se…').waitFor();
         assert.equal(await status.getByText('Online', { exact: true }).count(), 0);
         assert.ok((await events()).some(event => event.type === 'signed-receipt' && event.path === longArticlePath));
-        if (!legacy) {
+      }
+      if (width === 320 && !legacy) {
+          await context.addCookies(browserCookies(authCookie));
           // Both schemas require a status without a default. Only the editor
           // workflow can supply it, since the field isn't directly editable.
           for (const [collection, path, title, action] of [
@@ -594,7 +600,6 @@ test('real CMS renders the Statamic interface across desktop and mobile', { time
           assert.equal(JSON.parse(saved.text).page_id, 'd4eae6d9-0630-417e-9af0-42e3533570fe');
           await screen.reload();
           assert.equal(await title.inputValue(), 'Kontakt – aktualizováno');
-        }
       }
       await context.close();
     }
