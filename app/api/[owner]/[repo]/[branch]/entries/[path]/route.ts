@@ -110,8 +110,9 @@ export async function GET(
 
     const bytes = Buffer.from(response.data.content, "base64");
     const content = bytes.toString();
+    const editorial = name && editorialCollection(params.repo, params.branch, name, normalizedPath);
     const contentObject = name
-      ? parseContent(content, schema, config)
+      ? parseContent(content, schema, config, Boolean(editorial))
       : { body: content };
 
     return Response.json({
@@ -120,8 +121,7 @@ export async function GET(
         sha: response.data.sha,
         name: response.data.name,
         path: response.data.path,
-        revision: name && editorialCollection(params.repo, params.branch, name, normalizedPath)
-          ? articleRevision(bytes) : undefined,
+        revision: editorial ? articleRevision(bytes) : undefined,
         contentObject
       }
     });
@@ -135,7 +135,8 @@ export async function GET(
 const parseContent = (
   content: string,
   schema: Record<string, any>,
-  config: Record<string, any>
+  config: Record<string, any>,
+  editorial = false,
 ) => {
   const serializedTypes = ["yaml-frontmatter", "json-frontmatter", "toml-frontmatter", "yaml", "json", "toml"];
   
@@ -145,6 +146,8 @@ const parseContent = (
     // If we are dealing with a serialized format and we have fields defined
     try {
       contentObject = parse(content, { format: schema.format, delimiters: schema.delimiters });
+      const legacyPrivate = editorial && !schema.list && contentObject?.visibility === "private"
+        && !schema.fields.some((field: { name?: string }) => field.name === "visibility");
       // We resort to the same trick as with the client, wrapping things in a listWrapper object if we're dealing with a list at the root
       let entryFields;
       if (schema.list) {
@@ -171,6 +174,7 @@ const parseContent = (
         }
       );
       if (schema.list) contentObject = contentObject.listWrapper;
+      if (legacyPrivate) contentObject.visibility = "private";
     } catch (error: any) {
       throw createHttpError(`Error parsing frontmatter: ${error.message}`, 400);
     }

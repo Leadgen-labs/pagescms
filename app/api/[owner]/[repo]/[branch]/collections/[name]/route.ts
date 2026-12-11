@@ -80,7 +80,11 @@ export async function GET(
     }
 
     if (entries) {
-      data = parseContents(entries, schema, config, fields, params.name.startsWith("redakcni-stranky-") && editorialCollection(params.repo, params.branch, params.name));
+      const editorial = editorialCollection(params.repo, params.branch, params.name);
+      data = parseContents(entries, schema, config, fields, {
+        pageReferences: editorial && params.name.startsWith("redakcni-stranky-"),
+        editorialVisibility: editorial && fields.includes("visibility"),
+      });
 
       // If this is a search request, filter the contents
       if (type === "search" && query) {
@@ -133,7 +137,7 @@ const parseContents = (
   schema: Record<string, any>,
   config: Record<string, any>,
   selectedFields?: string[],
-  pageReferences = false,
+  { pageReferences = false, editorialVisibility = false } = {},
 ): {
   contents: Record<string, any>[],
   errors: string[]
@@ -164,6 +168,8 @@ const parseContents = (
               .filter((fieldPath) => fieldPath !== "path")
               .map((fieldPath) => fieldPath.startsWith("fields.") ? fieldPath.replace(/^fields\./, "") : fieldPath);
             contentObject = pickAndTransformFields(parsedObject, schema.fields, requestedFieldPaths, config, (message) => parsedErrors.push(item.path + ": " + message));
+              // Older Webs schemas do not expose this field, but still contain private entries.
+              if (editorialVisibility && parsedObject?.visibility === "private") contentObject.visibility = "private";
           } else {
             // TODO: review if this works for blocks
             contentObject = deepMap(parsedObject, schema.fields, (value, field) => {

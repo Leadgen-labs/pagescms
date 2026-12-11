@@ -9,6 +9,7 @@ import { Input } from "@/components/ui/input";
 import { useConfig } from "@/contexts/config-context";
 import { useLanguage } from "@/contexts/language-context";
 import { requireApiSuccess } from "@/lib/api-client";
+import { useUnsavedNavigation } from "@/components/unsaved-navigation";
 import { publicProjectPath } from "@/lib/project-url";
 import { getSchemaByName } from "@/lib/schema";
 import { ContactFormBuilder } from "./contact-form-builder";
@@ -23,7 +24,9 @@ const fixed = (name?: string) => name === "email" || name === "zprava";
 const selectStyle = "min-h-9 w-full rounded-md border bg-background px-2.5 text-sm";
 const keyStyle = "space-y-1 text-sm font-medium";
 
-export function ManagedSiteEditor({ name, path }: { name: string; path: string }) {
+export function ManagedSiteEditor({ name, path, embedded = false, onDirtyChange }: {
+  name: string; path: string; embedded?: boolean; onDirtyChange?: (dirty: boolean) => void;
+}) {
   const { config } = useConfig();
   const { language, t } = useLanguage();
   const isNav = name === "navigace-webu";
@@ -56,8 +59,9 @@ export function ManagedSiteEditor({ name, path }: { name: string; path: string }
   const canPlaceFields = !isNav && Boolean(schema?.fields?.some((field: { name?:string })=>field.name==="position"));
   const canBuildContact = canPlaceFields && ["step","row","type","options"].every(key => schema?.fields?.some((field:{name?:string})=>field.name===key));
   const collectionName = `redakcni-stranky-${locale}`;
-  const { data: editorialPages, isLoading: loadingPages, error: pageLoadError } = useSWR(canLinkPage && base && getSchemaByName(config?.object,collectionName)
-    ? `${base}/collections/${collectionName}?fields=fields.title,fields.status,fields.visibility&refresh=1` : null, async url => {
+  const collection = getSchemaByName(config?.object, collectionName);
+  const { data: editorialPages, isLoading: loadingPages, error: pageLoadError } = useSWR(canLinkPage && base && collection?.type === "collection" && typeof collection.path === "string"
+    ? `${base}/collections/${collectionName}?${new URLSearchParams({ path: collection.path, fields: "title,status,visibility", refresh: "1" })}` : null, async url => {
       const { data } = await requireApiSuccess<{ data:{ contents:{ name:string; path:string; pageRef?:string; fields?:{title?:string;status?:string;visibility?:string} }[] } }>(await fetch(url), t("Stránky se nepodařilo načíst.","Could not load pages."));
       return data.contents.flatMap(item => item.pageRef ? [{
         pageRef:item.pageRef, label:item.fields?.title || item.name,
@@ -81,12 +85,9 @@ export function ManagedSiteEditor({ name, path }: { name: string; path: string }
   ];
   const positionLabels: Record<ContactPosition,string> = {full:t("Celý řádek","Full row"),left:t("Levý sloupec","Left column"),right:t("Pravý sloupec","Right column")};
   const unused = managedNames.filter(field => !visible.some(({row}) => row.name === field));
-  useEffect(() => {
-    if (!draft) return;
-    const guard = (event: BeforeUnloadEvent) => { event.preventDefault();event.returnValue = ""; };
-    window.addEventListener("beforeunload", guard);
-    return () => window.removeEventListener("beforeunload", guard);
-  }, [draft]);
+  const dirty = Boolean(draft);
+  const { confirmation } = useUnsavedNavigation(!embedded && dirty);
+  useEffect(() => { onDirtyChange?.(dirty); }, [dirty, onDirtyChange]);
   function change(update: (previous: Row[]) => Row[]) {
     if (!data || busy) return;
     setSaved(false);setIssue("");
@@ -126,19 +127,21 @@ export function ManagedSiteEditor({ name, path }: { name: string; path: string }
     } catch (problem) { setIssue(problem instanceof Error ? problem.message : String(problem)); }
     finally { setBusy(false); }
   }
-  return <section className="space-y-4">
+  const Heading = embedded ? "h2" : "h1";
+  const formId = embedded ? "visual-page-navigation-form" : "managed-site-editor";
+  return <section className="min-w-0 space-y-4">
     <header className="flex flex-wrap items-center justify-between gap-3">
-      <h1 className="cms-page-heading">{isNav ? t("Navigace", "Navigation") : t("Kontaktní formulář", "Contact form")}</h1>
+      <Heading className={embedded ? "text-base font-semibold" : "cms-page-heading"}>{isNav ? t("Navigace", "Navigation") : t("Kontaktní formulář", "Contact form")}</Heading>
       <div className="flex flex-wrap gap-2">
         {!isNav && config && <Button asChild variant="outline"><Link href={publicProjectPath(`/${config.owner}/${config.repo}/${encodeURIComponent(config.branch)}/submissions/forms`)}>{t("Zpět na formuláře","Back to forms")}</Link></Button>}
-        <Button type="submit" form="managed-site-editor" disabled={!draft || busy}>{busy ? t("Ukládá se…","Saving…") : t("Uložit","Save")}</Button>
+        <Button type="submit" form={formId} disabled={!draft || busy}>{busy ? t("Ukládá se…","Saving…") : embedded ? t("Uložit menu", "Save menu") : t("Uložit","Save")}</Button>
       </div>
     </header>
     {error && <div role="alert" className="rounded-lg border p-3 text-sm text-destructive">{error.message}</div>}
     {issue && <p role="alert" className="text-sm text-destructive">{issue}</p>}
     {saved && <p role="status" className="text-sm text-muted-foreground">{t("Uloženo. Na webu se projeví po nasazení.", "Saved. The website updates after deployment.")}</p>}
     {!data && !error && <p role="status" className="text-sm text-muted-foreground">{t("Načítání…","Loading…")}</p>}
-    {data && <form id="managed-site-editor" onSubmit={event => {event.preventDefault();void save();}} className="space-y-4">
+    {data && <form id={formId} onSubmit={event => {event.preventDefault();void save();}} className="space-y-4">
       {(isNav || locales.length>1) && <div className="flex flex-wrap items-end justify-between gap-3 border-b pb-3">
         {isNav && <div className="flex gap-2" role="group" aria-label={t("Umístění menu","Menu location")}>
           <Button type="button" size="sm" variant={placement==="header"?"secondary":"ghost"} aria-pressed={placement==="header"} onClick={()=>switchPlacement("header")}>{t("Hlavička","Header")}</Button>
@@ -151,7 +154,7 @@ export function ManagedSiteEditor({ name, path }: { name: string; path: string }
           : t("Prázdná hlavička použije výchozí menu. Přepínač jazyka zůstává.","An empty header uses the default menu. The language switcher stays in place.")
         : canBuildContact ? t("Vyplněná pole se automaticky přidají do e-mailu. E-mail a zpráva jsou vždy povinné.","Completed fields automatically appear in the email. Email and message are always required.")
         : t("Kroky a vlastní pole se zpřístupní po aktualizaci konfigurace webu.","Steps and custom fields are available after the website configuration is updated.")}</p>
-      {canLinkPage && (loadingPages || pageLoadError) && <p role="status" className="text-sm text-muted-foreground">{loadingPages?t("Načítám stránky…","Loading pages…"):t("Redakční stránky se nepodařilo načíst. Pevné stránky jsou dál dostupné.","Could not load editorial pages. Built-in pages are still available.")}</p>}
+      {canLinkPage && (loadingPages || pageLoadError) && <p role="status" className="text-sm text-muted-foreground">{loadingPages?t("Načítám stránky…","Loading pages…"):t("Nepodařilo se načíst všechny stránky. Výchozí odkazy jsou dál dostupné.","Could not load all pages. Default links remain available.")}</p>}
       {canBuildContact ? <ContactFormBuilder key={locale} locale={locale} names={names} busy={busy}
         fields={configuredContact.length ? configuredContact : contactDefaults}
         onChange={next=>change(old=>[...old.filter(row=>row.locale!==locale),...next])} /> : <div className={canPlaceFields?"grid items-start gap-5 lg:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)]":""}>
@@ -213,6 +216,7 @@ export function ManagedSiteEditor({ name, path }: { name: string; path: string }
       {canPlaceFields && <ContactLayoutPreview rows={visible.map(({row})=>row)} />}
       </div>}
     </form>}
+    {!embedded && confirmation}
   </section>;
 }
 

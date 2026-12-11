@@ -51,7 +51,7 @@ export function CreateContent() {
               <UiText text={item.page ? "Nová stránka" : "Nový článek"} />
             </Link>
           </DropdownMenuItem>)}
-          {!hasPageCollections && <DropdownMenuItem onSelect={() => setOpen(true)}><FilePlus2 aria-hidden="true" /><UiText text="Nová stránka" /></DropdownMenuItem>}
+          {!hasPageCollections && <DropdownMenuItem onSelect={() => setOpen(true)}><FilePlus2 aria-hidden="true" /><UiText text="Request a new page" /></DropdownMenuItem>}
           <DropdownMenuSeparator />
           <DropdownMenuItem onSelect={() => openAnnotations()}>
             <MessageSquare aria-hidden="true" /><UiText text="Annotate a preview" />

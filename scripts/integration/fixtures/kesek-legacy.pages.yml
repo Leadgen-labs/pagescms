@@ -1,0 +1,102 @@
+# Reduced from the observed Kesek schema shape. Fields and payload text are synthetic.
+settings:
+  cache: false
+  content:
+    merge: true
+media:
+  - name: obrazky
+    label: Obrázky
+    input: media
+    output: /media
+    extensions: [png]
+content:
+  - name: blog-cs
+    label: Články
+    type: collection
+    path: blog/cs
+    format: yaml-frontmatter
+    filename:
+      template: "{title}.md"
+      field: create
+    view:
+      fields: [title, status, published_at]
+      primary: title
+      sort: [published_at, title]
+      order: desc
+    fields:
+      - {name: title, label: Nadpis, type: string, required: true}
+      - name: status
+        label: Stav
+        type: select
+        default: draft
+        options:
+          values:
+            - {name: draft, label: Koncept (jen náhled)}
+            - {name: published, label: Zveřejnit na webu}
+      - name: published_at
+        label: Datum vydání
+        type: date
+        default: ""
+        options:
+          time: true
+          format: "yyyy-MM-dd'T'HH:mm"
+      - name: body
+        label: Text článku
+        type: rich-text
+        options: {media: obrazky}
+  - name: kategorie-cs
+    label: Kategorie
+    type: collection
+    path: kategorie/cs
+    format: yaml-frontmatter
+    fields:
+      - {name: title, label: Název kategorie, type: string}
+  - name: stranky
+    label: Stránky
+    type: group
+    items:
+      - name: stranka-cs-index
+        label: Úvodní stránka
+        type: file
+        path: stranky/cs/index.json
+        fields:
+          - name: hero
+            label: Úvodní sekce
+            type: object
+            fields:
+              - {name: nadpis, label: Nadpis, type: string}
+      - name: stranka-cs-spolecne
+        label: Společné bloky
+        type: file
+        path: stranky/cs/spolecne.json
+        fields:
+          - name: paticka
+            label: Patička
+            type: object
+            fields:
+              - {name: text, label: Vymezení služby, type: text}
+      - name: stranka-cs-dekujeme
+        label: Děkovací stránka
+        type: file
+        path: stranky/cs/dekujeme.json
+        fields:
+          - {name: nadpis, label: Nadpis, type: string}
+      - name: stranka-cs-kontakt
+        label: Kontakt
+        type: file
+        path: stranky/cs/kontakt.json
+        fields:
+          - {name: nadpis, label: Nadpis, type: string}
+          - {name: text, label: Text pod nadpisem, type: string}
+      - name: stranka-cs-odeslano
+        label: Děkovací stránka po žádosti
+        type: file
+        path: stranky/cs/odeslano.json
+        fields:
+          - {name: nadpis, label: Nadpis, type: string}
+      - name: stranka-cs-zadost-zamitnuta
+        label: Žádost zamítnuta
+        type: file
+        path: stranky/cs/zadost-zamitnuta.json
+        fields:
+          - {name: nadpis, label: Nadpis, type: string}

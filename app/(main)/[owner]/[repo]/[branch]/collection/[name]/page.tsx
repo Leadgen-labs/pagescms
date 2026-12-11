@@ -6,6 +6,8 @@ import { DocumentTitle, formatRepoBranchTitle } from "@/components/document-titl
 import { useConfig } from "@/contexts/config-context";
 import { getSchemaByName } from "@/lib/schema";
 import { Collection } from "@/components/collection/collection";
+import { PagesList } from "@/components/collection/pages-list";
+import { editorialCollection, editorialCollectionInfo } from "@/lib/editorial-article";
 
 export default function Page({
   params
@@ -27,6 +29,10 @@ export default function Page({
 
   const searchParams = useSearchParams();
   const path = searchParams.get("path") || "";
+  const editorial = editorialCollectionInfo(name);
+  if (!path && editorial?.page && editorialCollection(config.repo, config.branch, name)) {
+    return <PagesList locale={editorial.locale} />;
+  }
 
   return (
     <>

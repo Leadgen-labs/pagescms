@@ -32,6 +32,7 @@ import { isVisualPage, visualPagePath } from "@/lib/webs/visual-page";
 import { cn } from "@/lib/utils";
 import { CmsChrome } from "@/components/cms-chrome";
 import { WebsiteSwitcher } from "@/components/webs/website-switcher";
+import { templatePageLocale } from "@/lib/webs/content-language";
 
 async function loadNavigation(endpoint: string): Promise<SiteNavigation> {
   const response = await fetch(endpoint, { method: "POST", cache: "no-store" });
@@ -43,10 +44,11 @@ async function loadNavigation(endpoint: string): Promise<SiteNavigation> {
   return data;
 }
 
-function RepoHeader({ editorial, contentWorkspace, fixedPageUrl }: {
+function RepoHeader({ editorial, contentWorkspace, fixedPageUrl, templatePage }: {
   editorial: boolean;
   contentWorkspace: boolean;
   fixedPageUrl: string | null;
+  templatePage: boolean;
 }) {
   const ui = useUi();
   const { header, pageUrl, ownsActions } = useRepoHeaderState();
@@ -59,25 +61,25 @@ function RepoHeader({ editorial, contentWorkspace, fixedPageUrl }: {
   if (!hasHeaderContent && !page) return null;
 
   return (
-    <header className={cn(
+    <header data-template-editor={templatePage || undefined} className={cn(
       "cms-context-bar sticky z-30 mb-3 flex min-h-9 shrink-0 items-center bg-background",
       !hasHeaderContent && !contentWorkspace && "md:hidden",
       editorial && "pb-1",
+      templatePage && "flex-wrap gap-2",
     )}>
-      {hasHeaderContent && <div className="min-w-0 flex-1 self-center">{header}</div>}
+      {hasHeaderContent && <div data-cms-context-content className="min-w-0 flex-1 self-center">{header}</div>}
       {contentWorkspace && !ownsActions && <div className="ml-auto flex shrink-0 items-center gap-1 pl-2">
-        {page && <>
-          <Button asChild size="sm" variant="ghost" className="max-lg:size-8 max-lg:p-0">
+        {page && <Button asChild size="sm" variant="ghost" className="max-lg:size-8 max-lg:p-0">
             <a href={page.href} target="_blank" rel="noreferrer" aria-label={ui("View page")} title={ui("View page")}>
               <ArrowUpRight aria-hidden="true" /><span className="hidden lg:inline"><UiText text="View page" /></span>
             </a>
-          </Button>
-          <Button type="button" size="sm" variant="ghost" className="max-lg:size-8 max-lg:p-0" onClick={() => openAnnotations(page.pathname)}
+          </Button>}
+        {(templatePage ? hasHeaderContent : page) && <Button type="button" size="sm" variant={templatePage ? "outline" : "ghost"} onClick={() => openAnnotations(page?.pathname)}
             aria-label={ui("Annotations")} title={ui("Annotations")}>
-            <MessageSquare aria-hidden="true" /><span className="hidden lg:inline"><UiText text="Annotations" /></span>
+            <MessageSquare aria-hidden="true" /><UiText text="Annotations" />
           </Button>
-        </>}
-        <CreateContent />
+        }
+        {!templatePage && <CreateContent />}
       </div>}
     </header>
   );
@@ -105,10 +107,11 @@ export function RepoLayout({ children, visualPageEditor = false }: { children: R
     ? getSchemaByName(config.object,"stranka-cs-index")
     : undefined;
   const visualEditorUrl = pilot?.type === "file" && pilot.path === visualPagePath ? publicProjectPath(`${base}/file/${encodeURIComponent(pilot.name)}`) : null;
-  const editorial = contentWorkspace && /\/collection\/(?:blog|redakcni-stranky)-[a-z]{2}(?:-[a-z]{2})?(?:\/|$)/.test(pathname);
+  const templatePage = Boolean(contentWorkspace && file && schema?.type === "file" && templatePageLocale(file));
+  const editorial = contentWorkspace && (templatePage || /\/collection\/(?:blog|redakcni-stranky)-[a-z]{2}(?:-[a-z]{2})?(?:\/|$)/.test(pathname) || /\/pages\/[a-z]{2}(?:-[a-z]{2})?$/.test(pathname));
   const route = pathname.slice(base.length + 1);
   const crumb = route.startsWith("collection/blog-") ? t("Články", "Articles")
-    : route.startsWith("collection/redakcni-stranky-") || route.startsWith("file/stranka-") ? t("Stránky", "Pages")
+    : route.startsWith("collection/redakcni-stranky-") || templatePage || route.startsWith("pages/") ? t("Stránky", "Pages")
     : route.startsWith("collection/kategorie-") ? t("Kategorie", "Categories")
     : route.startsWith("media/") ? t("Média", "Media")
     : route.startsWith("submissions/settings") ? t("Nastavení poptávek", "Enquiry settings")
@@ -140,7 +143,7 @@ export function RepoLayout({ children, visualPageEditor = false }: { children: R
         <RepoSidebar editorial={contentWorkspace} siteUrl={websiteUrl(navigation?.url)?.href} visualEditorUrl={visualEditorUrl} />
         <SidebarInset className="cms-workspace">
           <div className="cms-page min-w-0 flex-1">
-            <RepoHeader editorial={editorial} contentWorkspace={contentWorkspace} fixedPageUrl={fixedPageUrl} />
+            <RepoHeader editorial={editorial} contentWorkspace={contentWorkspace} fixedPageUrl={fixedPageUrl} templatePage={templatePage} />
             {blockTabs.length > 1 && <nav aria-label={t("Opakovatelné bloky", "Reusable blocks")} className="mx-auto mb-5 flex max-w-screen-md gap-4 border-b text-sm">
               {blockTabs.map(item => <Link key={item.name} href={publicProjectPath(`${base}/file/${item.name}`)}
                 aria-current={file === item.name ? "page" : undefined}

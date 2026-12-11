@@ -141,7 +141,10 @@ export async function POST(
 
             let finalContentObject = JSON.parse(JSON.stringify(unwrappedContentObject));
 
-            if (config?.object?.settings?.content?.merge && data.sha && !schema.list) {
+            const mergeContent = config?.object?.settings?.content?.merge;
+            const preserveLegacyPrivacy = !schema.fields.some((field: { name?: string }) => field.name === "visibility")
+              && editorialCollection(params.repo, params.branch, data.name, normalizedPath);
+            if ((mergeContent || preserveLegacyPrivacy) && data.sha && !schema.list) {
               const octokit = createOctokitInstance(token);
               const response = await octokit.rest.repos.getContent({
                 owner: params.owner,
@@ -159,15 +162,18 @@ export async function POST(
               const existingContent = Buffer.from(response.data.content, "base64").toString();
               const existingContentObject = parse(existingContent, { format: schema.format, delimiters: schema.delimiters });
 
-              const contentWithDates = preserveUnchangedDateFields(
-                existingContentObject, data.content, unwrappedContentObject, schema.fields ?? [],
-                (value, field) => readFns.date(value, field, config),
-              );
-              finalContentObject = mergeWith({}, existingContentObject, contentWithDates, (objValue: any, srcValue: any) => {
-                if (Array.isArray(srcValue)) {
-                  return srcValue;
-                }
-              });
+              if (mergeContent) {
+                const contentWithDates = preserveUnchangedDateFields(
+                  existingContentObject, data.content, unwrappedContentObject, schema.fields ?? [],
+                  (value, field) => readFns.date(value, field, config),
+                );
+                finalContentObject = mergeWith({}, existingContentObject, contentWithDates, (objValue: any, srcValue: any) => {
+                  if (Array.isArray(srcValue)) {
+                    return srcValue;
+                  }
+                });
+              }
+              if (preserveLegacyPrivacy && existingContentObject?.visibility === "private") finalContentObject.visibility = "private";
             }
             
             if (data.name?.startsWith("redakcni-stranky-") && editorialCollection(params.repo, params.branch, data.name, normalizedPath)) {

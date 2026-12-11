@@ -64,6 +64,12 @@ test('other repositories retain cached reads unless refresh is requested',async(
 test('legacy filename object does not hide articles through a server error',async()=>{
  const h=harness({filename:{template:'{title}.md'}}); const result=await h.get(request(),context('webs-obsah-kesek')); assert.equal(result.status,200); assert.equal((await result.json()).data.contents.length,1);
 });
+test('editorial visibility respects a private entry even when the legacy schema does not expose it',async()=>{
+  const h=harness({content:'---\ntitle: Soukromý článek\nstatus: published\nvisibility: private\n---\nText'});
+  const response=await h.get({nextUrl:new URL('https://cms.example/api?path=blog/cs&fields=title,status,visibility')},context('webs-obsah-kesek'));
+  const body=await response.json();
+  assert.deepEqual(body.data.contents[0].fields,{title:'Soukromý článek',status:'published',visibility:'private'});
+});
 test('refresh never bypasses repository access checks',async()=>{
  const h=harness({denied:true}); const result=await h.get(request('&refresh=1'),context('webs-obsah-kesek')); assert.equal(result.status,403); assert.equal(h.calls.length,0);
 });

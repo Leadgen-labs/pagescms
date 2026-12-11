@@ -13,7 +13,6 @@ import { resolveContentOperations } from "@/lib/operations";
 import { requireApiSuccess } from "@/lib/api-client";
 import { editorialCollection, editorialCollectionInfo, pragueDateTime } from "@/lib/editorial-article";
 import { publicProjectPath } from "@/lib/project-url";
-import { projectName } from "@/lib/project-name";
 import { useLanguage } from "@/contexts/language-context";
 import { getSchemaActions } from "@/lib/actions";
 import {
@@ -33,6 +32,7 @@ import {
 import type { ApiSuccess, EntryData, EntryHistoryItem, FileSaveData } from "@/types/api";
 import type { Field } from "@/types/field";
 import { EntryForm } from "./entry-form";
+import { ContentEntryHeader } from "./content-entry-header";
 import { isNarrowEntry } from "./entry-settings";
 import { VisualPageEntry } from "@/components/webs/visual-page-entry";
 import { isVisualPage } from "@/lib/webs/visual-page";
@@ -46,7 +46,7 @@ import { RepoActionButtons } from "@/components/repo/repo-action-buttons";
 import { Button } from "@/components/ui/button";
 import { ButtonGroup } from "@/components/ui/button-group";
 import { Switch } from "@/components/ui/switch";
-import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
+import { useUnsavedNavigation } from "@/components/unsaved-navigation";
 import {
   InputGroup,
   InputGroupAddon,
@@ -79,7 +79,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Skeleton } from "@/components/ui/skeleton"
 import { toast } from "@/components/localized-toast";
-import { ArrowLeft, ArrowUpRight, CalendarDays, ChevronDown, EllipsisVertical, Eye, History, Lock, LockOpen, MessageSquare, Save, Settings2 } from "lucide-react";
+import { ArrowUpRight, CalendarDays, ChevronDown, EllipsisVertical, Eye, History, Lock, LockOpen, MessageSquare, Save, Settings2 } from "lucide-react";
 import useSWR, { useSWRConfig } from "swr";
 
 type LintView = {
@@ -102,6 +102,7 @@ type EntryProps = {
   title?: string;
   headerMeta?: ReactNode;
   onSave?: (data: Record<string, unknown>) => void;
+  templateLocale?: string;
 };
 
 export function Entry(props: EntryProps) {
@@ -119,7 +120,7 @@ function StandardEntry({
   parent,
   title,
   headerMeta,
-  onSave,
+  onSave, templateLocale,
 }: EntryProps) {
   const ui = useUi();
   const { t } = useLanguage();
@@ -148,9 +149,8 @@ function StandardEntry({
   const [articleError, setArticleError] = useState<string | null>(null);
   const [articlePreview, setArticlePreview] = useState<Record<string, unknown> | null>(null);
   const [articleDialog, setArticleDialog] = useState<"publish" | "schedule" | "withdraw" | null>(null);
-  const [privateSelection, setPrivateSelection] = useState(false);
+  const [visibilitySelection, setPrivateSelection] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
-  const [leaveArticlePath, setLeaveArticlePath] = useState<string | null>(null);
   const { mutate } = useSWRConfig();
 
   const router = useRouter();
@@ -172,20 +172,23 @@ function StandardEntry({
     && (!parent || normalizePath(parent) === schema.path);
   const projectPath = `/${config.owner}/${config.repo}/${encodeURIComponent(config.branch)}`;
   const collectionPath = `${projectPath}/collection/${encodeURIComponent(name)}`;
-  const siteName = isArticle ? projectName(config.repo, config.object) : "";
+  const pageLocale = templateLocale ?? (isPage ? editorial?.locale : undefined);
+  const backHref = publicProjectPath(pageLocale ? `${projectPath}/pages/${pageLocale}` : collectionPath);
   const savedArticleStatus = entry?.contentObject?.status;
   const isPrivateEntry = entry?.contentObject?.visibility === "private";
+  const privateSelection = canSetPrivate ? visibilitySelection : isPrivateEntry;
   const scheduledDate = typeof entry?.contentObject?.published_at === "string" ? entry.contentObject.published_at : "";
   const isPublishedArticle = savedArticleStatus === "published" && !isPrivateEntry;
   const futurePublication = scheduledDate > pragueDateTime();
   const isScheduledArticle = isPublishedArticle && futurePublication;
   const articleDirty = isFormDirty || hasRegisteredChanges;
+  const { pending: leavingEditor, confirmation: leaveConfirmation } = useUnsavedNavigation(articleDirty && (isArticle || Boolean(templateLocale)));
   const revision = isArticle && entry?.path === path ? entry?.revision : undefined;
   const articleApiUrl = isArticle ? `/api${projectPath}/webs-article` : null;
   const publication = useArticleReceipt(articleApiUrl, path, revision);
   const publicPage = !isPrivateEntry && publication.receipt?.state === "live" ? websiteUrl(publication.receipt.publicUrl) : null;
-  const annotationPath = publicPage?.pathname;
   const savedPreviewUrl = !isPrivateEntry && publication.receipt?.state !== "live" ? websiteUrl(publication.receipt?.previewUrl)?.href : null;
+  const annotationPath = publicPage?.pathname ?? websiteUrl(savedPreviewUrl)?.pathname;
   const canSchedule = !privateSelection && (!isPublishedArticle || isScheduledArticle);
   const dateValue = /^(\d{4})-(\d{2})-(\d{2})(?:T(\d{2}:\d{2}))?/.exec(scheduledDate);
   const formattedDate = dateValue ? `${dateValue[3]}/${dateValue[2]}/${dateValue[1]}${dateValue[4] ? ` ${dateValue[4]}` : ""}` : "";
@@ -480,13 +483,14 @@ function StandardEntry({
         if (data.data.sha !== sha) setSha(data.data.sha);
         if (submitStartChangeVersion === changeVersionRef.current) {
           setHasRegisteredChanges(false);
-          if (isArticle && path && data.data.sha && data.data.path) {
+          if ((isArticle || templateLocale) && path && data.data.sha && data.data.path) {
             const savedEntry: EntryData = {
               sha: data.data.sha,
               path: data.data.path,
               name: data.data.name,
               revision: data.data.revision,
-              contentObject: articleValues,
+              contentObject: schema?.list === true ? articleValues.listWrapper as Record<string, unknown> :
+                isPrivateEntry && !canSetPrivate ? { ...articleValues, visibility: "private" } : articleValues,
             };
             setEntry(savedEntry);
             void mutateEntry(savedEntry, { revalidate: false });
@@ -549,34 +553,13 @@ function StandardEntry({
   }, []);
 
   useEffect(() => {
-    if (!isArticle || !articleDirty) return;
-    const beforeUnload = (event: BeforeUnloadEvent) => event.preventDefault();
-    const checkNavigation = (event: MouseEvent) => {
-      if (event.defaultPrevented || event.button || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return;
-      const link = event.target instanceof Element ? event.target.closest("a[href]") : null;
-      if (!(link instanceof HTMLAnchorElement) || link.target === "_blank" || link.hasAttribute("download")) return;
-      const url = new URL(link.href);
-      if (url.origin !== window.location.origin || url.pathname === window.location.pathname && url.search === window.location.search) return;
-      event.preventDefault();
-      event.stopPropagation();
-      setLeaveArticlePath(url.pathname + url.search + url.hash);
-    };
-    window.addEventListener("beforeunload", beforeUnload);
-    document.addEventListener("click", checkNavigation, true);
-    return () => {
-      window.removeEventListener("beforeunload", beforeUnload);
-      document.removeEventListener("click", checkNavigation, true);
-    };
-  }, [articleDirty, isArticle]);
-
-  useEffect(() => {
     const handleSaveShortcut = (event: KeyboardEvent) => {
       if (event.key.toLowerCase() !== "s") return;
       if (!event.metaKey && !event.ctrlKey) return;
       if (event.altKey) return;
 
       event.preventDefault();
-      if (isBusy || articleDialog || articlePreview || leaveArticlePath) return;
+      if (isBusy || articleDialog || articlePreview || leavingEditor) return;
       if (isArticle) {
         if (!articleDirty && path) return;
         if (isPublishedArticle) setArticleDialog("publish");
@@ -592,7 +575,7 @@ function StandardEntry({
 
     window.addEventListener("keydown", handleSaveShortcut);
     return () => window.removeEventListener("keydown", handleSaveShortcut);
-  }, [articleDialog, articleDirty, articlePreview, isArticle, isBusy, isPublishedArticle, leaveArticlePath, path, requestArticleAction]);
+  }, [articleDialog, articleDirty, articlePreview, isArticle, isBusy, isPublishedArticle, leavingEditor, path, requestArticleAction]);
 
   const handleDelete = useCallback((path: string) => {
     // TODO: disable save button or freeze form while deleting?
@@ -804,18 +787,8 @@ function StandardEntry({
     return null;
   }, [config.branch, config.owner, config.repo, entry, path, schema, schemaType, sha]);
 
-  const headerNode = useMemo(() => (
-    <div className="flex min-w-0 items-center gap-2">
-      <div className="flex min-w-0 flex-1 items-center gap-2 overflow-hidden">
-        <Breadcrumb className="min-w-0 overflow-hidden">
-          <BreadcrumbList className="min-w-0 flex-nowrap font-semibold text-lg">
-            {breadcrumbNode}
-          </BreadcrumbList>
-        </Breadcrumb>
-        {headerMeta}
-      </div>
-      {showHeaderActions && (
-        <div className="flex shrink-0 items-center gap-x-2">
+  const standardActions = useMemo(() => showHeaderActions ? (
+        <>
           {headerActionsNode}
           {path && (
             historyData && historyData.length > 0 && !isLoading
@@ -877,27 +850,32 @@ function StandardEntry({
               }
             </ButtonGroup>
           )}
-        </div>
-      )}
+        </>
+  ) : null, [canDelete, canRename, filenameChanged, filenameFieldMode, filenameValue, handleDelete, handleRename, hasRegisteredChanges, headerActionsNode, historyData, isBusy, isFilenameUnlocked, isFormDirty, isLoading, name, path, schemaType, sha, showFilenameField, showHeaderActions, ui]);
+
+  const headerNode = useMemo(() => templateLocale ? (
+    <ContentEntryHeader backHref={backHref} title={title || displayTitle}>{standardActions}</ContentEntryHeader>
+  ) : (
+    <div className="flex min-w-0 items-center gap-2">
+      <div className="flex min-w-0 flex-1 items-center gap-2 overflow-hidden">
+        <Breadcrumb className="min-w-0 overflow-hidden">
+          <BreadcrumbList className="min-w-0 flex-nowrap font-semibold text-lg">{breadcrumbNode}</BreadcrumbList>
+        </Breadcrumb>
+        {headerMeta}
+      </div>
+      {standardActions && <div className="flex shrink-0 items-center gap-x-2">{standardActions}</div>}
     </div>
-  ), [breadcrumbNode, canDelete, canRename, filenameChanged, filenameFieldMode, filenameValue, handleDelete, handleRename, hasRegisteredChanges, headerActionsNode, headerMeta, historyData, isBusy, isFilenameUnlocked, isFormDirty, isLoading, name, path, schemaType, sha, showFilenameField, showHeaderActions, ui]);
+  ), [backHref, breadcrumbNode, displayTitle, headerMeta, standardActions, templateLocale, title]);
 
   const articleHeader = useMemo(() => (
-    <div className="cms-title-row min-w-0">
-      <div className="flex min-w-0 flex-1 basis-full items-center gap-2 sm:basis-auto">
-        <Button asChild variant="ghost" size="icon-sm" className="shrink-0" aria-label={t("Zpět na seznam", "Back to list")}>
-          <Link href={publicProjectPath(collectionPath)}><ArrowLeft aria-hidden="true" /></Link>
-        </Button>
-        <div className="flex min-w-0 items-center gap-2 text-sm leading-tight">
-          <span className="sr-only">{siteName}</span>
-          <span aria-hidden="true" className={isScheduledArticle ? "size-2 shrink-0 rounded-full bg-amber-500" : isPublishedArticle ? "size-2 shrink-0 rounded-full bg-emerald-500" : "size-2 shrink-0 rounded-full bg-muted-foreground/50"} />
-          <h1 className="min-w-0 wrap-anywhere text-[21px] font-semibold tracking-tight">
-            {path ? String(entry?.contentObject?.title || getFileName(path)) : isPage ? t("Nová stránka", "New page") : t("Nový článek", "New article")}
-          </h1>
-        </div>
-      </div>
+    <ContentEntryHeader backHref={backHref}
+      title={path ? String(entry?.contentObject?.title || getFileName(path)) : isPage ? t("Nová stránka", "New page") : t("Nový článek", "New article")}
+      marker={<span aria-hidden="true" className={isScheduledArticle ? "size-2 shrink-0 rounded-full bg-amber-500" : isPublishedArticle ? "size-2 shrink-0 rounded-full bg-emerald-500" : "size-2 shrink-0 rounded-full bg-muted-foreground/50"} />}>
       {!error && !isCreationBlocked && (
-        <div className="flex min-w-0 flex-wrap items-center gap-1.5 max-[359px]:gap-1">
+        <>
+          <Button type="button" variant="outline" onClick={() => openAnnotations(annotationPath)}>
+            <MessageSquare aria-hidden="true" />{t("Anotace", "Annotations")}
+          </Button>
           <Button asChild variant="ghost" size="icon" className="md:hidden" aria-label={isPage ? t("Nastavení stránky", "Page settings") : t("Nastavení článku", "Article settings")}>
             <a href="#article-details" ref={settingsButton} onClick={(event) => {
               if (isNarrowEntry()) { event.preventDefault(); setSettingsOpen(true); }
@@ -908,9 +886,6 @@ function StandardEntry({
             <FileOptions path={path} sha={sha} type="collection" name={name} canDelete={!articleDirty && canDelete} canRename={!articleDirty && canRename}
               extraActions={<>
                 {historyData && !isLoading && <EntryHistorySubmenu path={path} history={historyData} />}
-                {annotationPath && <DropdownMenuItem onSelect={() => openAnnotations(annotationPath)}>
-                  <MessageSquare aria-hidden="true" />{t("Anotace", "Annotations")}
-                </DropdownMenuItem>}
                 {savedPreviewUrl && <DropdownMenuItem asChild>
                   <a href={savedPreviewUrl} target="_blank" rel="noreferrer"><ArrowUpRight aria-hidden="true" />{t("Uložená verze", "Saved version")}</a>
                 </DropdownMenuItem>}
@@ -946,11 +921,11 @@ function StandardEntry({
               </DropdownMenuContent>
             </DropdownMenu>}
           </ButtonGroup>
-        </div>
+        </>
       )}
-    </div>
-  ), [annotationPath, articleDirty, canDelete, canRename, canSetPrivate, collectionPath, entry, error, handleDelete, handleRename, historyData, isPage,
-    canSchedule, futurePublication, isBusy, isCreationBlocked, isLoading, isPublishedArticle, isScheduledArticle, name, path, privateSelection, requestArticleAction, savedPreviewUrl, sha, siteName, t]);
+    </ContentEntryHeader>
+  ), [annotationPath, articleDirty, backHref, canDelete, canRename, canSetPrivate, entry, error, handleDelete, handleRename, historyData, isPage,
+    canSchedule, futurePublication, isBusy, isCreationBlocked, isLoading, isPublishedArticle, isScheduledArticle, name, path, privateSelection, requestArticleAction, savedPreviewUrl, sha, t]);
 
   useRepoHeader({ header: isArticle ? articleHeader : headerNode, ownsActions: isArticle });
 
@@ -1069,6 +1044,7 @@ function StandardEntry({
   if (isLoading) return loadingSkeleton;
 
   const editorForm = <EntryForm
+        templatePage={Boolean(templateLocale)}
         fields={entryFields}
         contentObject={entryContentObject}
         onSubmit={onSubmit}
@@ -1160,7 +1136,10 @@ function StandardEntry({
         } : undefined}
       />;
 
-  if (!isArticle) return editorForm;
+  if (!isArticle) return templateLocale ? <div className="@container/article mx-auto min-w-0 max-w-[1160px]">
+    {editorForm}
+    {leaveConfirmation}
+  </div> : editorForm;
 
   return (
     <div className="@container/article mx-auto min-w-0 max-w-[1160px] space-y-4">
@@ -1190,20 +1169,7 @@ function StandardEntry({
           }}
         />
       )}
-      <AlertDialog open={Boolean(leaveArticlePath)} onOpenChange={(open) => { if (!open) setLeaveArticlePath(null); }}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>{t("Opustit článek?", "Leave the article?")}</AlertDialogTitle>
-            <AlertDialogDescription>{t("V editoru máte neuložené změny. Odchodem se zahodí.", "You have unsaved changes. Leaving will discard them.")}</AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>{t("Zůstat v editoru", "Stay in the editor")}</AlertDialogCancel>
-            <AlertDialogAction onClick={() => { if (leaveArticlePath) router.push(leaveArticlePath); }}>
-              {t("Opustit článek", "Leave article")}
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+      {leaveConfirmation}
     </div>
   );
 };

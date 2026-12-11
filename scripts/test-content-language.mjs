@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import {test} from "node:test";
-import {editorialLanguageMenu,editorialLocales,editorialRoute,switchEditorialRoute} from "../lib/webs/content-language.ts";
+import {readFileSync} from "node:fs";
+import YAML from "yaml";
+import {editorialLanguageMenu,editorialLocales,editorialRoute,pagesForLocale,switchEditorialRoute} from "../lib/webs/content-language.ts";
 
 const root="/leadgen-labs-cz/webs-obsah-demo/main";
 const locales=["cs","en","de","sk","pl","fr","es","it","hr","pt","nl","sv","da","hu","uk","sl","fi","et","en-gb","pt-br"];
@@ -9,15 +11,30 @@ groups.push({type:"group",name:"stranky",items:locales.map(locale=>({type:"file"
 
 test("a multilingual website shows one article, category and page section at a time",()=>{
   assert.deepEqual(editorialLocales(groups),locales);
-  const {sections,other}=editorialLanguageMenu(groups,"pt-br",{blog:"Articles",kategorie:"Categories","redakcni-stranky":"Pages"});
-  assert.deepEqual(sections.slice(0,3).map(node=>[node.name,node.label]),[["blog-pt-br","Articles"],["kategorie-pt-br","Categories"],["redakcni-stranky-pt-br","Pages"]]);
-  assert.deepEqual(sections.at(-1).items.map(node=>node.name),["stranka-pt-br-index"]);
+  const {sections,other,pages}=editorialLanguageMenu(groups,"pt-br",{blog:"Articles",kategorie:"Categories"});
+  assert.deepEqual(sections.map(node=>[node.name,node.label]),[["blog-pt-br","Articles"],["kategorie-pt-br","Categories"]]);
+  assert.equal(pages.editorial.name,"redakcni-stranky-pt-br");
+  assert.deepEqual(pages.templates.map(node=>node.name),["stranka-pt-br-index"]);
   assert.deepEqual(other.map(node=>node.name),["custom"]);
 });
 
 test("switching from an article opens its destination-language list, not a guessed sibling slug",()=>{
   assert.equal(switchEditorialRoute(root+"/collection/blog-cs/clanek.md",root,"en-gb",groups),root+"/collection/blog-en-gb");
   assert.equal(switchEditorialRoute(root+"/file/stranka-pt-br-index",root,"cs",groups),root+"/file/stranka-cs-index");
+  assert.equal(switchEditorialRoute(root+"/pages/cs",root,"pt-br",groups),root+"/pages/pt-br");
+  assert.equal(switchEditorialRoute(root+"/collection/redakcni-stranky-cs/edit/file",root,"pt-br",groups),root+"/pages/pt-br");
   assert.equal(switchEditorialRoute(root+"/submissions/forms",root,"cs",groups),undefined);
   assert.equal(editorialRoute(root+"/collection/kategorie-en-gb",root).locale,"en-gb");
+});
+
+test("the legacy Kesek shape has a pages list without a create collection or a Pages dropdown",()=>{
+  const {content}=YAML.parse(readFileSync(new URL("./integration/fixtures/kesek-legacy.pages.yml",import.meta.url),"utf8"));
+  const {sections,other,pages}=editorialLanguageMenu(content,"cs",{});
+  assert.deepEqual(sections.map(node=>node.name),["blog-cs","kategorie-cs"]);
+  assert.ok(!other.some(node=>node.name==="stranky"));
+  assert.equal(pages.editorial,undefined);
+  assert.deepEqual(pages.templates.map(node=>node.name),[
+    "stranka-cs-index","stranka-cs-spolecne","stranka-cs-dekujeme","stranka-cs-kontakt","stranka-cs-odeslano","stranka-cs-zadost-zamitnuta",
+  ]);
+  assert.deepEqual(pagesForLocale(content,"pt-br").templates,[]);
 });

@@ -31,9 +31,10 @@ import {
 } from "./article-list-model";
 
 const PAGE_SIZE = 25;
-const FILTERS: ArticleFilter[] = ["all", "draft", "private", "scheduled", "published"];
+const FILTERS: ArticleFilter[] = ["all", "draft", "private", "scheduled", "published", "undated"];
 const STATUS_DOT = {
   draft: "bg-[#858590]", private: "bg-[#858590]",
+  template: "bg-[#858590]", undated: "bg-[#b67418] dark:bg-[#e9b46b]",
   scheduled: "bg-[#b67418] dark:bg-[#e9b46b]", published: "bg-[#198259] dark:bg-[#65dba0]",
 } satisfies Record<ArticleStatus, string>;
 
@@ -41,18 +42,18 @@ type ArticleListProps = {
   name: string;
   entries: ArticleCollectionEntry[];
   authorOptions?: unknown;
-  editHref: (path: string) => string;
-  addHref: string;
-  onFolder: (path: string) => void;
-  onDelete: (path: string) => void;
-  onRename: (path: string, newPath: string) => void;
-  canCreate: boolean;
-  canDelete: boolean;
-  canRename: boolean;
-  loading: boolean;
-  refreshing: boolean;
-  error: string | null;
-  onRefresh: () => void;
+  editHref?: (path: string) => string;
+  addHref?: string;
+  onFolder?: (path: string) => void;
+  onDelete?: (path: string) => void;
+  onRename?: (path: string, newPath: string) => void;
+  canCreate?: boolean;
+  canDelete?: boolean;
+  canRename?: boolean;
+  loading?: boolean;
+  refreshing?: boolean;
+  error?: string | null;
+  onRefresh?: () => void;
 };
 
 export function ArticleList({
@@ -86,13 +87,17 @@ export function ArticleList({
     draft: t("Koncepty", "Drafts"),
     private: t("Soukromé", "Private"),
     scheduled: t("Naplánované", "Scheduled"),
-    published: t("K vydání", "Set to publish"),
+    published: t("Zveřejněné", "Published"),
+    undated: t("Bez data vydání", "No publication date"),
   };
   const statusLabels = {
     draft: t("Koncept", "Draft"),
     private: t("Soukromé", "Private"),
     scheduled: t("Naplánováno", "Scheduled"),
-    published: t("Zveřejnění nastaveno", "Set to publish"),
+    // This is the configured editorial state, not a receipt for the latest deployment.
+    published: t("Zveřejněno", "Published"),
+    undated: t("Chybí datum", "Missing date"),
+    template: t("Šablona", "Template"),
   };
   const pageCount = Math.max(1, Math.ceil(rows.length / PAGE_SIZE));
   const currentPage = Math.min(page, pageCount - 1);
@@ -109,7 +114,9 @@ export function ArticleList({
   const refresh = t("Obnovit seznam", "Refresh list");
   const search = isPage ? t("Hledat stránky", "Search pages") : t("Hledat články", "Search articles");
   const sortLabel = t("Řazení", "Sort order");
-  const showAuthor = authorOptions !== undefined || entries.some(entry => typeof entry.fields?.author === "string");
+  const showAuthor = !isPage && (authorOptions !== undefined || entries.some(entry => typeof entry.fields?.author === "string"));
+  const showActions = Boolean(onDelete && onRename);
+  const templatesOnly = isPage && !editHref;
   const authorLabels = new Map<string, string>();
   if (Array.isArray(authorOptions)) for (const option of authorOptions) {
     if (option && typeof option.value === "string" && typeof option.label === "string") authorLabels.set(option.value, option.label);
@@ -120,15 +127,15 @@ export function ArticleList({
     <section className="space-y-4" aria-labelledby="articles-heading">
       <div className="cms-title-row">
         <h1 id="articles-heading" className="cms-page-heading"><FileText aria-hidden />{isPage ? t("Stránky", "Pages") : t("Články", "Articles")}</h1>
-        {canCreate && (
+        {canCreate && addHref && (
           <Button asChild className="h-10">
             <Link href={addHref}><Plus aria-hidden />{newArticle}</Link>
           </Button>
         )}
       </div>
-      <div className="cms-tabs" role="group" aria-label={t("Stav obsahu", "Content status")}>
+      {!templatesOnly && <div className="cms-tabs" role="group" aria-label={t("Stav obsahu", "Content status")}>
         {(["all", "draft", "published"] as const).map(value => <button key={value} type="button" aria-pressed={filter === value} onClick={() => changeFilter(value)}>{filterLabels[value]}</button>)}
-      </div>
+      </div>}
 
       <div className="@container/list space-y-3">
         <div className="flex flex-wrap items-center gap-2">
@@ -143,27 +150,29 @@ export function ArticleList({
               className="h-10 bg-background pl-9"
             />
           </div>
-          <select value={filter} onChange={(event) => changeFilter(event.target.value as ArticleFilter)}
+          {!templatesOnly && <select value={filter} onChange={(event) => changeFilter(event.target.value as ArticleFilter)}
             aria-label={t("Stav publikace", "Publication status")} className="cms-select">
             {FILTERS.map(value => <option value={value} key={value}>
               {value === "all" ? t("Všechny stavy", "All statuses") : filterLabels[value]}
             </option>)}
-          </select>
+          </select>}
           <select
-            value={sort}
+            value={templatesOnly && sort === "newest" ? "title-asc" : sort}
             onChange={(event) => { setSort(event.target.value as ArticleSort); setPage(0); }}
             aria-label={sortLabel}
             className="cms-select"
           >
-            <option value="newest">{t("Nejnovější vydání", "Newest publication")}</option>
-            <option value="oldest">{t("Nejstarší vydání", "Oldest publication")}</option>
+            {!templatesOnly && <>
+              <option value="newest">{t("Nejnovější vydání", "Newest publication")}</option>
+              <option value="oldest">{t("Nejstarší vydání", "Oldest publication")}</option>
+            </>}
             <option value="title-asc">{t("Nadpis od A do Z", "Title from A to Z")}</option>
             <option value="title-desc">{t("Nadpis od Z do A", "Title from Z to A")}</option>
           </select>
-          <Button type="button" variant="outline" size="icon" className="size-10"
+          {onRefresh && <Button type="button" variant="outline" size="icon" className="size-10"
             onClick={onRefresh} disabled={refreshing} aria-label={refresh} title={refresh}>
             <RefreshCw aria-hidden className={cn(refreshing && "animate-spin motion-reduce:animate-none")} />
-          </Button>
+          </Button>}
           {hasFilters && (
             <Button type="button" variant="ghost" className="h-10" onClick={clearFilters}>
               <X aria-hidden />{t("Zrušit filtry", "Clear filters")}
@@ -180,7 +189,7 @@ export function ArticleList({
                 <p className="text-sm font-medium">{t("Seznam se nepodařilo načíst", "Could not load the list")}</p>
                 <p className="mt-1 text-sm text-muted-foreground wrap-anywhere"><ErrorText text={error} /></p>
               </div>
-              <Button type="button" variant="outline" disabled={refreshing} onClick={onRefresh}>{t("Zkusit znovu", "Try again")}</Button>
+              {onRefresh && <Button type="button" variant="outline" disabled={refreshing} onClick={onRefresh}>{t("Zkusit znovu", "Try again")}</Button>}
             </div>
           )}
 
@@ -195,15 +204,15 @@ export function ArticleList({
               ))}
             </div>
           ) : shown.length ? (
-            <Table className="table-fixed">
+            <Table className="cms-editorial-list table-fixed">
               <TableHeader>
                 <TableRow>
-                  <TableHead scope="col" className="px-4">{t("Nadpis", "Title")}</TableHead>
-                  <TableHead scope="col" className="hidden w-[22%] @min-[680px]/list:table-cell">{t("Slug", "Slug")}</TableHead>
-                  <TableHead scope="col" className="hidden w-34 @min-[680px]/list:table-cell">{t("Stav", "Status")}</TableHead>
-                  {showAuthor && <TableHead scope="col" className="hidden w-[13%] @min-[820px]/list:table-cell">{t("Autor", "Author")}</TableHead>}
-                  <TableHead scope="col" className="hidden w-40 @min-[680px]/list:table-cell">{t("Datum vydání", "Publication date")}</TableHead>
-                  <TableHead scope="col" className="w-15 text-right"><span className="sr-only">{t("Akce", "Actions")}</span></TableHead>
+                  <TableHead scope="col" className="px-4">{isPage ? t("Název", "Title") : t("Nadpis", "Title")}</TableHead>
+                  <TableHead scope="col" className="hidden w-[20%] @min-[640px]/list:table-cell">{isPage ? t("Slug nebo soubor", "Slug or file") : t("Slug", "Slug")}</TableHead>
+                  <TableHead scope="col" className="hidden w-[8rem] @min-[640px]/list:table-cell">{t("Stav", "Status")}</TableHead>
+                  {showAuthor && <TableHead scope="col" className="hidden w-[16%] @min-[820px]/list:table-cell">{t("Autor", "Author")}</TableHead>}
+                  {!templatesOnly && <TableHead scope="col" className="hidden w-[10rem] @min-[640px]/list:table-cell">{t("Datum vydání", "Publication date")}</TableHead>}
+                  {showActions && <TableHead scope="col" className="w-14 text-right"><span className="sr-only">{t("Akce", "Actions")}</span></TableHead>}
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -211,8 +220,8 @@ export function ArticleList({
                   if (row.type === "dir") {
                     return (
                       <TableRow key={row.path}>
-                        <TableCell colSpan={showAuthor ? 6 : 5} className="px-4 py-1">
-                          <Button type="button" variant="ghost" className="h-11 max-w-full justify-start px-2" onClick={() => onFolder(row.path)}>
+                        <TableCell colSpan={3 + Number(!templatesOnly) + Number(showAuthor) + Number(showActions)} className="px-4 py-1">
+                          <Button type="button" variant="ghost" className="h-11 max-w-full justify-start px-2" onClick={() => onFolder?.(row.path)}>
                             <Folder aria-hidden className="text-muted-foreground" /><span className="truncate">{row.title}</span>
                           </Button>
                         </TableCell>
@@ -220,36 +229,36 @@ export function ArticleList({
                     );
                   }
                   const status = (
-                    <span className="inline-flex items-center gap-2 text-muted-foreground">
-                      <span className={cn("size-2 shrink-0 rounded-full", STATUS_DOT[row.status])} aria-hidden />{statusLabels[row.status]}
+                    <span className="inline-flex max-w-full items-baseline gap-2 text-muted-foreground"
+                      title={row.status === "published" ? t("Podle uloženého stavu a data. Nasazení posledních změn se ověřuje v editoru.", "Based on the saved status and date. The editor checks whether the latest changes are live.") : undefined}>
+                      <span className={cn("size-2 shrink-0 self-center rounded-full", STATUS_DOT[row.status])} aria-hidden />
+                      <span className="min-w-0 wrap-anywhere">{statusLabels[row.status]}</span>
                     </span>
                   );
                   const date = row.publishedAt
                     ? <time dateTime={row.publishedAt}>{dateFormatter.format(new Date(row.publishedAt + "Z"))}</time>
                     : null;
+                  const author = typeof row.fields?.author === "string" && row.fields.author ? authorLabels.get(row.fields.author) ?? row.fields.author : null;
+                  const href = row.templateHref ?? editHref?.(row.path);
                   return (
-                    <TableRow key={row.path}>
-                      <TableCell className="px-4 py-0 whitespace-normal">
-                        <div className="flex items-start gap-2">
-                          <span className={cn("mt-[18px] size-2 shrink-0 rounded-full", STATUS_DOT[row.status])} aria-hidden />
-                          <div className="min-w-0">
-                            <Link href={editHref(row.path)} className="flex min-h-11 items-center rounded-sm py-1 font-medium wrap-anywhere hover:text-primary hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
-                              {row.title}
-                            </Link>
-                            <div className="mb-1 flex flex-wrap items-center gap-2 text-xs text-muted-foreground @min-[680px]/list:hidden">
-                              <code className="basis-full break-all">{row.slug}</code>{status}{date}
-                            </div>
-                          </div>
+                    <TableRow key={row.templateHref ?? row.path}>
+                      <TableCell data-list-field="title" className="px-4 py-1">
+                        {href ? <Link href={href} title={row.title} className="block rounded-sm py-2 font-medium hover:text-primary hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
+                          <span className="line-clamp-3">{row.title}</span>
+                        </Link> : row.title}
+                        <div className="mb-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground @min-[640px]/list:hidden">
+                          <code title={row.slug} className="line-clamp-2 basis-full">{row.slug}</code>{status}{date}
                         </div>
+                        {showAuthor && author && <span title={author} className="mb-1 line-clamp-2 text-xs text-muted-foreground @min-[820px]/list:hidden">{author}</span>}
                       </TableCell>
-                      <TableCell className="hidden whitespace-normal break-all text-muted-foreground @min-[680px]/list:table-cell"><code className="text-xs">{row.slug}</code></TableCell>
-                      <TableCell className="hidden @min-[680px]/list:table-cell">{status}</TableCell>
-                      {showAuthor && <TableCell className="hidden whitespace-normal text-muted-foreground @min-[820px]/list:table-cell">
-                        {typeof row.fields?.author === "string" && row.fields.author ? <span className="inline-block rounded border px-1.5 py-0.5 text-xs">{authorLabels.get(row.fields.author) ?? row.fields.author}</span> : "—"}
+                      <TableCell data-list-field="slug" className="hidden text-muted-foreground @min-[640px]/list:table-cell"><code title={row.slug} className="line-clamp-2 text-xs">{row.slug}</code></TableCell>
+                      <TableCell data-list-field="status" className="hidden @min-[640px]/list:table-cell">{status}</TableCell>
+                      {showAuthor && <TableCell data-list-field="author" className="hidden text-muted-foreground @min-[820px]/list:table-cell">
+                        {author ? <span className="line-clamp-2" title={author}>{author}</span> : "—"}
                       </TableCell>}
-                      <TableCell className="hidden text-muted-foreground @min-[680px]/list:table-cell">{date ?? "—"}</TableCell>
-                      <TableCell className="pr-3 text-right">
-                        {row.sha && (
+                      {!templatesOnly && <TableCell data-list-field="date" className="hidden text-muted-foreground @min-[640px]/list:table-cell">{date ?? "—"}</TableCell>}
+                      {showActions && <TableCell className="pr-2 text-right">
+                        {!row.templateHref && row.sha && (
                           <FileOptions type="collection" name={name} path={row.path} sha={row.sha}
                             canDelete={canDelete} canRename={canRename} onDelete={onDelete} onRename={onRename}>
                             <Button type="button" variant="ghost" size="icon" className="size-11" aria-label={t(`Akce pro ${row.title}`, `Actions for ${row.title}`)}>
@@ -257,7 +266,7 @@ export function ArticleList({
                             </Button>
                           </FileOptions>
                         )}
-                      </TableCell>
+                      </TableCell>}
                     </TableRow>
                   );
                 })}

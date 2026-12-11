@@ -644,9 +644,16 @@ export function RepoSidebar({ editorial = false, siteUrl, visualEditorUrl }: {
 
   const locales = editorial ? editorialLocales(contentNavigation) : [];
   const {active:contentLocale,select:selectContentLocale}=useContentLanguage(projectBase,pathname,locales);
-  const {sections:editorialNavigation,other:otherEditorialNavigation}=editorialLanguageMenu(contentNavigation,contentLocale,{
-    blog:t("Články","Articles"),kategorie:t("Kategorie","Categories"),"redakcni-stranky":t("Stránky","Pages"),stranky:t("Pevné stránky","Template pages"),
+  const {sections:editorialNavigation,other:otherEditorialNavigation,pages}=editorialLanguageMenu(contentNavigation,contentLocale,{
+    blog:t("Články","Articles"),kategorie:t("Kategorie","Categories"),
   });
+  const pagesItem: NavItem[] = pages.editorial || pages.templates.length ? [{
+    key: "pages", label: t("Stránky", "Pages"), icon: <FileText className="size-4" />,
+    href: `${projectBase}/pages/${contentLocale}`,
+    active: (pages.editorial && hasActiveDescendant(pages.editorial)) ||
+      (publicProjectPath(pathname) !== visualEditorUrl && pages.templates.some(node =>
+        pathname === `${projectBase}/file/${encodeURIComponent(node.name)}`)),
+  }] : [];
   function changeContentLocale(next:string) {
     if(!locales.includes(next)||next===contentLocale) return;
     const destination=switchEditorialRoute(pathname,projectBase,next,contentNavigation);
@@ -697,15 +704,18 @@ export function RepoSidebar({ editorial = false, siteUrl, visualEditorUrl }: {
             {visualEditorUrl && <SidebarMenuItem>
               <SidebarMenuButton asChild isActive={publicProjectPath(pathname) === visualEditorUrl}>
                 <Link href={visualEditorUrl} onClick={handleNavigation}>
-                  <PencilLine aria-hidden="true" /><span>{t("Upravit na webu", "Edit on website")}</span>
+                  <PencilLine aria-hidden="true" /><span>{t("Vizuální editor", "Visual editor")}</span>
                 </Link>
               </SidebarMenuButton>
             </SidebarMenuItem>}
     </>),
-    renderNavigationGroup(t("Obsah", "Content"), editorial ? [...editorialNavigation, ...(inlineMedia ? mediaNavigation : [])] : contentNavigation, editorial && blockRoute ? [{
+    renderNavigationGroup(t("Obsah", "Content"), editorial ? editorialNavigation : contentNavigation, editorial ? [...pagesItem,
+    ...(inlineMedia ? mediaNavigation.map(node => ({ key: node.name, label: node.label || node.name, href: getNodeHref(node),
+      icon: getNodeIcon(node), active: hasActiveDescendant(node) })) : []),
+    ...(blockRoute ? [{
       key:"opakovatelne-bloky",label:t("Opakovatelné bloky","Reusable blocks"),href:`${projectBase}/file/${blockRoute.name}`,icon:<FileStack className="size-4" />,
       active:pathname === `${projectBase}/file/bannery-clanku`,
-    }] : []),
+    }] : [])] : []),
     !inlineMedia && renderNavigationGroup(editorial ? t("Média", "Media") : t("Soubory", "Files"), mediaNavigation),
     editorial && renderFlatGroup(t("Poptávky", "Enquiries"), adminItems.filter((item) => item.key === "submissions" || item.key === "form-catalog")),
     editorial && renderFlatGroup(t("Správa webu", "Website management"), websiteTools),
