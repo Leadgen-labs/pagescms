@@ -122,6 +122,14 @@ export function WebsiteDashboard() {
     failed7: t("Nedoručeno za 7 dní", "Undelivered in 7 days"),
     failed30: t("Nedoručeno za 30 dní", "Undelivered in 30 days"),
   };
+  const compactLabels: Partial<Record<SortKey, string>> = {
+    date: t("Nasazení", "Deployed"),
+    last7: t("Poptávky 7 d", "Enquiries 7d"),
+    last30: t("Poptávky 30 d", "Enquiries 30d"),
+    failed24h: t("Nedoručeno 24 h", "Undelivered 24h"),
+    failed7: t("Nedoručeno 7 d", "Undelivered 7d"),
+    failed30: t("Nedoručeno 30 d", "Undelivered 30d"),
+  };
   const statuses: Record<string, string> = {
     live: "Online", draft: t("V přípravě", "In preparation"), paused: t("Pozastaveno", "Paused"),
   };
@@ -159,9 +167,13 @@ export function WebsiteDashboard() {
     const Icon = active ? (sort.ascending ? ArrowUp : ArrowDown) : ArrowUpDown;
     return <th scope="col" key={key} className={cn("px-1.5", className)}
       aria-sort={active ? (sort.ascending ? "ascending" : "descending") : undefined}>
-      <button type="button" className={cn("inline-flex min-h-10 items-center gap-1 rounded py-2 text-left hover:underline", key === "progress" && "max-sm:hidden")}
+      <button type="button" aria-label={labels[key]} className={cn("inline-flex min-h-10 items-center gap-1 rounded py-2 whitespace-nowrap hover:underline", key === "progress" && "max-sm:hidden")}
         onClick={() => setSort({ key, ascending: active ? !sort.ascending : key === "domain" || key === "status" })}>
-        {labels[key]}<Icon aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
+        {compactLabels[key] ? <>
+          <span className="2xl:hidden">{compactLabels[key]}</span>
+          <span className="hidden 2xl:inline">{labels[key]}</span>
+        </> : labels[key]}
+        <Icon aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
       </button>
     </th>;
   }
@@ -194,13 +206,13 @@ export function WebsiteDashboard() {
       {isLoading ? <p role="status">{ui("Loading websites…")}</p> : visible.length ? (
         <div className="cms-well">
           <div className="cms-table">
-            <table className="w-full table-fixed text-left" aria-label={ui("My websites")}>
-              <thead><tr>
-                {heading("domain", "pl-3")}
-                {heading("status", "w-28")}
-                {heading("progress", "w-0 overflow-hidden p-0 text-center sm:w-24 sm:px-1.5")}
-                {heading("date", "hidden w-28 xl:table-cell 2xl:w-40")}
-                {periods.map(key => heading(key, cn("hidden text-right xl:table-cell 2xl:w-32", key.startsWith("failed") ? "w-[106px]" : "w-24")))}
+            <table className="w-full table-fixed text-left xl:table-auto" aria-label={ui("My websites")}>
+              <thead className="xl:max-2xl:text-xs"><tr>
+                {heading("domain", "pl-3 xl:w-[18%]")}
+                {heading("status", "w-28 xl:w-auto")}
+                {heading("progress", "w-0 overflow-hidden p-0 text-center sm:w-24 sm:px-1.5 xl:w-auto")}
+                {heading("date", "hidden xl:table-cell")}
+                {periods.map(key => heading(key, "hidden text-right xl:table-cell"))}
                 <th scope="col" className="w-0 p-0 sm:w-24"><span className="sr-only">{ui("Actions")}</span></th>
               </tr></thead>
 
@@ -220,7 +232,7 @@ export function WebsiteDashboard() {
                       <span className={cn("size-2 shrink-0 rounded-full", tone)} />{status}
                     </span> : <span className="text-muted-foreground">{site === null ? t("Bez údajů", "No data") : t("Načítám…", "Loading…")}</span>}</td>
                     <td className="p-0 text-center"><div className="hidden sm:block"><CheckProgress checks={checks} domain={domain}/></div></td>
-                    <td className="hidden px-1.5 xl:table-cell">{deployed}</td>
+                    <td className="hidden px-1.5 whitespace-nowrap xl:table-cell">{deployed}</td>
                     {periods.map(key => <td key={key} className={cn("hidden px-2 text-right xl:table-cell",
                       key.startsWith("failed") && !!site?.leads[key] && "font-semibold text-destructive")}>
                       {site?.leads[key] ?? "—"}
