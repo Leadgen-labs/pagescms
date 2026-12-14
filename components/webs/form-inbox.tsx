@@ -1,4 +1,5 @@
 'use client';
+import { emptyFilters, enquiryRange, type InboxFilters, type Period } from "@/lib/webs/enquiry-range";
 import { ErrorText } from "@/components/error-text";
 import { ui, useUi } from "@/components/use-ui";
 import { UiText } from "@/components/ui-text";
@@ -19,12 +20,26 @@ type Form={form:string;name:string;count:number;anonymize_days:number;storage_mo
 type Item={id:string;form:string;processing_status:string;work_status:string;created_at:string;anonymized_at:string|null};
 const labelsCs:Record<string,string>={received:'Přijato do evidence',processing:'Čeká na partnera',accepted:'Přijato',rejected:'Zamítnuto',validation_error:'Chyba údajů',delivery_error:'Chyba odeslání',unknown:'Výsledek nepotvrzen',new:'Nové',in_progress:'Řeší se',done:'Vyřízeno',archived:'Archivováno'};
 const inputClass='h-10 rounded-md border bg-background px-3 text-sm';
-export function FormInbox({ settings = false, initialForm = "" }: { settings?: boolean; initialForm?: string } = {}){
+export function FormInbox({ settings = false, initialForm = "", initialFilters = emptyFilters }: { settings?: boolean; initialForm?: string; initialFilters?: InboxFilters } = {}){
   const ui = useUi();
  const {config}=useConfig();
  const {t,language}=useLanguage();
  const labels:Record<string,string>=language==="cs"?labelsCs:{received:"Recorded",processing:"Awaiting partner",accepted:"Accepted",rejected:"Rejected",validation_error:"Invalid data",delivery_error:"Delivery failed",unknown:"Result unconfirmed",new:"New",in_progress:"In progress",done:"Done",archived:"Archived"};
- const [forms,setForms]=useState<Form[]>([]),[role,setRole]=useState(''),[items,setItems]=useState<Item[]>([]),[form,setForm]=useState(initialForm),[status,setStatus]=useState(''),[from,setFrom]=useState(''),[to,setTo]=useState('');
+ const [forms,setForms]=useState<Form[]>([]),[role,setRole]=useState(''),[items,setItems]=useState<Item[]>([]),[form,setForm]=useState(initialForm);
+ const [filters,setFilters]=useState(initialFilters);
+ const [total,setTotal]=useState<number|null>(null);
+ const {period,status,from,to}=filters;
+ const invalid=period==="custom" && !!from && !!to && from>to;
+ const range=enquiryRange(filters);
+ useEffect(()=>{
+   if(settings)return;
+   const url=new URL(window.location.href);
+   for(const [key,value] of Object.entries({form,...filters})){
+     if(value)url.searchParams.set(key,value);
+     else url.searchParams.delete(key);
+   }
+   window.history.replaceState(null,"",url);
+ },[filters,form,settings]);
  const [detail,setDetail]=useState<SubmissionDetail|null>(null),[cursor,setCursor]=useState<string|null>(null),[busy,setBusy]=useState(false),[error,setError]=useState(''),[denied,setDenied]=useState(false),[days,setDays]=useState('90'),[notice,setNotice]=useState('');
  const [archiveEnabled,setArchiveEnabled]=useState(false);
  const [contact,setContact]=useState(''),[channel,setChannel]=useState('email'),[accessRole,setAccessRole]=useState('reader'),[access,setAccess]=useState<{channel:string;contact_id:string;role:string}[]>([]);
@@ -46,16 +61,17 @@ export function FormInbox({ settings = false, initialForm = "" }: { settings?: b
  const load=useCallback(async(next?:string)=>{
   const requestId=++listRequest.current;
   setBusy(true);setError('');
-  if(!next){setItems([]);setCursor(null);}
+  if(!next){setItems([]);setCursor(null);setTotal(null);}
+  if(invalid){setBusy(false);return;}
   try{
-   const data=await api('list',{...(form?{form}:{}),...(status?{status}:{}),...(from?{from:new Date(from+'T00:00:00').toISOString()}:{}),...(to?{to:new Date(to+'T00:00:00').toISOString()}:{}),...(next?{cursor:next}:{}),limit:25});
-   if(requestId===listRequest.current){setItems(old=>next?[...old,...data.items]:data.items);setCursor(data.nextCursor);}
+   const data=await api('list',{...(form?{form}:{}),...(status?{status}:{}),...enquiryRange(filters),...(next?{cursor:next}:{}),limit:25});
+   if(requestId===listRequest.current){if(!next)setTotal(data.total??(data.nextCursor?null:data.items.length));setItems(old=>next?[...old,...data.items]:data.items);setCursor(data.nextCursor);}
   }
   catch(e){if(requestId===listRequest.current)setError((e as Error).message);}finally{if(requestId===listRequest.current)setBusy(false);}
- },[api,form,status,from,to]);
+ },[api,form,filters,invalid]);
  useEffect(()=>{loadForms().catch(e=>setError(e.message));},[loadForms]);
  useEffect(()=>{if(!settings)void load();},[load,settings]);
- useEffect(()=>{detailRequest.current++;setDetail(null);},[form,status,from,to]);
+ useEffect(()=>{detailRequest.current++;setDetail(null);},[form,filters]);
  useEffect(()=>{if(settings&&!form&&forms.length)setForm(forms[0].form);},[forms,form,settings]);
  useEffect(()=>{const selected=forms.find(f=>f.form===form);setDays(String(selected?.anonymize_days??90));setStorageMode(selected?.storage_mode??'metadata');setStoredFields(selected?.storedFields??[]);setProviderFields(selected?.providerFields??[]);},[forms,form]);
  const action=async(fn:()=>Promise<void>)=>{setBusy(true);setError('');setNotice('');try{await fn();}catch(e){setError((e as Error).message);}finally{setBusy(false);}};
@@ -102,7 +118,7 @@ export function FormInbox({ settings = false, initialForm = "" }: { settings?: b
  return <section className="space-y-4">
   <div className="flex flex-wrap items-center justify-between gap-4">
     <h1 className="cms-page-heading">{t("Poptávky", "Enquiries")}</h1>
-    {!settings&&<Button variant="outline" disabled={busy} onClick={()=>void load()}><UiText text={"Obnovit"} /></Button>}
+    {!settings&&<Button variant="outline" disabled={busy} onClick={()=>{if(period && period!=="custom")setFilters({...filters,until:new Date().toISOString()});else void load();}}><UiText text={"Obnovit"} /></Button>}
   </div>
   <FormAreaNav active={settings?"settings":"received"} manager={role==='manager'}/>
   {settings && <BookingCalendars />}
@@ -114,7 +130,30 @@ export function FormInbox({ settings = false, initialForm = "" }: { settings?: b
    {settings&&role==='manager'&&forms.length>0&&<label className="grid max-w-sm gap-1 text-sm"><UiText text={"Formulář"} /><select className={inputClass} value={form} onChange={e=>setForm(e.target.value)}>{forms.map(f=><option key={f.form} value={f.form}>{nameFor(f.form)}</option>)}</select></label>}
    {fieldEditor&&<Button asChild size="sm" variant="outline"><Link href={fieldEditor}>{t("Pole formuláře","Form fields")}</Link></Button>}
    {!settings&&<>
-   <div className="flex flex-wrap gap-3"><label className="grid gap-1 text-sm"><UiText text={"Formulář"} /><select className={inputClass} value={form} onChange={e=>{setForm(e.target.value);setDetail(null);}}><option value=""><UiText text={"Všechny"} /></option>{form&&!selectedForm&&<option value={form}>{t("Vybraný formulář","Selected form")}</option>}{forms.map(f=><option key={f.form} value={f.form}>{nameFor(f.form)} ({f.count})</option>)}</select></label><label className="grid gap-1 text-sm"><UiText text={"Výsledek"} /><select className={inputClass} value={status} onChange={e=>setStatus(e.target.value)}><option value=""><UiText text={"Všechny"} /></option>{['received','processing','accepted','rejected','validation_error','delivery_error','unknown'].map(s=><option key={s} value={s}>{labels[s]}</option>)}</select></label><label className="grid gap-1 text-sm"><UiText text={"Od"} /><Input type="date" value={from} onChange={e=>setFrom(e.target.value)}/></label><label className="grid gap-1 text-sm"><UiText text={"Do (bez tohoto dne)"} /><Input type="date" value={to} onChange={e=>setTo(e.target.value)}/></label></div>
+   <div className="flex flex-wrap gap-3"><label className="grid gap-1 text-sm"><UiText text={"Formulář"} /><select className={inputClass} value={form} onChange={e=>{setForm(e.target.value);setDetail(null);}}><option value=""><UiText text={"Všechny"} /></option>{form&&!selectedForm&&<option value={form}>{t("Vybraný formulář","Selected form")}</option>}{forms.map(f=><option key={f.form} value={f.form}>{nameFor(f.form)} ({f.count})</option>)}</select></label><label className="grid gap-1 text-sm"><UiText text={"Výsledek"} /><select className={inputClass} value={status} onChange={e=>setFilters({...filters,status:e.target.value})}><option value=""><UiText text={"Všechny"} /></option>{['received','processing','accepted','rejected','validation_error','delivery_error','unknown'].map(s=><option key={s} value={s}>{labels[s]}</option>)}</select></label>
+     <label className="grid gap-1 text-sm">{t("Období","Period")}
+       <select className={inputClass} value={period} onChange={event=>{
+         const value=event.target.value as Period;
+         setFilters({...emptyFilters,status,period:value,until:value && value!=="custom"?new Date().toISOString():""});
+       }}>
+         <option value="">{t("Celé období","All time")}</option>
+         <option value="24h">{t("Posledních 24 hodin","Last 24 hours")}</option>
+         <option value="7d">{t("Posledních 7 dní","Last 7 days")}</option>
+         <option value="30d">{t("Posledních 30 dní","Last 30 days")}</option>
+         <option value="custom">{t("Vlastní rozsah","Custom range")}</option>
+       </select>
+     </label>
+     {period==="custom" && <>
+       <label className="grid gap-1 text-sm">{t("Od","From")}<Input type="date" value={from} onChange={event=>setFilters({...filters,from:event.target.value})}/></label>
+       <label className="grid gap-1 text-sm">{t("Do včetně","Through")}<Input type="date" value={to} onChange={event=>setFilters({...filters,to:event.target.value})}/></label>
+     </>}
+     {(form||status||period)&&<Button className="self-end" variant="ghost" onClick={()=>{setForm("");setFilters(emptyFilters);}}>{t("Zrušit filtry","Clear filters")}</Button>}
+   </div>
+   {invalid ? <p role="alert" className="text-sm text-destructive">{t("Datum Od musí být před datem Do nebo stejné.","Start date must be on or before the end date.")}</p> :
+     <div role="status" className="flex flex-wrap items-center justify-between gap-2 text-sm tabular-nums">
+       {total!==null && <strong>{t(`Zobrazeno ${items.length} z ${total}`,`Showing ${items.length} of ${total}`)}</strong>}
+       {period && period!=="custom" && range.from && range.to && <span className="text-muted-foreground">{submissionDate(range.from,language)} – {submissionDate(range.to,language)}</span>}
+     </div>}
    <SubmissionDrawer detail={detail} error={error} name={detail ? nameFor(detail.form) : ""} role={role} labels={detailLabels} busy={busy} trigger={detailTrigger}
     onArchive={()=>{
      if(!detail?.archiveAvailable||role!=='manager')return;
@@ -134,7 +173,7 @@ export function FormInbox({ settings = false, initialForm = "" }: { settings?: b
       setDetail(current=>current?.id===detail.id?{...current,workStatus:next}:current);
      });
     }}/>
-   <div className="overflow-x-auto rounded-lg border"><table className="w-full text-left text-sm"><thead className="bg-muted"><tr>{['Datum','Formulář','Výsledek','Vyřízení',''].map((h,i)=><th key={i} className="p-3"><UiText text={h}/></th>)}</tr></thead><tbody>{items.map(i=><tr key={i.id} className="border-t"><td className="whitespace-nowrap p-3">{submissionDate(i.created_at,language)}</td><td className="p-3">{nameFor(i.form)}</td><td className="p-3">{labels[i.processing_status]??i.processing_status}</td><td className="p-3">{labels[i.work_status]}</td><td className="p-3"><Button variant="outline" onClick={event=>{detailTrigger.current=event.currentTarget;const request=++detailRequest.current;void action(async()=>{const opened=await api('detail',{id:i.id});if(request===detailRequest.current)setDetail(opened);});}}><UiText text={"Detail"}/></Button></td></tr>)}</tbody></table>{!items.length&&<p className="p-8 text-center text-muted-foreground">{busy?t("Načítání…","Loading…"):t("Žádná podání pro tento výběr.","No submissions match these filters.")}</p>}</div>
+   <div className="overflow-x-auto rounded-lg border"><table className="w-full text-left text-sm"><thead className="bg-muted"><tr>{['Datum','Formulář','Výsledek','Vyřízení',''].map((h,i)=><th key={i} className="p-3"><UiText text={h}/></th>)}</tr></thead><tbody>{items.map(i=><tr key={i.id} className="border-t"><td className="whitespace-nowrap p-3">{submissionDate(i.created_at,language)}</td><td className="p-3">{nameFor(i.form)}</td><td className="p-3">{labels[i.processing_status]??i.processing_status}</td><td className="p-3">{labels[i.work_status]}</td><td className="p-3"><Button variant="outline" onClick={event=>{detailTrigger.current=event.currentTarget;const request=++detailRequest.current;void action(async()=>{const opened=await api('detail',{id:i.id});if(request===detailRequest.current)setDetail(opened);});}}><UiText text={"Detail"}/></Button></td></tr>)}</tbody></table>{!invalid&&!items.length&&<p className="p-8 text-center text-muted-foreground">{busy?t("Načítání…","Loading…"):t("Žádná podání pro tento výběr.","No submissions match these filters.")}</p>}</div>
    {cursor&&<Button disabled={busy} variant="outline" onClick={()=>void load(cursor)}><UiText text={"Načíst další"} /></Button>}
 
    </>}

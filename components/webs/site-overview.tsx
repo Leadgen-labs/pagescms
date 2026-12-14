@@ -1,6 +1,7 @@
 "use client";
 import { ui, useUi } from "@/components/use-ui";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { EnquiryCount } from "./enquiry-count";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useConfig } from "@/contexts/config-context";
@@ -100,7 +101,7 @@ export function SiteOverview({ checksOnly = false }: { checksOnly?: boolean } = 
       {site && <>
 
       <div className="cms-well"><section className="cms-panel cms-overview-panel"><h2 className="mb-3 font-semibold">{t("Poptávky", "Enquiries")}</h2><dl className="grid grid-cols-3 gap-2">
-        {[ [t("7 dní", "7 days"),site.leads.last7], [t("30 dní", "30 days"),site.leads.last30], [t("Nedoručeno", "Undelivered"),site.leads.failed30] ].map(([label, count], i) => <div key={label} className="cms-overview-metric"><dt className="wrap-anywhere">{label}</dt><dd className={`mt-1 text-xl font-semibold tabular-nums ${i === 2 && count ? "text-destructive" : ""}`}>{count}</dd></div>)}
+        {[ [t("7 dní", "7 days"),site.leads.last7], [t("30 dní", "30 days"),site.leads.last30], [t("Nedoručeno", "Undelivered"),site.leads.failed30] ].map(([label, count], i) => <div key={label} className="cms-overview-metric"><dt className="wrap-anywhere">{label}</dt><dd className={`mt-1 text-xl font-semibold tabular-nums ${i === 2 && count ? "text-destructive" : ""}`}><EnquiryCount site={site} metric={i === 0 ? "last7" : i === 1 ? "last30" : "failed30"} overview={publicProjectPath(base)} label={String(label)}/></dd></div>)}
       </dl><Button asChild variant="outline" className="mt-3"><Link href={publicProjectPath(`${base}/submissions`)}><Inbox aria-hidden />{t("Přijaté poptávky", "Received enquiries")}</Link></Button></section></div>
       <div className="cms-well"><section className="cms-panel cms-overview-panel space-y-3">
         <h2 className="font-semibold">{t("Rozpracovaná úprava", "Change in progress")}</h2>

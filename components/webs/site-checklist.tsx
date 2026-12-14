@@ -18,6 +18,7 @@ export type SiteOverviewData = {
   missing: string[] | null;
   lastDeployAt: string | null;
   openRequest: { state: string; previewUrl: string | null } | null;
+  leadsUntil?: string;
   leads: { last7: number; last30: number; failed24h?: number; failed7?: number; failed30: number };
   /** Jen v přehledu pro správce. */
   aiSpendMonthUsd?: number;
