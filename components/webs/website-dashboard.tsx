@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { ArrowDown, ArrowUp, ArrowUpDown, ArrowUpRight, LayoutDashboard, RefreshCw, Search } from "lucide-react";
 import { useLanguage } from "@/contexts/language-context";
@@ -13,12 +13,13 @@ import { cn } from "@/lib/utils";
 import { useUi } from "@/components/use-ui";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import type { SiteOverviewData } from "./site-checklist";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { SiteChecklist, type SiteCheck, type SiteOverviewData } from "./site-checklist";
 
 const overviewPath = (website: Website) =>
   "/api/" + [website.owner, website.repo, website.defaultBranch || "main"].map(encodeURIComponent).join("/") + "/webs-overview";
 
-type Summary = Pick<SiteOverviewData, "name" | "domain" | "url" | "status" | "reachable" | "leads" | "lastDeployAt">;
+type Summary = Pick<SiteOverviewData, "name" | "domain" | "url" | "status" | "reachable" | "leads" | "checks" | "lastDeployAt">;
 type Summaries = Record<string, Summary | null>;
 
 function useWebsiteSummaries(websites: Website[] | undefined, account: string, revision: number) {
@@ -53,7 +54,56 @@ function useWebsiteSummaries(websites: Website[] | undefined, account: string, r
 }
 
 const searchable = (value: string) => value.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLowerCase();
-type SortKey = "name" | "status" | "date" | "last7" | "last30" | "failed30";
+const periods = ["last7", "last30", "failed24h", "failed7", "failed30"] as const;
+type SortKey = "domain" | "status" | "date" | "progress" | typeof periods[number];
+
+function CheckProgress({ checks, domain }: { checks: SiteCheck[]; domain: string }) {
+  const { t, language } = useLanguage();
+  const [mode, setMode] = useState<"hover" | "pinned" | null>(null);
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  useEffect(() => () => clearTimeout(timer.current), []);
+  const done = checks.filter(check => check.state === "done");
+  const missing = checks.filter(check => check.state === "todo");
+  if (!checks.length) return <>—</>;
+  const label = t(`Kontroly pro ${domain}`, `Checks for ${domain}`);
+  const leave = () => {
+    timer.current = setTimeout(() => setMode(current => current === "hover" ? null : current), 160);
+  };
+  return <Popover open={!!mode} onOpenChange={open => {
+    clearTimeout(timer.current);
+    setMode(open ? "pinned" : null);
+  }}>
+    <PopoverTrigger asChild>
+      <button type="button" className="inline-flex min-h-9 min-w-11 items-center justify-center rounded font-medium underline decoration-dotted underline-offset-4 hover:bg-muted"
+        aria-label={`${label} · ${done.length}/${checks.length}`}
+        onPointerEnter={event => {
+          clearTimeout(timer.current);
+          if (event.pointerType === "mouse") setMode(current => current ?? "hover");
+        }} onPointerLeave={leave}
+        onClick={event => {
+          if (mode === "hover") {
+            event.preventDefault();
+            setMode("pinned");
+          }
+        }}>
+        {done.length}/{checks.length}
+      </button>
+    </PopoverTrigger>
+    <PopoverContent aria-label={label} collisionPadding={12} sideOffset={4}
+      className="max-h-[var(--radix-popover-content-available-height)] w-[min(22rem,calc(100vw-24px))] space-y-4 overflow-auto text-sm"
+      onOpenAutoFocus={event => event.preventDefault()} onCloseAutoFocus={event => event.preventDefault()}
+      onPointerEnter={() => clearTimeout(timer.current)} onPointerLeave={leave}>
+      {!!missing.length && <section>
+        <h3 className="mb-2 font-semibold">{t("Chybí", "Missing")} ({missing.length})</h3>
+        <SiteChecklist checks={missing} language={language}/>
+      </section>}
+      {!!done.length && <section>
+        <h3 className="mb-2 font-semibold">{t("Hotové kontroly", "Completed checks")} ({done.length})</h3>
+        <SiteChecklist checks={done} language={language}/>
+      </section>}
+    </PopoverContent>
+  </Popover>;
+}
 
 export function WebsiteDashboard() {
   const ui = useUi();
@@ -66,8 +116,10 @@ export function WebsiteDashboard() {
   const [sort, setSort] = useState<{ key: SortKey; ascending: boolean } | null>(null);
   const query = searchable(search.trim());
   const labels = {
-    name: t("Projekt", "Project"), status: ui("Status"), date: t("Poslední nasazení", "Last deployment"),
+    domain: t("Doména", "Domain"), progress: t("Kontroly", "Checks"), status: ui("Status"), date: t("Poslední nasazení", "Last deployment"),
     last7: t("Poptávky za 7 dní", "Enquiries in 7 days"), last30: t("Poptávky za 30 dní", "Enquiries in 30 days"),
+    failed24h: t("Nedoručeno za 24 h", "Undelivered in 24 h"),
+    failed7: t("Nedoručeno za 7 dní", "Undelivered in 7 days"),
     failed30: t("Nedoručeno za 30 dní", "Undelivered in 30 days"),
   };
   const statuses: Record<string, string> = {
@@ -80,18 +132,20 @@ export function WebsiteDashboard() {
     const label = website.displayName || projectName(website.repo);
     const url = websiteUrl(site?.url);
     const domain = site?.domain || url?.hostname || label;
-    const name = site?.name || label;
+    const checks = site?.checks?.filter(check => check.state !== "na") ?? [];
+    const progress = checks.length ? checks.filter(check => check.state === "done").length / checks.length : null;
     const status = site?.reachable === false && site.status === "live"
       ? t("Nedostupný", "Unreachable") : site && (statuses[site.status] ?? site.status);
     const timestamp = site?.lastDeployAt;
     const date = timestamp ? Date.parse(timestamp.includes("T") ? timestamp : timestamp.replace(" ", "T") + "Z") : NaN;
     return {
-      website, path, site, name, domain, url, status, label,
+      website, path, site, domain, url, status, label, checks, progress,
       date: Number.isFinite(date) ? date : null,
+      failed24h: site?.leads.failed24h, failed7: site?.leads.failed7,
       last7: site?.leads.last7, last30: site?.leads.last30, failed30: site?.leads.failed30,
     };
   });
-  const visible = rows.filter(row => searchable([row.name, row.domain, row.label].join(" ")).includes(query));
+  const visible = rows.filter(row => searchable([row.site?.name, row.domain, row.label].join(" ")).includes(query));
   // Keep the initial domain order stable as each project's display name arrives.
   if (sort) visible.sort((a, b) => {
     const left = a[sort.key], right = b[sort.key];
@@ -103,10 +157,10 @@ export function WebsiteDashboard() {
   function heading(key: SortKey, className = "") {
     const active = sort?.key === key;
     const Icon = active ? (sort.ascending ? ArrowUp : ArrowDown) : ArrowUpDown;
-    return <th scope="col" key={key} className={cn("px-3", className)}
+    return <th scope="col" key={key} className={cn("px-1.5", className)}
       aria-sort={active ? (sort.ascending ? "ascending" : "descending") : undefined}>
-      <button type="button" className="inline-flex min-h-10 items-center gap-1 rounded py-1 text-left hover:underline"
-        onClick={() => setSort({ key, ascending: active ? !sort.ascending : key === "name" || key === "status" })}>
+      <button type="button" className={cn("inline-flex min-h-10 items-center gap-1 rounded py-2 text-left hover:underline", key === "progress" && "max-sm:hidden")}
+        onClick={() => setSort({ key, ascending: active ? !sort.ascending : key === "domain" || key === "status" })}>
         {labels[key]}<Icon aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
       </button>
     </th>;
@@ -142,53 +196,55 @@ export function WebsiteDashboard() {
           <div className="cms-table">
             <table className="w-full table-fixed text-left" aria-label={ui("My websites")}>
               <thead><tr>
-                {heading("name")}
-                {heading("status", "w-28 sm:w-36 lg:w-32 xl:w-36")}
-                {heading("date", "hidden w-32 lg:table-cell xl:w-44")}
-                {heading("last7", "hidden w-28 text-right lg:table-cell xl:w-40")}
-                {heading("last30", "hidden w-28 text-right lg:table-cell xl:w-44")}
-                {heading("failed30", "hidden w-32 text-right lg:table-cell xl:w-48")}
-                <th scope="col" className="w-0 p-0 sm:w-24 xl:w-28"><span className="sr-only">{ui("Actions")}</span></th>
+                {heading("domain", "pl-3")}
+                {heading("status", "w-28")}
+                {heading("progress", "w-0 overflow-hidden p-0 text-center sm:w-24 sm:px-1.5")}
+                {heading("date", "hidden w-28 xl:table-cell 2xl:w-40")}
+                {periods.map(key => heading(key, cn("hidden text-right xl:table-cell 2xl:w-32", key.startsWith("failed") ? "w-[106px]" : "w-24")))}
+                <th scope="col" className="w-0 p-0 sm:w-24"><span className="sr-only">{ui("Actions")}</span></th>
               </tr></thead>
 
-                {visible.map(({ website, path, site, name, domain, url, status, date }) => {
+                {visible.map(({ website, path, site, checks, domain, url, status, date }) => {
                   const href = websiteHref(website);
-                  const showDomain = domain.toLowerCase() !== name.toLowerCase();
                   const deployed = date === null ? "—" : dates.format(date);
                   const tone = site?.status !== "live" ? "bg-muted-foreground" : site.reachable === false ? "bg-destructive" : "bg-emerald-600";
                   return <tbody key={path} className="border-t border-border/70 hover:bg-muted/40"><tr>
-                    <td className="px-3 py-2">
+                    <td className="py-2 pl-3 pr-1">
                       <div className="flex min-w-0 items-center gap-1">
-                        <Link className="wrap-anywhere font-semibold hover:underline" prefetch={false} href={href}>{name}</Link>
+                        <Link className="wrap-anywhere font-semibold hover:underline" prefetch={false} href={href}>{domain}</Link>
                         {url && <a href={url.href} target="_blank" rel="noopener noreferrer" className="rounded p-1 text-muted-foreground hover:text-foreground"
                           aria-label={t(`Otevřít web ${domain}`, `Visit ${domain}`)} title={url.hostname}><ArrowUpRight aria-hidden className="size-4" /></a>}
                       </div>
-                      {showDomain && <div className="wrap-anywhere text-xs text-muted-foreground">{domain}</div>}
                     </td>
-                    <td className="px-3 max-sm:pt-3 max-sm:align-top">{site ? <span className="flex items-center gap-1.5 max-sm:text-xs">
+                    <td className="px-1.5">{site ? <span className="flex items-center gap-1.5 max-sm:text-xs">
                       <span className={cn("size-2 shrink-0 rounded-full", tone)} />{status}
                     </span> : <span className="text-muted-foreground">{site === null ? t("Bez údajů", "No data") : t("Načítám…", "Loading…")}</span>}</td>
-                    <td className="hidden px-3 lg:table-cell">{deployed}</td>
-                    <td className="hidden px-3 text-right lg:table-cell">{site?.leads.last7 ?? "—"}</td>
-                    <td className="hidden px-3 text-right lg:table-cell">{site?.leads.last30 ?? "—"}</td>
-                    <td className={cn("hidden px-3 text-right lg:table-cell", !!site?.leads.failed30 && "font-semibold text-destructive")}>{site?.leads.failed30 ?? "—"}</td>
+                    <td className="p-0 text-center"><div className="hidden sm:block"><CheckProgress checks={checks} domain={domain}/></div></td>
+                    <td className="hidden px-1.5 xl:table-cell">{deployed}</td>
+                    {periods.map(key => <td key={key} className={cn("hidden px-2 text-right xl:table-cell",
+                      key.startsWith("failed") && !!site?.leads[key] && "font-semibold text-destructive")}>
+                      {site?.leads[key] ?? "—"}
+                    </td>)}
                     <td className="p-0 text-right sm:px-3">
                       <Link className={buttonVariants({ variant: "outline", size: "sm", className: "hidden sm:inline-flex" })} prefetch={false} href={href}
-                        aria-label={t(`Otevřít administraci ${name}`, `Manage ${name}`)}>{ui("Open")}</Link>
+                        aria-label={t(`Otevřít administraci ${domain}`, `Manage ${domain}`)}>{ui("Open")}</Link>
                     </td>
                   </tr>
-                  {site && <tr className="lg:hidden">
-                    <td colSpan={3} className="px-3 pb-3">
-                      <dl className="grid grid-cols-2 gap-x-3 gap-y-1.5 text-xs sm:grid-cols-4">
-                        {(["date", "last7", "last30", "failed30"] as const).map(key =>
+                  {site && <tr className="xl:hidden">
+                    <td colSpan={4} className="px-3 pb-3">
+                      <dl className="grid grid-cols-2 gap-x-3 gap-y-2 text-xs sm:grid-cols-3 lg:grid-cols-6">
+                        {(["date", ...periods] as const).map(key =>
                           <div key={key}>
                             <dt className="text-muted-foreground">{labels[key]}</dt>
-                            <dd className={cn("font-medium", key === "failed30" && site.leads.failed30 > 0 && "text-destructive")}>
-                              {key === "date" ? deployed : site.leads[key]}
+                            <dd className={cn("font-medium", key !== "date" && key.startsWith("failed") && !!site.leads[key] && "text-destructive")}>
+                              {key === "date" ? deployed : site.leads[key] ?? "—"}
                             </dd>
                           </div>
                         )}
                       </dl>
+                      <div className="mt-1 flex items-center gap-1 text-xs sm:hidden">
+                        {labels.progress}<CheckProgress checks={checks} domain={domain}/>
+                      </div>
                     </td>
                   </tr>}
                   </tbody>;
