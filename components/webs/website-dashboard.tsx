@@ -1,41 +1,202 @@
 "use client";
-import { useState } from "react";
+
+import { useEffect, useState } from "react";
 import Link from "next/link";
-import { LayoutDashboard, ShieldCheck } from "lucide-react";
+import { ArrowDown, ArrowUp, ArrowUpDown, ArrowUpRight, LayoutDashboard, RefreshCw, Search } from "lucide-react";
+import { useLanguage } from "@/contexts/language-context";
 import { useUser } from "@/contexts/user-context";
 import { useWebsites } from "@/hooks/use-websites";
-import { websiteHref } from "@/lib/websites";
+import { websiteHref, type Website } from "@/lib/websites";
 import { projectName } from "@/lib/project-name";
+import { websiteUrl } from "@/lib/webs/site-navigation";
+import { cn } from "@/lib/utils";
 import { useUi } from "@/components/use-ui";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import type { SiteOverviewData } from "./site-checklist";
+
+const overviewPath = (website: Website) =>
+  "/api/" + [website.owner, website.repo, website.defaultBranch || "main"].map(encodeURIComponent).join("/") + "/webs-overview";
+
+type Summary = Pick<SiteOverviewData, "name" | "domain" | "url" | "status" | "reachable" | "leads" | "lastDeployAt">;
+type Summaries = Record<string, Summary | null>;
+
+function useWebsiteSummaries(websites: Website[] | undefined, account: string, revision: number) {
+  // Keep the list usable while individual permission-checked overviews arrive.
+  const key = JSON.stringify([account, websites?.map(overviewPath) ?? []]);
+  const [results, setResults] = useState<{ key: string; sites: Summaries }>({ key: "", sites: {} });
+  useEffect(() => {
+    const controller = new AbortController();
+    const paths: string[] = JSON.parse(key)[1];
+    const queue = paths.values();
+    async function load() {
+      for (const path of queue) {
+        if (controller.signal.aborted) return;
+        let site: Summary | null = null;
+        try {
+          const response = await fetch(path, { method: "POST", cache: "no-store", signal: controller.signal });
+          const item = response.ok ? (await response.json()).site : null;
+          if (item?.status && item.leads) site = item;
+        } catch {
+          // A failed overview must not hide the project or imply zero enquiries.
+        }
+        if (controller.signal.aborted) return;
+        setResults(previous => ({
+          key, sites: { ...(previous.key === key ? previous.sites : {}), [path]: site },
+        }));
+      }
+    }
+    for (let i = 0; i < Math.min(paths.length, 4); i++) void load();
+    return () => controller.abort();
+  }, [key, revision]);
+  return results.key === key ? results.sites : {};
+}
+
+const searchable = (value: string) => value.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLowerCase();
+type SortKey = "name" | "status" | "date" | "last7" | "last30" | "failed30";
 
 export function WebsiteDashboard() {
   const ui = useUi();
+  const { language, t } = useLanguage();
   const { user } = useUser();
   const { data, isLoading, isValidating, mutate } = useWebsites();
+  const [revision, setRevision] = useState(0);
+  const summaries = useWebsiteSummaries(data?.websites, user?.id ?? "", revision);
   const [search, setSearch] = useState("");
-  const websites = (data?.websites || []).filter((website) => (website.displayName || projectName(website.repo)).toLocaleLowerCase().includes(search.toLocaleLowerCase()));
+  const [sort, setSort] = useState<{ key: SortKey; ascending: boolean } | null>(null);
+  const query = searchable(search.trim());
+  const labels = {
+    name: t("Projekt", "Project"), status: ui("Status"), date: t("Poslední nasazení", "Last deployment"),
+    last7: t("Poptávky za 7 dní", "Enquiries in 7 days"), last30: t("Poptávky za 30 dní", "Enquiries in 30 days"),
+    failed30: t("Nedoručeno za 30 dní", "Undelivered in 30 days"),
+  };
+  const statuses: Record<string, string> = {
+    live: "Online", draft: t("V přípravě", "In preparation"), paused: t("Pozastaveno", "Paused"),
+  };
+  const dates = new Intl.DateTimeFormat(language === "cs" ? "cs-CZ" : "en-GB", { timeZone: "Europe/Prague" });
+  const rows = (data?.websites ?? []).map(website => {
+    const path = overviewPath(website);
+    const site = summaries[path];
+    const label = website.displayName || projectName(website.repo);
+    const url = websiteUrl(site?.url);
+    const domain = site?.domain || url?.hostname || label;
+    const name = site?.name || label;
+    const status = site?.reachable === false && site.status === "live"
+      ? t("Nedostupný", "Unreachable") : site && (statuses[site.status] ?? site.status);
+    const timestamp = site?.lastDeployAt;
+    const date = timestamp ? Date.parse(timestamp.includes("T") ? timestamp : timestamp.replace(" ", "T") + "Z") : NaN;
+    return {
+      website, path, site, name, domain, url, status, label,
+      date: Number.isFinite(date) ? date : null,
+      last7: site?.leads.last7, last30: site?.leads.last30, failed30: site?.leads.failed30,
+    };
+  });
+  const visible = rows.filter(row => searchable([row.name, row.domain, row.label].join(" ")).includes(query));
+  // Keep the initial domain order stable as each project's display name arrives.
+  if (sort) visible.sort((a, b) => {
+    const left = a[sort.key], right = b[sort.key];
+    if (left == null || right == null) return Number(left == null) - Number(right == null);
+    const delta = typeof left === "number" && typeof right === "number"
+      ? left - right : String(left).localeCompare(String(right), language, { numeric: true });
+    return sort.ascending ? delta : -delta;
+  });
+  function heading(key: SortKey, className = "") {
+    const active = sort?.key === key;
+    const Icon = active ? (sort.ascending ? ArrowUp : ArrowDown) : ArrowUpDown;
+    return <th scope="col" key={key} className={cn("px-3", className)}
+      aria-sort={active ? (sort.ascending ? "ascending" : "descending") : undefined}>
+      <button type="button" className="inline-flex min-h-10 items-center gap-1 rounded py-1 text-left hover:underline"
+        onClick={() => setSort({ key, ascending: active ? !sort.ascending : key === "name" || key === "status" })}>
+        {labels[key]}<Icon aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
+      </button>
+    </th>;
+  }
   return (
-    <section className="space-y-5">
-      {user?.isAdmin && (
-        <aside className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-primary/25 bg-primary/5 p-5">
-          <div className="flex min-w-0 items-start gap-3">
-            <ShieldCheck className="mt-0.5 size-6 shrink-0 text-primary" />
-            <div><h2 className="font-semibold">{ui("Superadmin overview")}</h2><p className="mt-1 text-sm text-muted-foreground">{ui("Health, deployments, enquiries and costs across all websites.")}</p></div>
+    <section className="space-y-4">
+      <header className="cms-title-row">
+        <h1 className="cms-page-heading"><LayoutDashboard aria-hidden />{ui("My websites")}</h1>
+        <div className="flex flex-wrap gap-2">
+          {user?.isAdmin && <>
+            <Link className={buttonVariants({ variant: "outline", size: "sm" })} href="/admin/weby">{ui("All websites")}</Link>
+            <Link className={buttonVariants({ variant: "outline", size: "sm" })} href="/admin">{ui("User administration")}</Link>
+          </>}
+          <Button size="sm" variant="outline" disabled={isValidating} onClick={async () => {
+            await mutate();
+            setRevision(value => value + 1);
+          }}><RefreshCw aria-hidden className={cn(isValidating && "animate-spin")} />{ui("Refresh")}</Button>
+        </div>
+      </header>
+      <div className="flex items-center justify-between gap-3">
+        <div className="relative w-full max-w-[385px]">
+          <Search aria-hidden className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
+          <Input type="search" className="h-10 pl-9" aria-label={ui("Search name or domain…")} placeholder={ui("Search websites…")}
+            value={search} onChange={event => setSearch(event.target.value)} />
+        </div>
+        {!!rows.length && <span className="shrink-0 text-sm text-muted-foreground tabular-nums" role="status">
+          {query ? t(`${visible.length} z ${rows.length}`, `${visible.length} of ${rows.length}`) : t(`Celkem ${rows.length}`, `${rows.length} total`)}
+        </span>}
+      </div>
+      {!!data?.failedAccounts && <p role="alert">{t("Část webů se nepodařilo načíst. Zkuste Obnovit.", "Some websites failed to load. Try Refresh.")}</p>}
+      {isLoading ? <p role="status">{ui("Loading websites…")}</p> : visible.length ? (
+        <div className="cms-well">
+          <div className="cms-table">
+            <table className="w-full table-fixed text-left" aria-label={ui("My websites")}>
+              <thead><tr>
+                {heading("name")}
+                {heading("status", "w-28 sm:w-36 lg:w-32 xl:w-36")}
+                {heading("date", "hidden w-32 lg:table-cell xl:w-44")}
+                {heading("last7", "hidden w-28 text-right lg:table-cell xl:w-40")}
+                {heading("last30", "hidden w-28 text-right lg:table-cell xl:w-44")}
+                {heading("failed30", "hidden w-32 text-right lg:table-cell xl:w-48")}
+                <th scope="col" className="w-0 p-0 sm:w-24 xl:w-28"><span className="sr-only">{ui("Actions")}</span></th>
+              </tr></thead>
+
+                {visible.map(({ website, path, site, name, domain, url, status, date }) => {
+                  const href = websiteHref(website);
+                  const showDomain = domain.toLowerCase() !== name.toLowerCase();
+                  const deployed = date === null ? "—" : dates.format(date);
+                  const tone = site?.status !== "live" ? "bg-muted-foreground" : site.reachable === false ? "bg-destructive" : "bg-emerald-600";
+                  return <tbody key={path} className="border-t border-border/70 hover:bg-muted/40"><tr>
+                    <td className="px-3 py-2">
+                      <div className="flex min-w-0 items-center gap-1">
+                        <Link className="wrap-anywhere font-semibold hover:underline" prefetch={false} href={href}>{name}</Link>
+                        {url && <a href={url.href} target="_blank" rel="noopener noreferrer" className="rounded p-1 text-muted-foreground hover:text-foreground"
+                          aria-label={t(`Otevřít web ${domain}`, `Visit ${domain}`)} title={url.hostname}><ArrowUpRight aria-hidden className="size-4" /></a>}
+                      </div>
+                      {showDomain && <div className="wrap-anywhere text-xs text-muted-foreground">{domain}</div>}
+                    </td>
+                    <td className="px-3 max-sm:pt-3 max-sm:align-top">{site ? <span className="flex items-center gap-1.5 max-sm:text-xs">
+                      <span className={cn("size-2 shrink-0 rounded-full", tone)} />{status}
+                    </span> : <span className="text-muted-foreground">{site === null ? t("Bez údajů", "No data") : t("Načítám…", "Loading…")}</span>}</td>
+                    <td className="hidden px-3 lg:table-cell">{deployed}</td>
+                    <td className="hidden px-3 text-right lg:table-cell">{site?.leads.last7 ?? "—"}</td>
+                    <td className="hidden px-3 text-right lg:table-cell">{site?.leads.last30 ?? "—"}</td>
+                    <td className={cn("hidden px-3 text-right lg:table-cell", !!site?.leads.failed30 && "font-semibold text-destructive")}>{site?.leads.failed30 ?? "—"}</td>
+                    <td className="p-0 text-right sm:px-3">
+                      <Link className={buttonVariants({ variant: "outline", size: "sm", className: "hidden sm:inline-flex" })} prefetch={false} href={href}
+                        aria-label={t(`Otevřít administraci ${name}`, `Manage ${name}`)}>{ui("Open")}</Link>
+                    </td>
+                  </tr>
+                  {site && <tr className="lg:hidden">
+                    <td colSpan={3} className="px-3 pb-3">
+                      <dl className="grid grid-cols-2 gap-x-3 gap-y-1.5 text-xs sm:grid-cols-4">
+                        {(["date", "last7", "last30", "failed30"] as const).map(key =>
+                          <div key={key}>
+                            <dt className="text-muted-foreground">{labels[key]}</dt>
+                            <dd className={cn("font-medium", key === "failed30" && site.leads.failed30 > 0 && "text-destructive")}>
+                              {key === "date" ? deployed : site.leads[key]}
+                            </dd>
+                          </div>
+                        )}
+                      </dl>
+                    </td>
+                  </tr>}
+                  </tbody>;
+                })}
+            </table>
           </div>
-          <div className="flex flex-wrap gap-2">
-            <Link className={buttonVariants({size:"sm"})} href="/admin/weby">{ui("All websites")}</Link>
-            <Link className={buttonVariants({variant:"outline",size:"sm"})} href="/admin">{ui("User administration")}</Link>
-          </div>
-        </aside>
-      )}
-      <header className="cms-title-row"><div><h1 className="cms-page-heading"><LayoutDashboard aria-hidden />{ui("My websites")}</h1><p className="mt-1 text-muted-foreground">{ui("Choose a website to open its overview and manage its content.")}</p></div><Button variant="outline" disabled={isValidating} onClick={() => void mutate()}>{ui("Refresh")}</Button></header>
-      <Input aria-label={ui("Search websites…")} placeholder={ui("Search websites…")} value={search} onChange={(event) => setSearch(event.target.value)} />
-      {data?.failedAccounts ? <p role="alert" className="rounded-lg border p-4 text-sm">{ui("Some websites could not be loaded. Open the overview to retry.")}</p> : null}
-      {isLoading ? <p role="status">{ui("Loading websites…")}</p> : websites.length ? (
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">{websites.map((website) => <article key={website.owner + "/" + website.repo} className="flex items-center gap-3 rounded-lg border p-5"><LayoutDashboard className="size-6 shrink-0 text-muted-foreground" /><Link className="min-w-0 flex-1 truncate font-medium hover:underline" href={websiteHref(website)}>{website.displayName || projectName(website.repo)}</Link><Link className={buttonVariants({variant:"outline",size:"sm"})} href={websiteHref(website)}>{ui("Open")}</Link></article>)}</div>
-      ) : <p className="rounded-lg border p-6 text-muted-foreground">{search ? ui("No websites match your search.") : ui("No websites yet. Ask the website administrator for access.")}</p>}
+        </div>
+      ) : data?.failedAccounts && !rows.length ? null : <p className="rounded-lg border p-6 text-muted-foreground">{query ? ui("No websites match your search.") : ui("No websites yet. Ask the website administrator for access.")}</p>}
     </section>
   );
 }
