@@ -15,6 +15,22 @@ function compile(file,deps){
  },exports,{env:deps.env},deps.fetch);
  return exports;
 }
+test('overview links preserve the exact reporting window and filter',()=>{
+ const {readInboxFilters,enquiryRange}=compile('lib/webs/enquiry-range.ts',{});
+ const until='2026-12-14T11:00:00.000Z';
+ for(const [period,days] of [['24h',1],['7d',7],['30d',30]]){
+  const filters=readInboxFilters({period,until,status:'delivery_error'});
+  assert.equal(filters.status,'delivery_error');
+  assert.deepEqual(enquiryRange(filters),{from:new Date(Date.parse(until)-days*86400000).toISOString(),to:until});
+ }
+});
+test('custom dates include both Prague calendar days across clock changes',()=>{
+ const {readInboxFilters,enquiryRange}=compile('lib/webs/enquiry-range.ts',{});
+ for(const [date,hours] of [['2026-03-29',23],['2026-10-25',25]]){
+  const {from,to}=enquiryRange(readInboxFilters({from:date,to:date}));
+  assert.equal(Date.parse(to)-Date.parse(from),hours*3600000);
+ }
+});
 function harness({reply=()=>Response.json({items:[]}),denied=false,signedIn=true,manager=true}={}){
  const calls=[];
  const errors={createHttpError:(message,status)=>Object.assign(Error(message),{status}),toErrorResponse:e=>Response.json({status:'error',message:e.message},{status:e.status??500})};

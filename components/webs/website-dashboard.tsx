@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { EnquiryCount, periods } from "./enquiry-count";
 import Link from "next/link";
 import { ArrowDown, ArrowUp, ArrowUpDown, ArrowUpRight, LayoutDashboard, RefreshCw, Search } from "lucide-react";
 import { useLanguage } from "@/contexts/language-context";
@@ -19,7 +20,7 @@ import { SiteChecklist, type SiteCheck, type SiteOverviewData } from "./site-che
 const overviewPath = (website: Website) =>
   "/api/" + [website.owner, website.repo, website.defaultBranch || "main"].map(encodeURIComponent).join("/") + "/webs-overview";
 
-type Summary = Pick<SiteOverviewData, "name" | "domain" | "url" | "status" | "reachable" | "leads" | "checks" | "lastDeployAt">;
+type Summary = Pick<SiteOverviewData, "name" | "domain" | "url" | "status" | "reachable" | "leads" | "leadsUntil" | "checks" | "lastDeployAt">;
 type Summaries = Record<string, Summary | null>;
 
 function useWebsiteSummaries(websites: Website[] | undefined, account: string, revision: number) {
@@ -54,7 +55,6 @@ function useWebsiteSummaries(websites: Website[] | undefined, account: string, r
 }
 
 const searchable = (value: string) => value.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLowerCase();
-const periods = ["last7", "last30", "failed24h", "failed7", "failed30"] as const;
 type SortKey = "domain" | "status" | "date" | "progress" | typeof periods[number];
 
 function CheckProgress({ checks, domain }: { checks: SiteCheck[]; domain: string }) {
@@ -235,7 +235,7 @@ export function WebsiteDashboard() {
                     <td className="hidden px-1.5 whitespace-nowrap xl:table-cell">{deployed}</td>
                     {periods.map(key => <td key={key} className={cn("hidden px-2 text-right xl:table-cell",
                       key.startsWith("failed") && !!site?.leads[key] && "font-semibold text-destructive")}>
-                      {site?.leads[key] ?? "—"}
+                      {site ? <EnquiryCount site={site} metric={key} overview={href} label={`${domain} · ${labels[key]}`}/> : "—"}
                     </td>)}
                     <td className="p-0 text-right sm:px-3">
                       <Link className={buttonVariants({ variant: "outline", size: "sm", className: "hidden sm:inline-flex" })} prefetch={false} href={href}
@@ -249,7 +249,7 @@ export function WebsiteDashboard() {
                           <div key={key}>
                             <dt className="text-muted-foreground">{labels[key]}</dt>
                             <dd className={cn("font-medium", key !== "date" && key.startsWith("failed") && !!site.leads[key] && "text-destructive")}>
-                              {key === "date" ? deployed : site.leads[key] ?? "—"}
+                              {key === "date" ? deployed : <EnquiryCount site={site} metric={key} overview={href} label={`${domain} · ${labels[key]}`}/>}
                             </dd>
                           </div>
                         )}
