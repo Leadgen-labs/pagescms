@@ -596,6 +596,49 @@ test('real CMS renders the Statamic interface across desktop and mobile', { time
           await screen.keyboard.press('Escape');
           await drawer.waitFor({ state: 'hidden' });
           await item.and(screen.locator(':focus')).waitFor();
+
+          // The same receipt can appear in the provider fields, delivery attempts and diagnostics.
+          await screen.route('**/webs-submissions', async route => {
+            if (route.request().postDataJSON().op !== 'detail') return route.fallback();
+            await route.fulfill({ json: {
+              id: 'fixture-enquiry', form: 'zadost', createdAt: '2026-12-14 08:35:00', processingStatus: 'accepted',
+              workStatus: 'new', anonymized: false, anonymizeAt: '2027-01-15', definition: { fields: {} }, fields: {},
+              provider: { origin_id: 'example-partner-reference', process_id: 'c4b998ca-5df3-44c6-9aa4-a5fce1fc47e2',
+                status: 'completed', http_status: 202, responses: [{ channel: 'handler', outcome: 'delivered', http_status: 202 }],
+                diagnostics: { offer: 'autozastava', post_ms: 4001, post: { http_status: 202, status: 'completed', has_redirect: true } } },
+              delivery: { webhooks: [true] }, events: [{ kind: 'result', at: '2026-12-14 08:35:00', data: { status: 'accepted' } }],
+            } });
+          });
+          await item.click();
+          const receipt = screen.getByRole('dialog', { name: /Autozástava/ });
+          await receipt.getByText('Dokončeno', { exact: true }).filter({ visible: true }).waitFor();
+          assert.equal(await receipt.getByText('HTTP 202', { exact: true }).count(), 1);
+          assert.equal(await receipt.getByText('4001').isVisible(), false);
+          await receipt.screenshot({path:join(output, `receipt-${width}.png`)});
+          await context.grantPermissions(['clipboard-write', 'clipboard-read'], { origin });
+          await receipt.getByRole('button', { name: 'Kopírovat ID procesu' }).click();
+          assert.equal(await screen.evaluate(() => navigator.clipboard.readText()), 'c4b998ca-5df3-44c6-9aa4-a5fce1fc47e2');
+          await receipt.getByText('Technické údaje', { exact: true }).click();
+          await receipt.getByText('4001').waitFor();
+          assert.ok(await receipt.evaluate(el => el.scrollWidth <= el.clientWidth));
+          await screen.keyboard.press('Escape');
+          await receipt.waitFor({ state: 'hidden' });
+          await screen.route('**/webs-submissions', async route => {
+            if (route.request().postDataJSON().op !== 'detail') return route.fallback();
+            await route.fulfill({ json: {
+              id: 'fixture-enquiry', form: 'zadost', createdAt: '2026-12-14 08:35:00', processingStatus: 'rejected',
+              workStatus: 'new', anonymized: false, anonymizeAt: '2027-01-15', definition: { fields: {} }, fields: {},
+              provider: {}, delivery: {}, events: [{ kind: 'result', at: '2026-12-14 08:35:00',
+                data: { diagnostics: { offer: 'autozastava', reason: 'site-vehicle-mileage' } } }],
+            } });
+          });
+          await item.click();
+          await receipt.getByText('Zamítnuto', { exact: true }).waitFor();
+          await receipt.getByText('Kontrola na webu').waitFor();
+          await receipt.getByText(/limit nájezdu/).filter({ visible: true }).waitFor();
+          await receipt.screenshot({path:join(output, `rejection-${width}.png`)});
+          await screen.keyboard.press('Escape');
+          await receipt.waitFor({ state: 'hidden' });
         }
         if (name === 'forms') {
           const row = screen.getByRole('row').filter({ has: screen.getByRole('link', { name: 'Žádost', exact: true }) });

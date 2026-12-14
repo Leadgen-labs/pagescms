@@ -76,7 +76,7 @@ export function FormInbox({ settings = false, initialForm = "" }: { settings?: b
   is_finished:t("Proces dokončen","Process finished"),successful_items:t("Úspěšné položky","Successful items"),
   has_origin_id:t("Obsahuje ID u partnera","Contains partner ID"),has_process_id:t("Obsahuje ID procesu","Contains process ID"),
   has_redirect:t("Obsahuje přesměrování","Contains a redirect"),
-  'site-vehicle-mileage':t("Limit nájezdu. Kešek nabídl půjčku bez zástavy.","Mileage limit. Kešek offered an unsecured loan instead."),
+  'site-vehicle-mileage':t("Vozidlo překročilo limit nájezdu.","The vehicle exceeded the mileage limit."),
   'submission-id-missing':t("Chybí ID podání.","Submission ID missing."),
   'partner-status-unavailable':t("Stav procesu v PalDocku se nepodařilo načíst.","Could not retrieve the PalDock process status."),
   'partner-response-invalid':t("Odpověď PalDocku nepotvrdila výsledek.","The PalDock response did not confirm the result."),
@@ -115,7 +115,7 @@ export function FormInbox({ settings = false, initialForm = "" }: { settings?: b
    {fieldEditor&&<Button asChild size="sm" variant="outline"><Link href={fieldEditor}>{t("Pole formuláře","Form fields")}</Link></Button>}
    {!settings&&<>
    <div className="flex flex-wrap gap-3"><label className="grid gap-1 text-sm"><UiText text={"Formulář"} /><select className={inputClass} value={form} onChange={e=>{setForm(e.target.value);setDetail(null);}}><option value=""><UiText text={"Všechny"} /></option>{form&&!selectedForm&&<option value={form}>{t("Vybraný formulář","Selected form")}</option>}{forms.map(f=><option key={f.form} value={f.form}>{nameFor(f.form)} ({f.count})</option>)}</select></label><label className="grid gap-1 text-sm"><UiText text={"Výsledek"} /><select className={inputClass} value={status} onChange={e=>setStatus(e.target.value)}><option value=""><UiText text={"Všechny"} /></option>{['received','processing','accepted','rejected','validation_error','delivery_error','unknown'].map(s=><option key={s} value={s}>{labels[s]}</option>)}</select></label><label className="grid gap-1 text-sm"><UiText text={"Od"} /><Input type="date" value={from} onChange={e=>setFrom(e.target.value)}/></label><label className="grid gap-1 text-sm"><UiText text={"Do (bez tohoto dne)"} /><Input type="date" value={to} onChange={e=>setTo(e.target.value)}/></label></div>
-   <SubmissionDrawer detail={detail} name={detail ? nameFor(detail.form) : ""} role={role} labels={detailLabels} busy={busy} trigger={detailTrigger}
+   <SubmissionDrawer detail={detail} error={error} name={detail ? nameFor(detail.form) : ""} role={role} labels={detailLabels} busy={busy} trigger={detailTrigger}
     onArchive={()=>{
      if(!detail?.archiveAvailable||role!=='manager')return;
      const request=detailRequest.current;
