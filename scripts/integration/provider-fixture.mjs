@@ -247,7 +247,10 @@ export function installProviderFixture({ origin, trace, legacy, pilot }) {
     if (url.origin === botOrigin && path === '/cms/overview' && method === 'POST') {
       const { op } = await request.json();
       if (op === 'navigation') return Response.json({ url: fixtureSite.url, defaultLocale: 'cs', routes: ['/', '/kontakt/'] });
-      if (op === 'all') return Response.json({ sites: [fixtureSite], alerts: [], checkedForSeconds: 300 });
+      if (op === 'all') {
+        log({type:'portfolio-overview'});
+        return Response.json({ sites: [fixtureSite], alerts: [], checkedForSeconds: 300 });
+      }
       return Response.json({ site: fixtureSite });
     }
     if (url.origin === botOrigin && path === '/cms/chat' && method === 'POST') return Response.json({
