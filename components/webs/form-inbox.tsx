@@ -15,16 +15,17 @@ import { getSchemaByName } from "@/lib/schema";
 import { publicProjectPath } from "@/lib/project-url";
 import { formCatalog, formDisplayName } from "@/lib/webs/form-catalog";
 import { SubmissionDrawer, submissionDate, type SubmissionDetail } from "./submission-detail";
+import { SubmissionOutcome, type DeliveryFailure } from "./submission-outcome";
 
 type Form={form:string;name:string;count:number;anonymize_days:number;storage_mode:'metadata'|'selected'|'full';storedFields:string[];providerFields:string[];definition:{fields:Record<string,{label:string;privacy:string}>}};
-type Item={id:string;form:string;processing_status:string;work_status:string;created_at:string;anonymized_at:string|null};
-const labelsCs:Record<string,string>={received:'Přijato do evidence',processing:'Čeká na partnera',accepted:'Přijato',rejected:'Zamítnuto',validation_error:'Chyba údajů',delivery_error:'Chyba odeslání',unknown:'Výsledek nepotvrzen',new:'Nové',in_progress:'Řeší se',done:'Vyřízeno',archived:'Archivováno'};
+type Item={id:string;form:string;processing_status:string;delivery_failure?:DeliveryFailure|null;work_status:string;created_at:string;anonymized_at:string|null};
+const labelsCs:Record<string,string>={received:'Přijato do evidence',processing:'Čeká na partnera',accepted:'Přijato',rejected:'Zamítnuto',validation_error:'Chyba údajů',delivery_error:'Nedoručeno',unknown:'Výsledek nepotvrzen',new:'Nové',in_progress:'Řeší se',done:'Vyřízeno',archived:'Archivováno'};
 const inputClass='h-10 rounded-md border bg-background px-3 text-sm';
 export function FormInbox({ settings = false, initialForm = "", initialFilters = emptyFilters }: { settings?: boolean; initialForm?: string; initialFilters?: InboxFilters } = {}){
   const ui = useUi();
  const {config}=useConfig();
  const {t,language}=useLanguage();
- const labels:Record<string,string>=language==="cs"?labelsCs:{received:"Recorded",processing:"Awaiting partner",accepted:"Accepted",rejected:"Rejected",validation_error:"Invalid data",delivery_error:"Delivery failed",unknown:"Result unconfirmed",new:"New",in_progress:"In progress",done:"Done",archived:"Archived"};
+ const labels:Record<string,string>=language==="cs"?labelsCs:{received:"Recorded",processing:"Awaiting partner",accepted:"Accepted",rejected:"Rejected",validation_error:"Invalid data",delivery_error:"Undelivered",unknown:"Result unconfirmed",new:"New",in_progress:"In progress",done:"Done",archived:"Archived"};
  const [forms,setForms]=useState<Form[]>([]),[role,setRole]=useState(''),[items,setItems]=useState<Item[]>([]),[form,setForm]=useState(initialForm);
  const [filters,setFilters]=useState(initialFilters);
  const [total,setTotal]=useState<number|null>(null);
@@ -173,7 +174,7 @@ export function FormInbox({ settings = false, initialForm = "", initialFilters =
       setDetail(current=>current?.id===detail.id?{...current,workStatus:next}:current);
      });
     }}/>
-   <div className="overflow-x-auto rounded-lg border"><table className="w-full text-left text-sm"><thead className="bg-muted"><tr>{['Datum','Formulář','Výsledek','Vyřízení',''].map((h,i)=><th key={i} className="p-3"><UiText text={h}/></th>)}</tr></thead><tbody>{items.map(i=><tr key={i.id} className="border-t"><td className="whitespace-nowrap p-3">{submissionDate(i.created_at,language)}</td><td className="p-3">{nameFor(i.form)}</td><td className="p-3">{labels[i.processing_status]??i.processing_status}</td><td className="p-3">{labels[i.work_status]}</td><td className="p-3"><Button variant="outline" onClick={event=>{detailTrigger.current=event.currentTarget;const request=++detailRequest.current;void action(async()=>{const opened=await api('detail',{id:i.id});if(request===detailRequest.current)setDetail(opened);});}}><UiText text={"Detail"}/></Button></td></tr>)}</tbody></table>{!invalid&&!items.length&&<p className="p-8 text-center text-muted-foreground">{busy?t("Načítání…","Loading…"):t("Žádná podání pro tento výběr.","No submissions match these filters.")}</p>}</div>
+   <div className="overflow-x-auto rounded-lg border"><table className="w-full text-left text-sm"><thead className="bg-muted"><tr>{['Datum','Formulář','Výsledek','Vyřízení',''].map((h,i)=><th key={i} className="p-3"><UiText text={h}/></th>)}</tr></thead><tbody>{items.map(i=><tr key={i.id} className="border-t"><td className="whitespace-nowrap p-3">{submissionDate(i.created_at,language)}</td><td className="p-3">{nameFor(i.form)}</td><td className="p-3"><SubmissionOutcome status={i.processing_status} label={labels[i.processing_status]??i.processing_status} failure={i.delivery_failure}/></td><td className="p-3">{labels[i.work_status]}</td><td className="p-3"><Button variant="outline" onClick={event=>{detailTrigger.current=event.currentTarget;const request=++detailRequest.current;void action(async()=>{const opened=await api('detail',{id:i.id});if(request===detailRequest.current)setDetail(opened);});}}><UiText text={"Detail"}/></Button></td></tr>)}</tbody></table>{!invalid&&!items.length&&<p className="p-8 text-center text-muted-foreground">{busy?t("Načítání…","Loading…"):t("Žádná podání pro tento výběr.","No submissions match these filters.")}</p>}</div>
    {cursor&&<Button disabled={busy} variant="outline" onClick={()=>void load(cursor)}><UiText text={"Načíst další"} /></Button>}
 
    </>}

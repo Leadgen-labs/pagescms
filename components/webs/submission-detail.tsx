@@ -7,12 +7,14 @@ import { ErrorText } from "@/components/error-text";
 import { useLanguage } from "@/contexts/language-context";
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
 import { Button } from "@/components/ui/button";
+import { SubmissionOutcome, type DeliveryFailure } from "./submission-outcome";
 
 export type SubmissionDetail = {
   id: string;
   form: string;
   createdAt: string;
   processingStatus: string;
+  deliveryFailure?: DeliveryFailure | null;
   workStatus: string;
   anonymized: boolean;
   anonymizeAt: string;
@@ -144,10 +146,11 @@ export function SubmissionDrawer({ detail, name, role, labels, busy, error, onCl
         </SheetTitle>
         <SheetDescription className="mt-1 tabular-nums">{submissionDate(detail.createdAt, language)}</SheetDescription>
         <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
-          <span className={cn("inline-flex items-center gap-1.5 font-semibold",
+          <div className={cn("inline-flex items-start gap-1.5 font-semibold",
             failed && "text-destructive", accepted && "text-emerald-700 dark:text-emerald-400")}>
-            <ResultIcon className="size-4" aria-hidden />{labels[detail.processingStatus] ?? detail.processingStatus}
-          </span>
+            <ResultIcon className="mt-0.5 size-4 shrink-0" aria-hidden />
+            <SubmissionOutcome status={detail.processingStatus} label={labels[detail.processingStatus] ?? detail.processingStatus} failure={detail.deliveryFailure}/>
+          </div>
           {canManage ? <label className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
             {t("Vyřízení", "Work status")}
             <select className="h-9 rounded-md border bg-card px-2 text-sm font-medium text-foreground" value={detail.workStatus} disabled={busy} onChange={event => onStatus(event.target.value)}>
