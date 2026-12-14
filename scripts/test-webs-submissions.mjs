@@ -50,6 +50,17 @@ test('browser-supplied manager claims are ignored without a verified CMS role',a
  const {calls,request}=harness({manager:false});await request();
  assert.equal(JSON.parse(calls[0].options.body).cmsRole,undefined);
 });
+test('only a verified site manager can request the complete application archive',async()=>{
+ const args={id:'fixture',includeArchive:true};
+ const denied=harness({manager:false});
+ assert.equal((await denied.request('detail',undefined,args)).status,403);
+ assert.equal(denied.calls.length,0);
+ const allowed=harness();
+ const response=await allowed.request('detail',undefined,args);
+ assert.equal(response.status,200);
+ assert.equal(response.headers.get('cache-control'),'no-store');
+ assert.deepEqual(JSON.parse(allowed.calls[0].options.body).args,args);
+});
 
 test("Only a CMS manager can begin and finish calendar OAuth; the verifier stays server-side", async () => {
  const state="cms-"+"a".repeat(43), verifier="b".repeat(43);
