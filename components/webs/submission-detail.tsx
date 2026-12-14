@@ -3,6 +3,7 @@
 import { useRef, type RefObject } from "react";
 import { useLanguage } from "@/contexts/language-context";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
+import { Button } from "@/components/ui/button";
 
 export type SubmissionDetail = {
   id: string;
@@ -12,6 +13,8 @@ export type SubmissionDetail = {
   workStatus: string;
   anonymized: boolean;
   anonymizeAt: string;
+  archiveAvailable?: boolean;
+  archive?: Record<string, string>;
   fields: Record<string, unknown>;
   definition: { fields: Record<string, { label: string }> };
   provider: Record<string, unknown>;
@@ -47,7 +50,7 @@ export function submissionDate(value: string, language: string) {
   }).format(date);
 }
 
-export function SubmissionDrawer({ detail, name, role, labels, busy, onClose, onStatus, trigger }: {
+export function SubmissionDrawer({ detail, name, role, labels, busy, onClose, onStatus, onArchive, trigger }: {
   detail: SubmissionDetail | null;
   name: string;
   role: string;
@@ -55,6 +58,7 @@ export function SubmissionDrawer({ detail, name, role, labels, busy, onClose, on
   busy: boolean;
   onClose: () => void;
   onStatus: (status: string) => void;
+  onArchive: () => void;
   trigger: RefObject<HTMLButtonElement | null>;
 }) {
   const { t, language } = useLanguage();
@@ -119,6 +123,15 @@ export function SubmissionDrawer({ detail, name, role, labels, busy, onClose, on
         {Object.keys(detail.fields).length > 0 && <section className="space-y-3">
           <h3 className="font-semibold">{t("Údaje z formuláře", "Form data")}</h3>
           <div className="rounded-lg border p-4 text-sm"><Values data={detail.fields} labels={Object.fromEntries(Object.entries(detail.definition.fields).map(([key, field]) => [key, field.label]))}/></div>
+        </section>}
+        {role === "manager" && detail.archiveAvailable && <section className="space-y-3">
+          <h3 className="font-semibold">{t("Úplná žádost", "Complete application")}</h3>
+          {detail.archive ? <dl className="grid gap-3 rounded-lg border p-4 text-sm sm:grid-cols-2">
+            {Object.entries(detail.archive).map(([key, value]) => <div key={key} className="min-w-0">
+              <dt className="text-xs text-muted-foreground">{detail.definition.fields[key]?.label ?? key.replaceAll("_", " ")}</dt>
+              <dd className="whitespace-pre-wrap wrap-anywhere">{value}</dd>
+            </div>)}
+          </dl> : <Button variant="outline" disabled={busy} onClick={onArchive}>{t("Zobrazit úplnou žádost", "View complete application")}</Button>}
         </section>}
         {delivery && Object.keys(delivery).length > 0 && <section className="space-y-3">
           <h3 className="font-semibold">{t("Doručení", "Delivery")}</h3>

@@ -23,6 +23,7 @@ export async function POST(request:Request,context:{params:Promise<{owner:string
   if(!['forms','list','detail','stats','enable','status','settings','access','booking-calendars','booking-google-start'].includes(input.op))throw createHttpError('Neplatná operace.',400);
   const manager=await canManageSubmissions(session.user,params.owner,params.repo,access);
   if (input.op.startsWith("booking-") && !manager) throw createHttpError("Kalendář spravuje správce webu.",403);
+  if(input.op==='detail'&&input.args?.includeArchive===true&&!manager)throw createHttpError('Úplná žádost je dostupná správci webu.',403);
   const body=JSON.stringify({repo:`${params.owner}/${params.repo}`,email:session.user.email,...(manager?{cmsRole:'manager'}:{}),op:input.op,args:input.args??{}});
   if(body.length>30000)throw createHttpError('Požadavek je příliš velký.',413);
   const response=await callWebsBot('/cms/submissions',JSON.parse(body));
