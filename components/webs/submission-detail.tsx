@@ -165,11 +165,16 @@ export function SubmissionDrawer({ detail, name, role, labels, busy, error, onCl
         {canManage && !detail.anonymized && (hasPartner || failed || isRecord(trace)) && <section className="space-y-3 py-5">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h3 className="text-base font-semibold">
-              {localDecision ? t("Kontrola na webu", "Website validation") : t("Odpověď partnera", "Partner response")}
+              {localDecision ? t("Kontrola na webu", "Website validation")
+                : typeof partner.name === "string" && /^paldock(?:-|$)/i.test(partner.name) ? t("Odpověď PalDocku", "PalDock response")
+                : t("Odpověď partnera", "Partner response")}
             </h3>
             {typeof http_status === "number" && <span className="font-mono text-xs text-muted-foreground">{t("HTTP", "HTTP")} {http_status}</span>}
           </div>
           {!hasPartner && <p className="text-muted-foreground">{t("Odpověď partnera se neuložila.", "No partner response was recorded.")}</p>}
+          {hasPartner && !responses.some(response => response.body != null) && <p className="text-muted-foreground">
+            {t("Tělo odpovědi není k dispozici.", "The response body is unavailable.")}
+          </p>}
           {!!Object.keys(partnerFields).length && <Values data={partnerFields} labels={responseLabels}/>}
           {responses.map((response, index) => {
             const showHttp = typeof response.http_status === "number" && (responses.length > 1 || response.http_status !== http_status);

@@ -27,11 +27,7 @@ export const LoginEmailTemplate = ({
   preview?: string;
 }) => {
   const t = (cs: string, en: string) => language === "cs" ? cs : en;
-  const baseUrl = process.env.BASE_URL
-    ? process.env.BASE_URL
-    : process.env.VERCEL_PROJECT_PRODUCTION_URL
-      ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`
-      : "";
+  const baseUrl = process.env.BASE_URL ?? "";
 
   return (
     <Html lang={language}>

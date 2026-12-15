@@ -8,7 +8,7 @@ The language preference is attached to the normalized collaborator email, so it 
 - Invitations (including resends), access notifications and login OTP emails use the recipient's preference for their subject and complete body.
 - The shared UI dictionary covers navigation, editor controls, media, validation, collaborator management, settings, administrative tables, timestamps and authored server messages. Unrecognized external errors use localized recovery instructions. Changing the interface language does not translate website content or user-authored field labels.
 
-`language_preference` is introduced by migration `0013_language_preference.sql`. Apply migrations before serving this version. The existing `npm run build` postbuild migration step handles this on Vercel. Older versions can ignore the added table during a rollback.
+`language_preference` is introduced by migration `0013_language_preference.sql`. Apply migrations before serving this version. Run `npm run db:migrate` against the target database before starting the updated CMS. Older versions can ignore the added table during a rollback.
 
 ## Overview availability
 
