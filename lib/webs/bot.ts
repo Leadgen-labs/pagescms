@@ -7,7 +7,7 @@ import { createHttpError } from "@/lib/api-error";
  * CMS_CHAT_SECRET bota): x-webs-timestamp a HMAC-SHA256 "<timestamp>.<tělo>".
  * Bez nastavení vyhodí 503, volající stránka pak ukáže, že propojení chybí.
  */
-export async function callWebsBot<T = any>(path: string, payload: Record<string, unknown>): Promise<{ status: number; data: T }> {
+export async function callWebsBot<T = any>(path: string, payload: Record<string, unknown>, { preferWorker = false } = {}): Promise<{ status: number; data: T }> {
   const bot = (process.env.WEBS_BOT_URL ?? "").replace(/\/+$/, "");
   const secret = process.env.WEBS_BOT_SECRET ?? "";
   if (!bot || !secret) throw createHttpError("Propojení s botem není nastavené.", 503);
@@ -21,7 +21,7 @@ export async function callWebsBot<T = any>(path: string, payload: Record<string,
     || (bot === "https://mcp.mobilut.com" ? "https://webs-bot.crimson-bonus-69e4.workers.dev" : "");
   const fallbackOnly = ["/cms/submissions", "/cms/visual-page", "/api/mobilut/orders/cms", "/cms/issue-report"].includes(path);
   const urls = path === "/cms/overview" || path === "/cms/article"
-    ? [...new Set([bot, fallback].filter(Boolean))]
+    ? [...new Set((preferWorker ? [fallback, bot] : [bot, fallback]).filter(Boolean))]
     : [fallbackOnly ? fallback || bot : bot];
   for (const [index, url] of urls.entries()) {
     let res: Response;
