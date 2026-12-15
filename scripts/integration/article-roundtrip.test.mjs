@@ -113,6 +113,29 @@ async function signIn(request, account) {
   return cookie();
 }
 
+test('portfolio summary batches, caches, refreshes and checks admin permissions', { timeout: 90000 }, async t => {
+  const { request, events } = await startCms(t, { admin: true });
+  const path = '/api/webs/dashboard';
+  const admin = await signIn(request, 'reader');
+  const nonAdmin = await signIn(request, 'editor');
+  const get = (cookies, refresh = false) => request(path + (refresh ? '?refresh=1' : ''), {method:'POST', cookies});
+  const count = async () => (await events()).filter(event => event.type === 'portfolio-overview').length;
+  assert.equal((await get()).status, 401);
+  assert.equal((await get(nonAdmin)).status, 403);
+  const [first, concurrent] = await Promise.all([get(admin), get(admin)]);
+  const data = await expectJson(first);
+  assert.equal(data.sites.length, 1);
+  assert.ok(!('aiSpendMonthUsd' in data.sites[0]));
+  assert.deepEqual(await expectJson(concurrent), data);
+  assert.equal(first.headers.get('cache-control'), 'private, no-store');
+  assert.equal(await count(), 1);
+  assert.equal((await get(nonAdmin)).status, 403);
+  assert.deepEqual(await expectJson(await get(admin)), data);
+  assert.equal(await count(), 1);
+  await expectJson(await get(admin, true));
+  assert.equal(await count(), 2);
+});
+
 test('authenticated CMS saves a localized article and dispatches the same repository revision', { timeout: 240000 }, async t => {
   const { request, events, db, logs } = await startCms(t);
   const api = `/api/${owner}/${repo}/main`;

@@ -3,11 +3,13 @@
 import { useEffect, useRef, useState } from "react";
 import { EnquiryCount, periods } from "./enquiry-count";
 import Link from "next/link";
+import useSWR from "swr";
 import { ArrowDown, ArrowUp, ArrowUpDown, ArrowUpRight, LayoutDashboard, RefreshCw, Search } from "lucide-react";
 import { useLanguage } from "@/contexts/language-context";
 import { useUser } from "@/contexts/user-context";
 import { useWebsites } from "@/hooks/use-websites";
 import { websiteHref, type Website } from "@/lib/websites";
+import { CONTENT_REPO_PREFIX, isContentRepoOwner } from "@/lib/webs/content-repositories";
 import { projectName } from "@/lib/project-name";
 import { websiteUrl } from "@/lib/webs/site-navigation";
 import { cn } from "@/lib/utils";
@@ -20,38 +22,45 @@ import { SiteChecklist, type SiteCheck, type SiteOverviewData } from "./site-che
 const overviewPath = (website: Website) =>
   "/api/" + [website.owner, website.repo, website.defaultBranch || "main"].map(encodeURIComponent).join("/") + "/webs-overview";
 
-type Summary = Pick<SiteOverviewData, "name" | "domain" | "url" | "status" | "reachable" | "leads" | "leadsUntil" | "checks" | "lastDeployAt">;
+type Summary = Pick<SiteOverviewData, "slug" | "name" | "domain" | "url" | "status" | "reachable" | "leads" | "leadsUntil" | "checks" | "lastDeployAt">;
 type Summaries = Record<string, Summary | null>;
 
-function useWebsiteSummaries(websites: Website[] | undefined, account: string, revision: number) {
-  // Keep the list usable while individual permission-checked overviews arrive.
-  const key = JSON.stringify([account, websites?.map(overviewPath) ?? []]);
-  const [results, setResults] = useState<{ key: string; sites: Summaries }>({ key: "", sites: {} });
-  useEffect(() => {
-    const controller = new AbortController();
-    const paths: string[] = JSON.parse(key)[1];
-    const queue = paths.values();
-    async function load() {
-      for (const path of queue) {
-        if (controller.signal.aborted) return;
-        let site: Summary | null = null;
-        try {
-          const response = await fetch(path, { method: "POST", cache: "no-store", signal: controller.signal });
-          const item = response.ok ? (await response.json()).site : null;
-          if (item?.status && item.leads) site = item;
-        } catch {
-          // A failed overview must not hide the project or imply zero enquiries.
-        }
-        if (controller.signal.aborted) return;
-        setResults(previous => ({
-          key, sites: { ...(previous.key === key ? previous.sites : {}), [path]: site },
-        }));
+const summaryOptions = {
+  revalidateOnFocus: false,
+  revalidateOnReconnect: false,
+  shouldRetryOnError: false,
+  dedupingInterval: 60_000,
+};
+
+async function loadPortfolio(refresh = false): Promise<Summary[]> {
+  const response = await fetch(`/api/webs/dashboard${refresh ? "?refresh=1" : ""}`, {
+    method: "POST",
+    cache: "no-store",
+    signal: AbortSignal.timeout(35_000),
+  });
+  if (!response.ok) throw new Error(`Website overview: HTTP ${response.status}`);
+  const data = await response.json();
+  if (!Array.isArray(data.sites)) throw new Error("Invalid website overview");
+  return data.sites;
+}
+
+async function loadSiteSummaries(paths: string[]): Promise<Summaries> {
+  const summaries: Summaries = {};
+  const queue = paths.values();
+  async function load() {
+    for (const path of queue) {
+      summaries[path] = null;
+      try {
+        const response = await fetch(path, { method: "POST", cache: "no-store", signal: AbortSignal.timeout(15_000) });
+        const site = response.ok ? (await response.json()).site : null;
+        if (site?.status && site.leads) summaries[path] = site;
+      } catch {
+        // Keep the project accessible when a summary is unavailable.
       }
     }
-    for (let i = 0; i < Math.min(paths.length, 4); i++) void load();
-    return () => controller.abort();
-  }, [key, revision]);
-  return results.key === key ? results.sites : {};
+  }
+  await Promise.all(Array.from({ length: Math.min(paths.length, 4) }, load));
+  return summaries;
 }
 
 const searchable = (value: string) => value.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLowerCase();
@@ -109,9 +118,30 @@ export function WebsiteDashboard() {
   const ui = useUi();
   const { language, t } = useLanguage();
   const { user } = useUser();
-  const { data, isLoading, isValidating, mutate } = useWebsites();
-  const [revision, setRevision] = useState(0);
-  const summaries = useWebsiteSummaries(data?.websites, user?.id ?? "", revision);
+  const { data, isLoading, mutate } = useWebsites();
+  const paths = data?.websites.map(overviewPath);
+  const portfolio = useSWR(user?.isAdmin ? ["website-portfolio", user.id] : null, () => loadPortfolio(), summaryOptions);
+  const summaries = useSWR(user && !user.isAdmin && paths?.length ? ["website-summaries", user.id, paths] : null,
+    ([, , paths]) => loadSiteSummaries(paths), summaryOptions);
+  const portfolioBySlug = new Map(portfolio.data?.map(site => [site.slug, site]));
+  const [refreshing, setRefreshing] = useState(false);
+  const [refreshFailed, setRefreshFailed] = useState(false);
+  const overviewLoading = user?.isAdmin ? portfolio.isLoading : summaries.isLoading;
+  async function refresh() {
+    setRefreshing(true);
+    setRefreshFailed(false);
+    try {
+      const results = await Promise.allSettled([
+        mutate(),
+        user?.isAdmin
+          ? portfolio.mutate(loadPortfolio(true), { revalidate: false })
+          : summaries.mutate(),
+      ]);
+      setRefreshFailed(results.some(result => result.status === "rejected"));
+    } finally {
+      setRefreshing(false);
+    }
+  }
   const [search, setSearch] = useState("");
   const [sort, setSort] = useState<{ key: SortKey; ascending: boolean } | null>(null);
   const query = searchable(search.trim());
@@ -136,7 +166,11 @@ export function WebsiteDashboard() {
   const dates = new Intl.DateTimeFormat(language === "cs" ? "cs-CZ" : "en-GB", { timeZone: "Europe/Prague" });
   const rows = (data?.websites ?? []).map(website => {
     const path = overviewPath(website);
-    const site = summaries[path];
+    const site = user?.isAdmin
+      ? isContentRepoOwner(website.owner)
+        ? portfolioBySlug.get(website.repo.toLowerCase().slice(CONTENT_REPO_PREFIX.length))
+        : undefined
+      : summaries.data?.[path];
     const label = website.displayName || projectName(website.repo);
     const url = websiteUrl(site?.url);
     const domain = site?.domain || url?.hostname || label;
@@ -186,10 +220,9 @@ export function WebsiteDashboard() {
             <Link className={buttonVariants({ variant: "outline", size: "sm" })} href="/admin/weby">{ui("All websites")}</Link>
             <Link className={buttonVariants({ variant: "outline", size: "sm" })} href="/admin">{ui("User administration")}</Link>
           </>}
-          <Button size="sm" variant="outline" disabled={isValidating} onClick={async () => {
-            await mutate();
-            setRevision(value => value + 1);
-          }}><RefreshCw aria-hidden className={cn(isValidating && "animate-spin")} />{ui("Refresh")}</Button>
+          <Button size="sm" variant="outline" disabled={refreshing} onClick={() => void refresh()}>
+            <RefreshCw aria-hidden className={cn(refreshing && "animate-spin")} />{ui("Refresh")}
+          </Button>
         </div>
       </header>
       <div className="flex items-center justify-between gap-3">
@@ -203,7 +236,10 @@ export function WebsiteDashboard() {
         </span>}
       </div>
       {!!data?.failedAccounts && <p role="alert">{t("Část webů se nepodařilo načíst. Zkuste Obnovit.", "Some websites failed to load. Try Refresh.")}</p>}
-      {isLoading ? <p role="status">{ui("Loading websites…")}</p> : visible.length ? (
+      {(portfolio.error || refreshFailed) && <p role="alert" className="text-sm text-muted-foreground">
+        {t("Údaje o webech se nepodařilo obnovit.", "Website summaries could not be refreshed.")}
+      </p>}
+      {isLoading && !data ? <p role="status">{ui("Loading websites…")}</p> : visible.length ? (
         <div className="cms-well">
           <div className="cms-table">
             <table className="w-full table-fixed text-left xl:table-auto" aria-label={ui("My websites")}>
@@ -230,7 +266,7 @@ export function WebsiteDashboard() {
                     </td>
                     <td className="px-1.5">{site ? <span className="flex items-center gap-1.5 max-sm:text-xs">
                       <span className={cn("size-2 shrink-0 rounded-full", tone)} />{status}
-                    </span> : <span className="text-muted-foreground">{site === null ? t("Bez údajů", "No data") : t("Načítám…", "Loading…")}</span>}</td>
+                    </span> : <span className="text-muted-foreground">{overviewLoading ? t("Načítám…", "Loading…") : t("Bez údajů", "No data")}</span>}</td>
                     <td className="p-0 text-center"><div className="hidden sm:block"><CheckProgress checks={checks} domain={domain}/></div></td>
                     <td className="hidden px-1.5 whitespace-nowrap xl:table-cell">{deployed}</td>
                     {periods.map(key => <td key={key} className={cn("hidden px-2 text-right xl:table-cell",

@@ -11,5 +11,9 @@ export function useWebsites() {
     ...(user?.isAdmin ? CONTENT_REPO_OWNERS.map((login) => ({ login, type: "org" })) : []),
   ]);
   const key = user ? ["websites", user.id, user.isAdmin, JSON.stringify(accounts)] : null;
-  return useSWR(key, () => loadAccessibleWebsites(accounts), { revalidateOnFocus: true, dedupingInterval: 15000 });
+  return useSWR(key, () => loadAccessibleWebsites(accounts), {
+    revalidateOnFocus: false,
+    revalidateOnReconnect: false,
+    dedupingInterval: 60_000,
+  });
 }

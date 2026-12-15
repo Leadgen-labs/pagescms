@@ -21,7 +21,10 @@ export function websiteHref(website: Website) {
 export async function loadAccessibleWebsites(accounts: WebsiteAccount[], request: typeof fetch = fetch) {
   const results = await Promise.allSettled(websiteAccounts(accounts).map(async (account) => {
     const query = new URLSearchParams({ websites_only: "1", type: account.type || "org", repository_selection: account.repositorySelection || "selected" });
-    const response = await request(`/api/repos/${encodeURIComponent(account.login)}?${query}`, { cache: "no-store" });
+    const response = await request(`/api/repos/${encodeURIComponent(account.login)}?${query}`, {
+      cache: "no-store",
+      signal: AbortSignal.timeout(15_000),
+    });
     if (!response.ok) throw new Error("Website list: HTTP " + response.status);
     const payload = await response.json();
     if (payload.status !== "success" || !Array.isArray(payload.data)) throw new Error("Invalid website list");
