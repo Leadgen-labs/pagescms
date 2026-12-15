@@ -15,7 +15,7 @@ const reasons = {
   integration: ["Předání integraci selhalo", "Integration delivery failed"],
 } as const;
 
-export type DeliveryFailure = { code: keyof typeof reasons; httpStatus?: number };
+export type DeliveryFailure = { code: keyof typeof reasons; httpStatus?: number; integration?: "paldock" };
 
 export function SubmissionOutcome({ status, label, failure }: {
   status: string;
@@ -29,6 +29,7 @@ export function SubmissionOutcome({ status, label, failure }: {
   return <div className="space-y-0.5">
     <div className="font-medium text-destructive">{t("Nedoručeno", "Undelivered")}</div>
     <div className="text-xs text-muted-foreground">
+      {failure?.integration === "paldock" && <span className="font-medium">{"PalDock · "}</span>}
       {reason ? t(reason[0], reason[1]) : t("Důvod není k dispozici", "Reason unavailable")}
       {failure?.httpStatus && <span className="whitespace-nowrap tabular-nums">{` · HTTP ${failure.httpStatus}`}</span>}
     </div>

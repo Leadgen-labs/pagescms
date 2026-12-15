@@ -23,13 +23,7 @@ import {
 } from "@/components/ui/dialog";
 import packageJson from "../package.json";
 
-const releaseRef = process.env.NEXT_PUBLIC_VERCEL_GIT_COMMIT_REF;
-const inferredTagVersion =
-  releaseRef && /^v\d+\.\d+\.\d+/.test(releaseRef) ? releaseRef : undefined;
-const version =
-  process.env.NEXT_PUBLIC_APP_VERSION ??
-  inferredTagVersion ??
-  packageJson.version;
+const version = process.env.NEXT_PUBLIC_APP_VERSION ?? packageJson.version;
 const UPDATE_DOCS_URL = "https://pagescms.org/docs";
 
 export function About() {
