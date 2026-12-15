@@ -3,6 +3,7 @@ import { createHttpError, toErrorResponse } from "@/lib/api-error";
 import { hasAppOrigin } from "@/lib/base-url";
 import { requireApiUserSession } from "@/lib/session-server";
 import { callWebsBot } from "@/lib/webs/bot";
+import { after } from "next/server";
 import type { SiteOverviewData } from "@/components/webs/site-checklist";
 
 type Summary = Pick<SiteOverviewData, "slug" | "name" | "domain" | "url" | "status" | "reachable"
@@ -21,7 +22,7 @@ async function loadPortfolio(email: string, refresh: boolean) {
   pending = (async () => {
     const { status, data } = await callWebsBot<{ sites?: SiteOverviewData[] }>("/cms/overview", {
       op: "all", email, admin: true,
-    });
+    }, { preferWorker: true });
     if (status !== 200 || !Array.isArray(data?.sites)) {
       throw createHttpError("Údaje o webech se nepodařilo načíst.", 502);
     }
@@ -43,6 +44,14 @@ export async function POST(request: Request) {
       throw createHttpError("Přehled všech webů je jen pro správce.", 403);
     }
     const refresh = new URL(request.url).searchParams.get("refresh") === "1";
+    if (!refresh && cached) {
+      const { sites, expiresAt } = cached;
+      if (expiresAt <= Date.now()) {
+        const { email } = session.user;
+        after(() => loadPortfolio(email, false).then(() => undefined, () => undefined));
+      }
+      return Response.json({ sites }, { headers: { "cache-control": "private, no-store" } });
+    }
     const sites = await loadPortfolio(session.user.email, refresh);
     return Response.json({ sites }, { headers: { "cache-control": "private, no-store" } });
   } catch (error) {

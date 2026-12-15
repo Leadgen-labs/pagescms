@@ -9,7 +9,7 @@ import { useLanguage } from "@/contexts/language-context";
 import { useUser } from "@/contexts/user-context";
 import { useWebsites } from "@/hooks/use-websites";
 import { websiteHref, type Website } from "@/lib/websites";
-import { CONTENT_REPO_PREFIX, isContentRepoOwner } from "@/lib/webs/content-repositories";
+import { CONTENT_REPO_OWNERS, CONTENT_REPO_PREFIX, isContentRepoOwner } from "@/lib/webs/content-repositories";
 import { projectName } from "@/lib/project-name";
 import { websiteUrl } from "@/lib/webs/site-navigation";
 import { cn } from "@/lib/utils";
@@ -164,7 +164,11 @@ export function WebsiteDashboard() {
     live: "Online", draft: t("V přípravě", "In preparation"), paused: t("Pozastaveno", "Paused"),
   };
   const dates = new Intl.DateTimeFormat(language === "cs" ? "cs-CZ" : "en-GB", { timeZone: "Europe/Prague" });
-  const rows = (data?.websites ?? []).map(website => {
+  const registeredWebsites = portfolio.data?.map<Website>(({ slug }) => ({
+    owner: CONTENT_REPO_OWNERS[0], repo: CONTENT_REPO_PREFIX + slug, defaultBranch: "main",
+  }));
+  const websites = data?.websites.length ? data.websites : registeredWebsites ?? [];
+  const rows = websites.map(website => {
     const path = overviewPath(website);
     const site = user?.isAdmin
       ? isContentRepoOwner(website.owner)
@@ -173,7 +177,7 @@ export function WebsiteDashboard() {
       : summaries.data?.[path];
     const label = website.displayName || projectName(website.repo);
     const url = websiteUrl(site?.url);
-    const domain = site?.domain || url?.hostname || label;
+    const domain = (site?.domain || url?.hostname || label).replace(/^www\./i, "");
     const checks = site?.checks?.filter(check => check.state !== "na") ?? [];
     const progress = checks.length ? checks.filter(check => check.state === "done").length / checks.length : null;
     const status = site?.reachable === false && site.status === "live"
@@ -239,7 +243,7 @@ export function WebsiteDashboard() {
       {(portfolio.error || refreshFailed) && <p role="alert" className="text-sm text-muted-foreground">
         {t("Údaje o webech se nepodařilo obnovit.", "Website summaries could not be refreshed.")}
       </p>}
-      {isLoading && !data ? <p role="status">{ui("Loading websites…")}</p> : visible.length ? (
+      {(isLoading || overviewLoading) && !rows.length && !data ? <p role="status">{ui("Loading websites…")}</p> : visible.length ? (
         <div className="cms-well">
           <div className="cms-table">
             <table className="w-full table-fixed text-left xl:table-auto" aria-label={ui("My websites")}>
