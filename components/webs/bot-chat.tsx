@@ -6,7 +6,7 @@ import { UiText } from "@/components/ui-text";
 import { useLanguage } from "@/contexts/language-context";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Popover, PopoverTrigger, PopoverContent } from "@/components/ui/popover";
-import { Camera, BarChart3, Check, CircleCheck, MousePointerClick, ExternalLink, Loader2, MessageCircle, Paperclip, Plus, ArrowUp, Square, Ellipsis, Trash2 } from "lucide-react";
+import { Archive, ArchiveRestore, Camera, BarChart3, Check, CircleCheck, MousePointerClick, ExternalLink, Loader2, MessageCircle, Paperclip, Plus, ArrowUp, Square, Ellipsis, Trash2 } from "lucide-react";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
@@ -77,8 +77,9 @@ function PreviewDecision({ item, onAction, onFeedback, onPreview }: {
 }
 
 type OpenRequest = { id: string; kind: string; state_label: string; channel: string; preview_url?: string; annotation_url?: string; annotation_path?: string };
-type Thread = { id: string; thread_id: string; state: string; title: string | null; updated_at?: string };
+type Thread = { archived?:number; id: string; thread_id: string; state: string; title: string | null; updated_at?: string };
 type ChatResponse = {
+  confirmation?: {title:string; sha:string; preview:string};
   screenshots?:string[];
   annotations?: {id:string; title:string; description:string; path:string|null}[];
   threads?: Thread[];
@@ -86,7 +87,7 @@ type ChatResponse = {
   sources?: {title:string;url:string}[];
   usage?: { runs: number; estimatedUsd: number } | null;
   history?: Item[];
-  active?: { previewKey?:string; page?:string; state:string; cancel:string; stage?:string } | null;
+  active?: { article?:boolean; published?:boolean; previewKey?:string; page?:string; state:string; cancel:string; stage?:string } | null;
   closed?: { id:string; updated_at:string }[];
   templates?: { name:string; text:string }[];
   site: { slug: string; name: string }; messages: BotMessage[]; requests: OpenRequest[]; can_approve?: boolean; note?: string };
@@ -321,6 +322,10 @@ export function BotChat({ inline = false }: { inline?: boolean }) {
   const [requests, setRequests] = useState<OpenRequest[]>([]);
   const [secure,setSecure]=useState(false);
   const [active,setActive]=useState<ChatResponse["active"]>();
+  const [archive,setArchive]=useState(false);
+  const [offline,setOffline]=useState(false);
+  const misses=useRef(0);
+  const [confirmation,setConfirmation]=useState<ChatResponse["confirmation"]>();
   const [threads, setThreads] = useState<Thread[]>([]);
   const [usage, setUsage] = useState<ChatResponse["usage"]>();
   const [thread, setThread] = useState(() => crypto.randomUUID());
@@ -380,12 +385,11 @@ export function BotChat({ inline = false }: { inline?: boolean }) {
   const call = useCallback(
     async (payload: Record<string, string | ChatImage>): Promise<ChatResponse | null> => {
       const seq = ++sequence.current;
-      const startNew = payload.op==="send" && (active?.state==="closed" || active?.state==="done");
-      const requestedThread = startNew ? crypto.randomUUID() : threadRef.current;
+      const requestedThread = threadRef.current;
       const research=payload.op==="send" ? researchByThread.current.get(requestedThread)?.trim() : "";
       if(research && !/^[\p{L}\p{M}][\p{L}\p{M} ,'-]{2,84}$/u.test(research)) throw new Error(t("Téma musí mít 3 až 85 znaků bez čísel a odkazů.","Enter a topic of 3–85 characters without numbers or links."));
       const body = { ...payload, thread: requestedThread, ...(research?{research}:{}) };
-      const res = await fetch(apiUrl, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+      const res = await fetch(apiUrl, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body), ...(payload.op==="poll"?{signal:AbortSignal.timeout(12000)}:{}) });
       const json: any = await res.json().catch(() => null);
       if (res.status === 404) {
         setAvailable(false);
@@ -395,12 +399,10 @@ export function BotChat({ inline = false }: { inline?: boolean }) {
       setAvailable(true);
       const data = json.data as ChatResponse;
       if(research) {researchByThread.current.delete(requestedThread);setTopics(prev=>({...prev,[requestedThread]:""}));}
-      if(startNew) {
-        drafts.current.delete(threadRef.current);
-        threadRef.current=requestedThread;
-        setThread(requestedThread);
-      }
       if (requestedThread !== threadRef.current || (seq!==sequence.current && payload.op==="poll")) return data;
+      misses.current=0;
+      setOffline(false);
+      if(payload.op!=="poll") setConfirmation(data.confirmation);
       if (data.history) {
         setSecure(true);
         setActive(data.active);
@@ -436,7 +438,7 @@ export function BotChat({ inline = false }: { inline?: boolean }) {
       try {
         await call({ op: "poll" });
       } catch (err: any) {
-        if (alive && openRef.current) setError(err?.message ?? String(err));
+        if (alive && openRef.current && ++misses.current>=3) setOffline(true);
       }
       polling=false;
       if (alive) timer = setTimeout(tick, openRef.current ? POLL_OPEN_MS : POLL_CLOSED_MS);
@@ -482,6 +484,7 @@ export function BotChat({ inline = false }: { inline?: boolean }) {
     if (sending || readingImage || next === threadRef.current) return;
     if(text.trim() || image) drafts.current.set(threadRef.current, {text,image});
     else drafts.current.delete(threadRef.current);
+    setConfirmation(undefined);
     threadRef.current = next;
     setThread(next);
     setText(drafts.current.get(next)?.text ?? "");
@@ -513,7 +516,7 @@ export function BotChat({ inline = false }: { inline?: boolean }) {
   }
   const send = async () => {
     const message = text.trim();
-    if ((!message && !image) || sending || readingImage) return;
+    if ((!message && !image) || sending || readingImage || (typeof running!=="undefined" && running)) return;
     setSending(true);
     setError(null);
     setNote(undefined);
@@ -579,7 +582,19 @@ export function BotChat({ inline = false }: { inline?: boolean }) {
     const fresh = (ready || done) && read!==chat.state+chat.updated_at;
     return {writing,running,done,ready,fresh,rank:running ? 2 : fresh ? 0 : 1};
   }
-  const sorted = cards.map(chat=>({chat,...cardStatus(chat)})).sort((a,b)=>a.rank-b.rank);
+  const archived=cards.filter(c=>c.archived).length;
+  async function manage(op:"archive"|"restore"|"prepareArticle"|"publishArticle",chat?:Thread) {
+    if(sending)return;
+    setSending(true);setError(null);setNote(undefined);
+    try {
+      const data=await call({op,...(chat?{conversation:chat.id}:{}),...(op==="publishArticle" && confirmation?{value:confirmation.sha}:{})});
+      if(!data)return;
+      if(op==="restore")setArchive(false);
+      if(op==="archive" && chat?.thread_id===thread)selectThread(crypto.randomUUID());
+    }catch(err){setError((err as Error).message);setConfirmation(undefined);}
+    finally{setSending(false);}
+  }
+  const sorted = cards.filter(c=>Boolean(c.archived)===archive).map(chat=>({chat,...cardStatus(chat)})).sort((a,b)=>a.rank-b.rank);
   const lastAnnotation = items.findLast(item=>item.kind==="client" && item.screenshot);
   const review = requests.find(r=>r.id===threads.find(item=>item.thread_id===thread)?.id);
   const openPreview=active?.state==="preview" && active.previewKey && active.page ? ()=>{
@@ -676,7 +691,8 @@ export function BotChat({ inline = false }: { inline?: boolean }) {
 
           <div className="flex min-h-0 flex-1 flex-col overflow-y-auto lg:flex-row">
           {secure && <aside aria-label={t("Konverzace","Conversations")} className="shrink-0 border-b bg-muted/40 p-3 lg:flex lg:w-44 lg:flex-col lg:border-b-0 lg:border-r 2xl:w-52">
-            <Button type="button" variant="outline" className="w-full justify-start" disabled={sending} onClick={() => selectThread(crypto.randomUUID())}><Plus aria-hidden />{t("Nový chat","New chat")}</Button>
+            <Button type="button" variant="outline" className="w-full justify-start" disabled={sending} onClick={() => {setArchive(false);selectThread(crypto.randomUUID());}}><Plus aria-hidden />{t("Nový chat","New chat")}</Button>
+            {(archived>0 || archive) && <Button variant="ghost" size="sm" className="mt-1 w-full justify-start text-muted-foreground" aria-pressed={archive} onClick={()=>setArchive(!archive)}><Archive/>{archive?t("Zpět na chaty","Back to chats"):t("Archiv","Archive")+" ("+archived+")"}</Button>}
             <ul className="mt-3 flex max-h-28 gap-2 overflow-auto lg:min-h-0 lg:max-h-none lg:flex-1 lg:flex-col">
               {sorted.map(({chat,writing,running,done,ready,fresh},index) => {
                 const selected = chat.thread_id === thread;
@@ -688,7 +704,8 @@ export function BotChat({ inline = false }: { inline?: boolean }) {
                   <span className="block truncate text-sm font-medium">{chat.title || t("Konverzace","Conversation")}</span>
                   <span className="mt-1 flex items-center gap-1.5 text-xs">{running && <Loader2 aria-hidden className="size-3 animate-spin" />}{done && <Check aria-hidden className="size-3" />}{stateLabel}</span>
                 </button>
-                {done && <Button variant="ghost" size="icon-sm" className="text-destructive" type="button" disabled={sending} aria-label={t("Smazat chat","Delete chat")} onClick={async()=>{
+                {!running && chat.state!=="draft" && <Button type="button" variant="ghost" size="icon-sm" className="shrink-0 max-sm:size-10" disabled={sending || readingImage} title={archive?t("Obnovit chat","Restore chat"):t("Archivovat chat","Archive chat")} aria-label={archive?t("Obnovit chat","Restore chat"):t("Archivovat chat","Archive chat")} onClick={()=>void manage(archive?"restore":"archive",chat)}>{archive?<ArchiveRestore/>:<Archive/>}</Button>}
+                {archive && done && <Button variant="ghost" size="icon-sm" className="text-destructive" type="button" disabled={sending} aria-label={t("Smazat chat","Delete chat")} onClick={async()=>{
                   if (!window.confirm(t("Smazat zprávy a přílohy tohoto chatu?","Delete this chat’s messages and attachments?"))) return;
                   setSending(true);
                   try { await call({op:"forget",conversation:chat.id}); } catch (error) { setError((error as Error).message); } finally { setSending(false); }
@@ -801,8 +818,10 @@ export function BotChat({ inline = false }: { inline?: boolean }) {
             </div>
           </div>
 
+          {offline && <p role="status" className="px-4 py-2 text-sm text-muted-foreground">{t("Obnovuji spojení. Zprávu nemusíte posílat znovu.","Reconnecting. No need to resend.")}</p>}
+          {confirmation ? <div className="mx-auto w-full max-w-3xl p-3 text-sm"><p>{t("Zveřejnit článek","Publish article")} „{confirmation.title}“?</p><div className="mt-2 flex flex-wrap items-center gap-2"><a className="underline" target="_blank" rel="noopener noreferrer" href={confirmation.preview}>{t("Náhled","Preview")}</a><Button disabled={sending} onClick={()=>void manage("publishArticle")}>{t("Potvrdit zveřejnění","Confirm publication")}</Button><Button disabled={sending} variant="ghost" onClick={()=>setConfirmation(undefined)}>{t("Zrušit","Cancel")}</Button></div></div> : active?.article && active.state==="done" && !active.published && canApprove && <Button className="mx-auto mb-2" variant="outline" disabled={sending} onClick={()=>void manage("prepareArticle")}>{t("Zveřejnit článek","Publish article")}</Button>}
           {note && <p role="status" className="border-t px-4 py-2 text-sm">{note}</p>}
-          {active?.state === "running" && <p role="status" className="mx-auto flex w-[calc(100%_-_2rem)] max-w-[48rem] items-center gap-2 px-1 py-2 text-xs text-muted-foreground"><Loader2 aria-hidden className="size-4 animate-spin" />{active.stage === "planning" ? t("Zjišťuji, čeho se zadání týká","Identifying the requested change") : active.stage === "preview" ? t("Sestavuje se náhled", "Building the preview") : active.stage === "publishing" ? t("Ukládá se zkontrolovaný návrh","Saving the reviewed draft") : active.stage === "working" ? t("Probíhá bezpečnostní kontrola a úprava","Checking and preparing the change") : t("Čeká ve frontě","Waiting in the queue")}</p>}
+          {active?.state === "running" && <p role="status" className="mx-auto flex w-[calc(100%_-_2rem)] max-w-[48rem] items-center gap-2 px-1 py-2 text-xs text-muted-foreground"><Loader2 aria-hidden className="size-4 animate-spin" />{active.stage === "planning" ? t("Zjišťuji, čeho se zadání týká","Identifying the requested change") : active.stage === "preview" ? t("Sestavuje se náhled", "Building the preview") : active.stage === "publishing" ? t("Ukládá se zkontrolovaný návrh","Saving the reviewed draft") : active.stage==="research"?t("Hledám podklady k článku","Researching the article"):active.stage==="writing"?t("Píšu koncept článku","Writing the draft"):active.stage==="checking"?t("Kontroluji návrh","Reviewing the draft"):active.stage==="rendering"?t("Vytvářím obrázek","Creating the image"):active.stage === "working" ? t("Připravuji úpravu","Preparing the change") : t("Čeká ve frontě","Waiting in the queue")}</p>}
           <form
             className="mx-auto mb-4 max-h-[45dvh] w-[calc(100%_-_2rem)] max-w-[48rem] shrink-0 space-y-1 overflow-y-auto rounded-2xl border bg-background p-2 shadow-xs focus-within:border-muted-foreground/40 sm:mb-6"
             onSubmit={(e) => {
@@ -810,7 +829,6 @@ export function BotChat({ inline = false }: { inline?: boolean }) {
               if(!running) void send();
             }}
           >
-            {(active?.state==="closed" || active?.state==="done") && <p className="px-2 text-xs text-muted-foreground">{t("Další zprávou začnete nový chat.","Your next message starts a new chat.")}</p>}
             {error && (
               <p className="text-sm text-destructive" role="alert">
                 <ErrorText text={String(error)}/>
