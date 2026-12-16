@@ -33,7 +33,6 @@ import { RepoBranches } from "@/components/repo/repo-branches";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { User } from "@/components/user";
 import { AdminButton } from "@/components/admin-button";
-import { About } from "@/components/about";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -788,7 +787,6 @@ export function RepoSidebar({ editorial = false }: {
       {!editorial && <SidebarFooter className="border-t p-3">
         <div className="flex items-center justify-end gap-2">
           <User showLabel />
-          <About />
         </div>
         <div className="flex items-start justify-between gap-2">
           <LanguageSwitcher />

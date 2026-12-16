@@ -1,7 +1,4 @@
 "use client";
-import { ClientInvitation } from "@/components/client-invitation";
-import { useUser } from "@/contexts/user-context";
-import { isManagedWebsite } from "@/lib/authz-shared";
 import { ui, useUi } from "@/components/use-ui";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { EnquiryCount } from "./enquiry-count";
@@ -26,7 +23,6 @@ import { openAnnotations, websiteUrl } from "@/lib/webs/site-navigation";
 const englishStates: Record<string, string> = {live:"Live",draft:"Draft",paused:"Paused",collecting:"collecting requirements",queued:"queued",running:"in progress",preview:"preview awaiting your approval",awaiting_admin:"awaiting our team",deploying:"deploying",failed:"needs attention"};
 export function SiteOverview({ checksOnly = false }: { checksOnly?: boolean } = {}) {
   const ui = useUi();
-  const { user } = useUser();
   const { config, role } = useConfig();
   const { language, t } = useLanguage();
   const [site, setSite] = useState<SiteOverviewData | null>(null);
@@ -77,8 +73,6 @@ export function SiteOverview({ checksOnly = false }: { checksOnly?: boolean } = 
   ].filter(link=>websiteUrl(link.href)) : [];
   return <section lang={language} className="cms-site-overview" data-site-overview data-checks-only={checksOnly || undefined}>
     <SiteOverviewHeader title={checksOnly ? t("Stav webu", "Website status") : site?.name ?? t("Přehled webu", "Website overview")}>
-        {!checksOnly && user?.isAdmin && config && isManagedWebsite(config.owner, config.repo) &&
-          <ClientInvitation key={base} owner={config.owner} repo={config.repo} />}
         {!checksOnly && canWrite && <Button asChild size="sm"><Link href={publicProjectPath(`${base}/collection/${encodeURIComponent(blog)}/new`)}><Plus aria-hidden="true" />{t("Nový článek","New article")}</Link></Button>}
         {!role && !checksOnly && config && republish.length > 0 && <RepoActionButtons actions={republish} owner={config.owner} repo={config.repo} refName={config.branch} contextType="repo" />}
         {!checksOnly && links.map(link => {
