@@ -1,0 +1,20 @@
+CREATE TABLE "client_invitation" (
+	"id" text PRIMARY KEY NOT NULL,
+	"owner" text NOT NULL,
+	"repo" text NOT NULL,
+	"repo_id" integer NOT NULL,
+	"site" text NOT NULL,
+	"email" text NOT NULL,
+	"language" text NOT NULL,
+	"company" text NOT NULL,
+	"registration" text NOT NULL,
+	"vat" text NOT NULL,
+	"address" text NOT NULL,
+	"invited_by" text NOT NULL,
+	"created_at" timestamp DEFAULT now() NOT NULL,
+	"expires_at" timestamp NOT NULL,
+	"accepted_by" text,
+	"accepted_at" timestamp,
+	"terms_version" text,
+	CONSTRAINT "client_invitation_repo_id_unique" UNIQUE("repo_id")
+);

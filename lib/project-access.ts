@@ -26,27 +26,7 @@ export async function requireProjectAccessManager(user: User, owner: string, rep
     if (!await canManageWebsiteAccess(user, owner, repo)) {
       throw createHttpError("Website administrator access required.", 403);
     }
-    const installation = await getRepoInstallation(owner, repo);
-    const client = createOctokitInstance(installation.token);
-    const { data } = await client.rest.repos.get({ owner, repo });
-    if (data.owner.login.toLowerCase() !== owner.toLowerCase() || data.name.toLowerCase() !== repo.toLowerCase()) {
-      throw createHttpError("Repository identity changed.", 403);
-    }
-    if (grant) {
-      const file = await client.rest.repos.getContent({
-        owner, repo, path: ".pages.yml", ref: data.default_branch,
-      });
-      if (Array.isArray(file.data) || file.data.type !== "file" || !file.data.content) {
-        throw createHttpError("Cannot read .pages.yml on the default branch.", 403);
-      }
-    }
-    return {
-      installation: { id: installation.id },
-      repoAccess: {
-        repoId: data.id, ownerId: data.owner.id, ownerLogin: data.owner.login,
-        repoName: data.name, ownerType: data.owner.type === "User" ? "user" : "org",
-      },
-    };
+    return verifyWebsiteInstallation(owner, repo, grant);
   }
 
   const { token, repoAccess } = await requireGithubRepoWriteAccess(
@@ -70,5 +50,29 @@ export async function requireProjectAccessManager(user: User, owner: string, rep
   return {
     repoAccess,
     installation: installations[0],
+  };
+}
+
+export async function verifyWebsiteInstallation(owner: string, repo: string, grant: boolean) {
+  const installation = await getRepoInstallation(owner, repo);
+  const client = createOctokitInstance(installation.token);
+  const { data } = await client.rest.repos.get({ owner, repo });
+  if (data.owner.login.toLowerCase() !== owner.toLowerCase() || data.name.toLowerCase() !== repo.toLowerCase()) {
+    throw createHttpError("Repository identity changed.", 403);
+  }
+  if (grant) {
+    const file = await client.rest.repos.getContent({
+      owner, repo, path: ".pages.yml", ref: data.default_branch,
+    });
+    if (Array.isArray(file.data) || file.data.type !== "file" || !file.data.content) {
+      throw createHttpError("Cannot read .pages.yml on the default branch.", 403);
+    }
+  }
+  return {
+    installation: { id: installation.id },
+    repoAccess: {
+      repoId: data.id, ownerId: data.owner.id, ownerLogin: data.owner.login,
+      repoName: data.name, ownerType: data.owner.type === "User" ? "user" : "org",
+    },
   };
 }

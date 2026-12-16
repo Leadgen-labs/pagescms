@@ -97,7 +97,7 @@ export function SiteOverview({ checksOnly = false }: { checksOnly?: boolean } = 
       {site.checks.length === 0 && <p className="text-sm text-muted-foreground">{t("Žádné kontroly.","No checks.")}</p>}
     </section></div>}
     {!checksOnly && <div className="cms-overview-grid">
-      <McpConnector />
+      <McpConnector guideHref={publicProjectPath(`${base}/mcp-server`)} />
       {site && <>
 
       <div className="cms-well"><section className="cms-panel cms-overview-panel"><h2 className="mb-3 font-semibold">{t("Poptávky", "Enquiries")}</h2><dl className="grid grid-cols-3 gap-2">

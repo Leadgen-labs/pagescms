@@ -79,6 +79,7 @@ import {
   FileStack,
   FileText,
   Globe2,
+  Plug,
   LayoutDashboard,
   ListVideo,
   LogOut,
@@ -701,6 +702,7 @@ export function RepoSidebar({ editorial = false }: {
     ?? configuredSettings.find(node => node.name === "bannery-clanku");
   const websiteTools: NavItem[] = [
     ...adminItems.filter(item => item.key === "admin-collaborators"),
+    {key:"mcp-server",label:"MCP server",href:`${projectBase}/mcp-server`,icon:<Plug className="size-4" />},
     {key:"stav-webu",label:t("Stav webu","Website status"),href:`${projectBase}/stav-webu`,icon:<LayoutDashboard className="size-4" />},
     ...(configuredSettings.some(node => node.name === "navigace-webu")
       ? [{key:"navigace-webu",label:t("Navigace","Navigation"),href:`${projectBase}/file/navigace-webu`,icon:<ListVideo className="size-4" />}] : []),

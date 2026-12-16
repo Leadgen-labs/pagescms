@@ -6,7 +6,7 @@ import { useLanguage } from "@/contexts/language-context";
 import { Button } from "@/components/ui/button";
 
 const MCP_URL = "https://mcp.mobilut.com/mcp";
-export function McpConnector() {
+export function McpConnector({ guideHref }: { guideHref?: string }) {
   const { t } = useLanguage();
   const [copied, setCopied] = useState(false);
   const [copyError, setCopyError] = useState(false);
@@ -21,18 +21,12 @@ export function McpConnector() {
         <h2 id="mcp-title" className="font-semibold">{t("MCP konektor", "MCP connector")}</h2>
         <p className="text-sm text-muted-foreground">{t("Spravujte web z ChatGPT nebo Claude.", "Manage your website from ChatGPT or Claude.")}</p>
       </div>
-      <Button type="button" variant="outline" className="cms-mcp-copy" onClick={() => void copy()}>{copied ? <Check aria-hidden /> : <Copy aria-hidden />}{copied ? t("Zkopírováno", "Copied") : t("Kopírovat adresu", "Copy address")}</Button>
+      <div className="cms-mcp-copy flex flex-wrap gap-2">
+      <Button type="button" variant="outline" onClick={() => void copy()}>{copied ? <Check aria-hidden /> : <Copy aria-hidden />}{copied ? t("Zkopírováno", "Copied") : t("Kopírovat adresu", "Copy address")}</Button>
+      {guideHref && <Button asChild variant="outline"><Link href={guideHref}>{t("Návod","Guide")}</Link></Button>}
+      </div>
     </div>
-    {copyError && <p role="status" className="px-4 pb-3 text-sm text-muted-foreground">{t("Adresu zkopírujte ručně z postupu níže.", "Copy the address manually from the instructions below.")}</p>}
-    <details className="border-t px-4 py-3 text-sm">
-      <summary className="cursor-pointer font-semibold text-muted-foreground">{t("Adresa a postup připojení", "Address and setup")}</summary>
-      <code className="mt-3 block wrap-anywhere">{MCP_URL}</code>
-      <ol className="mt-3 list-decimal space-y-1 pl-5">
-        <li>{t("Přidejte vlastní MCP server v nastavení své AI aplikace.", "Add a custom MCP server in your AI app settings.")}</li>
-        <li>{t("Vložte adresu a přihlaste se účtem s přístupem k webu.", "Paste the address and sign in with an account that can access the website.")}</li>
-        <li>{t("Zkuste napsat „Ukaž mi moje weby“.", "Try asking “Show me my websites”.")}</li>
-      </ol>
-    </details>
+    {(!guideHref || copyError) && <p role="status" className="px-4 pb-4 text-sm">{t("Zkopírujte adresu konektoru:", "Copy the connector address:")} <code className="wrap-anywhere select-all">{MCP_URL}</code></p>}
   </section>;
 }
 

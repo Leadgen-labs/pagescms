@@ -33,8 +33,9 @@ async function request(base: string, input: { op: string; domain?: string; plan?
   return data as { launch?: Launch; url?: string; domain?: string; mode?: "zone" | "cname" };
 }
 
-export function MobilutLaunch({ base }: { base: string }) {
+export function MobilutLaunch({ base, onboarding = false }: { base: string; onboarding?: boolean }) {
   const { language, t } = useLanguage();
+  const [unavailable, setUnavailable] = useState(false);
   const [launch, setLaunch] = useState<Launch>();
   const [domain, setDomain] = useState("");
   const [open, setOpen] = useState(false);
@@ -45,6 +46,7 @@ export function MobilutLaunch({ base }: { base: string }) {
 
   useEffect(() => {
     const controller = new AbortController();
+    setUnavailable(false);
     setLaunch(undefined);
     setOpen(false);
     setChecked(undefined);
@@ -52,6 +54,7 @@ export function MobilutLaunch({ base }: { base: string }) {
     setPaymentReturn(new URLSearchParams(window.location.search).get("payment") === "return");
     void request(base, { op: "status" }, controller.signal).then(result => {
       if (!controller.signal.aborted) {
+        setUnavailable(!result?.launch);
         setLaunch(result?.launch);
         setDomain(result?.launch?.domain ?? "");
       }
@@ -118,6 +121,7 @@ export function MobilutLaunch({ base }: { base: string }) {
     checkout_needs_review: t("Předchozí pokus o platbu musí ověřit správce Mobilutu.", "Mobilut needs to verify the previous payment attempt."),
   };
   const errorMessage = errors[error] ?? t("Akci se nepodařilo dokončit. Zkuste obnovit přehled.", "The action failed. Refresh the overview and try again.");
+  if (onboarding && unavailable) return <p role="status">{t("Platba kartou pro tento web zatím není dostupná.", "Card payment is not available for this website yet.")}</p>;
   if (!launch) return error ? <p role="status" className="text-sm text-muted-foreground">{errorMessage}</p> : null;
 
   const labels: Record<string, string> = {

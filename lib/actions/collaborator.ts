@@ -10,7 +10,7 @@ import { InviteEmailTemplate } from "@/components/email/invite";
 import { CollaboratorAddedEmailTemplate } from "@/components/email/collaborator-added";
 import { render, toPlainText } from "@react-email/render";
 import { invitationLocale, invitationSubject } from "@/lib/invitation-email";
-import { projectName } from "@/lib/project-name";
+import { invitationSiteName } from "@/lib/invitation-site";
 import { sendEmail } from "@/lib/mailer";
 import { getBaseUrl } from "@/lib/base-url";
 import { db } from "@/db";
@@ -19,17 +19,6 @@ import { collaboratorInviteTable, collaboratorTable } from "@/db/schema";
 import { z } from "zod";
 import { randomBytes } from "crypto";
 import { findVerifiedUserByEmail, normalizeEmail } from "@/lib/collaborator-access";
-
-// Resolve display metadata only after the caller has verified repository access.
-const invitationSiteName = async (owner: string, repo: string) => {
-  try {
-    const cached = await db.query.configTable.findFirst({
-      where: (table, { sql }) => sql`lower(${table.owner}) = lower(${owner}) and lower(${table.repo}) = lower(${repo})`,
-    });
-    if (cached) return projectName(repo, JSON.parse(cached.object));
-  } catch { /* Optional metadata must not prevent an invitation. */ }
-  return projectName(repo);
-};
 
 const parseInviteEmails = (raw: FormDataEntryValue | null) => {
   const value = typeof raw === "string" ? raw : "";

@@ -99,6 +99,13 @@
       "when": 1793346951423,
       "tag": "0013_language_preference",
       "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1797411676480,
+      "tag": "0014_client_invitation",
+      "breakpoints": true
     }
   ]
 }

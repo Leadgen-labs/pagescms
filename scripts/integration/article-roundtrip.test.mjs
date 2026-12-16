@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { fork } from 'node:child_process';
-import { createHash, randomBytes } from 'node:crypto';
+import { createHash, generateKeyPairSync, randomBytes } from 'node:crypto';
 import { once } from 'node:events';
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
@@ -19,7 +19,7 @@ import { botOrigin, botSecret, localizedPaths, longArticlePath, longAuthor, long
 const root = fileURLToPath(new URL('../..', import.meta.url));
 const digest = value => createHash('sha256').update(value).digest('hex').slice(0, 32);
 
-async function startCms(t, { admin = false, legacy = false, pilot = false } = {}) {
+async function startCms(t, { admin = false, client = false, legacy = false, pilot = false } = {}) {
   const tmp = await mkdtemp(join(tmpdir(), 'cms-quality-'));
   const trace = join(tmp, 'provider.ndjson');
   const dist = `.next/quality-fixture-${process.pid}-${randomBytes(4).toString('hex')}`;
@@ -50,6 +50,11 @@ async function startCms(t, { admin = false, legacy = false, pilot = false } = {}
       GITHUB_APP_CLIENT_ID: 'fixture-client', GITHUB_APP_CLIENT_SECRET: 'fixture-client-secret',
       WEBS_BOT_URL: botOrigin, WEBS_BOT_FALLBACK_URL: '', WEBS_BOT_SECRET: botSecret,
       ...(admin ? { ADMIN_EMAILS: 'reader@example.test' } : {}),
+      ...(client ? {
+        CMS_TEST_CLIENT: '1', GITHUB_APP_ID: '1234',
+        GITHUB_APP_PRIVATE_KEY: generateKeyPairSync('rsa', { modulusLength: 2048 }).privateKey.export({ type: 'pkcs8', format: 'pem' }),
+        EMAIL_PROVIDER: 'resend', EMAIL_FROM: 'test@example.test', RESEND_API_KEY: 'fixture',
+      } : {}),
       ...(legacy ? { CMS_TEST_LEGACY: '1' } : {}),
       ...(pilot ? { CMS_TEST_PILOT: '1', WEBS_VISUAL_PAGE_EDITOR: '1' } : {}),
       CMS_TEST_TRACE: trace, CMS_TEST_DIST_DIR: dist, NEXT_TELEMETRY_DISABLED: '1',
@@ -866,6 +871,72 @@ test('real CMS renders the Statamic interface across desktop and mobile', { time
     await writeFile(join(output, 'checks.json'), JSON.stringify(checks, null, 2));
   } catch (error) {
     t.diagnostic(logs());
+    throw error;
+  }
+});
+
+test('client invitation requires verified email and explicit consent before website access', {
+  timeout: 180000, skip: process.env.CMS_TEST_ONBOARDING !== '1',
+}, async t => {
+  const { db, request, origin, events, logs } = await startCms(t, { admin: true, client: true });
+  const { chromium } = createRequire(import.meta.url)(process.env.CMS_VISUAL_PLAYWRIGHT || 'playwright');
+  const browser = await chromium.launch({ executablePath: process.env.CMS_VISUAL_BROWSER, headless: true });
+  t.after(() => browser.close());
+  const admin = await browser.newPage({ viewport: { width: 1280, height: 900 } });
+  const cookies = await signIn(request, 'reader');
+  await admin.context().addCookies(cookies.split('; ').map(pair => ({
+    name: pair.split('=')[0], value: pair.slice(pair.indexOf('=') + 1), url: origin,
+  })));
+  const client = await browser.newPage({ viewport: { width: 390, height: 860 } });
+  const fits = async page => assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  const mail = async () => (await events()).filter(event => event.type === 'mail').at(-1);
+  try {
+    await admin.goto(origin + '/quality-fixture/pristupy', { timeout: 90000 });
+    await admin.getByRole('button', { name: 'Pozvat klienta' }).click();
+    const email = 'client@example.test';
+    for (const [name, value] of Object.entries({ email, company: 'Test Company', registration: '12345678', address: 'Praha CZ' })) {
+      await admin.locator('input[name=' + name + ']').fill(value);
+    }
+    await fits(admin);
+    await admin.setViewportSize({ width: 390, height: 860 });
+    await fits(admin);
+    await admin.locator('[role=dialog] button[type=submit]').click();
+    await admin.locator('[role=dialog]').waitFor({ state: 'hidden' });
+    const id = (await db.query('select id from client_invitation')).rows[0].id;
+    const url = origin + '/client-onboarding/' + id;
+    assert.ok((await mail()).html.includes(url));
+    await admin.goto(url);
+    assert.ok(!(await admin.locator('body').innerText()).includes('Test Company'));
+    await client.goto(url);
+    await client.waitForURL('**/sign-in?redirect=*');
+    const post = (path, data) => client.request.post(origin + '/api/auth/' + path, { data, headers: { origin } });
+    assert.ok((await post('email-otp/send-verification-otp', { email, type: 'sign-in' })).ok());
+    const otp = (await mail()).subject.match(/\d{6}/)[0];
+    assert.ok((await post('sign-in/email-otp', { email, otp })).ok());
+    await client.goto(url);
+    await client.getByText('Test Company', { exact: false }).waitFor();
+    await fits(client);
+    const consent = client.locator('[name=terms]');
+    assert.equal(await consent.isChecked(), false);
+    await client.locator('button[type=submit]').click();
+    assert.equal((await db.query('select * from collaborator')).rows.length, 0);
+    await consent.check();
+    await client.locator('button[type=submit]').click();
+    await client.getByText('Otevřít administraci').waitFor();
+    assert.equal((await db.query('select email from collaborator')).rows[0].email, email);
+    assert.ok((await db.query('select terms_version from client_invitation')).rows[0].terms_version);
+    await client.goto(origin + '/quality-fixture');
+    await client.locator('.cms-mcp a').click();
+    await client.getByText('Gemini:', { exact: true }).waitFor();
+    await fits(client);
+    await client.setViewportSize({ width: 1280, height: 900 });
+    await fits(client);
+    await client.goto(origin + '/quality-fixture/pristupy');
+    await client.getByText(email, { exact: true }).first().waitFor();
+    assert.equal(await client.getByRole('button', { name: 'Pozvat klienta' }).count(), 0);
+  } catch (error) {
+    t.diagnostic(logs().slice(-1600));
+    t.diagnostic((await client.locator('body').innerText()).slice(-450));
     throw error;
   }
 });

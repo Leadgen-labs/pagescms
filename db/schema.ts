@@ -85,6 +85,26 @@ const githubInstallationTokenTable = pgTable("github_installation_token", {
   uq_github_installation_token_installationId: uniqueIndex("uq_github_installation_token_installationId").on(table.installationId)
 }));
 
+export const clientInvitationTable = pgTable("client_invitation", {
+  id: text("id").primaryKey(),
+  owner: text("owner").notNull(),
+  repo: text("repo").notNull(),
+  repoId: integer("repo_id").notNull().unique(),
+  site: text("site").notNull(),
+  email: text("email").notNull(),
+  language: text("language").notNull(),
+  company: text("company").notNull(),
+  registration: text("registration").notNull(),
+  vat: text("vat").notNull(),
+  address: text("address").notNull(),
+  invitedBy: text("invited_by").notNull(),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+  expiresAt: timestamp("expires_at").notNull(),
+  acceptedBy: text("accepted_by"),
+  acceptedAt: timestamp("accepted_at"),
+  termsVersion: text("terms_version"),
+});
+
 const collaboratorTable = pgTable("collaborator", {
   id: serial("id").primaryKey(),
   type: text("type").notNull(),

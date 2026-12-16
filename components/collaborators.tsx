@@ -7,7 +7,8 @@ import { useLanguage } from "@/contexts/language-context";
 import type { Language } from "@/lib/language";
 import Link from "next/link";
 import { useUser } from "@/contexts/user-context";
-import { canManageRepoTools } from "@/lib/authz-shared";
+import { ClientInvitation } from "@/components/client-invitation";
+import { canManageRepoTools, isManagedWebsite } from "@/lib/authz-shared";
 import { useConfig } from "@/contexts/config-context";
 import { projectName } from "@/lib/project-name";
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -318,7 +319,7 @@ export function Collaborators({
     const showInviteAction = !isLoading && !error && collaborators.length > 0;
 
     return (
-      <div className="flex items-center justify-between gap-2">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
           <h1 className="font-semibold text-lg wrap-anywhere"><UiText text="Website access for {0}" values={[displayName]} /></h1>
           <Tooltip>
@@ -342,6 +343,8 @@ export function Collaborators({
             <TooltipContent><UiText text={"Nápověda"}/></TooltipContent>
           </Tooltip>
         </div>
+        <div className="flex flex-wrap items-center gap-2">
+        {user?.isAdmin && isManagedWebsite(owner, repo) && <ClientInvitation key={owner + "/" + repo} owner={owner} repo={repo} />}
         {showInviteAction ? (
           <InviteCollaboratorsDialog
             owner={owner}
@@ -357,9 +360,11 @@ export function Collaborators({
             triggerSize="default"
           />
         ) : null}
+        </div>
       </div>
     );
   }, [
+    user?.isAdmin,
     addCollaboratorAction,
     addCollaboratorState,
     collaborators.length,

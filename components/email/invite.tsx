@@ -1,12 +1,12 @@
 import * as React from "react";
-import { Body, Button, Container, Head, Heading, Html, Link, Preview, Section, Text } from "@react-email/components";
+import { Body, Button, Container, Head, Heading, Html, Img, Link, Preview, Section, Text } from "@react-email/components";
 import { getBaseUrl } from "@/lib/base-url";
 import type { InvitationLocale } from "@/lib/invitation-email";
 
 const paragraph: React.CSSProperties = { fontSize: "16px", lineHeight: "25px", margin: "16px 0" };
 const linkStyle: React.CSSProperties = { color: "#5b21b6", textDecoration: "underline" };
 
-export const InviteEmailTemplate = ({ repoName, inviteUrl, locale = "cs", language = locale, accessGranted = false }: {
+export const InviteEmailTemplate = ({ repoName, inviteUrl, locale = "cs", language = locale, accessGranted = false, client = false }: {
   email: string;
   repoName: string;
   inviteUrl: string;
@@ -15,6 +15,7 @@ export const InviteEmailTemplate = ({ repoName, inviteUrl, locale = "cs", langua
   locale?: InvitationLocale;
   language?: InvitationLocale;
   accessGranted?: boolean;
+  client?: boolean;
 }) => {
   const en = language === "en";
   const baseUrl = getBaseUrl();
@@ -22,27 +23,32 @@ export const InviteEmailTemplate = ({ repoName, inviteUrl, locale = "cs", langua
   return (
     <Html lang={language}>
       <Head />
-      <Preview>{en ? "Open the admin to manage your website." : "Otevřete administraci a spravujte svůj web."}</Preview>
-      <Body style={{ backgroundColor: "#f5f3ff", color: "#18181b", fontFamily: "Arial, sans-serif", margin: "0", padding: "16px 8px" }}>
+      <Preview>{client ? (en ? "Review your company details and accept the invitation." : "Zkontrolujte firemní údaje a přijměte pozvánku.") : en ? "Open the admin to manage your website." : "Otevřete administraci a spravujte svůj web."}</Preview>
+      <Body style={{ backgroundColor: "#f4f2ea", color: "#18181b", fontFamily: "Arial, sans-serif", margin: "0", padding: "16px 8px" }}>
+        <Img src={new URL("/images/mobilut-email.png", baseUrl).href} alt="Mobilut" width="147" height="39" style={{ display: "block", margin: "8px auto 24px" }} />
         <Container style={{ backgroundColor: "#ffffff", width: "100%", maxWidth: "560px", margin: "0 auto", padding: "28px 20px", borderRadius: "16px" }}>
-          <Heading style={{ fontSize: "26px", lineHeight: "32px", margin: "0 0 24px" }}>Mobilut</Heading>
           <Text style={paragraph}>{en ? "Hello," : "Dobrý den,"}</Text>
           <Text style={paragraph}>
-            {en ? <>You now have access to manage <strong>{repoName}</strong> in Mobilut.</> : <>Právě jsme vám zpřístupnili správu webu <strong>{repoName}</strong> v nástroji Mobilut.</>}
+            {client
+              ? en ? <>We’ve prepared <strong>{repoName}</strong> for you in Mobilut. Sign in with this email address, review your company details and accept the terms of service.</> : <>připravili jsme pro vás web <strong>{repoName}</strong> v Mobilutu. Přihlaste se tímto e-mailem, zkontrolujte firemní údaje a potvrďte obchodní podmínky.</>
+              : en ? <>You now have access to manage <strong>{repoName}</strong> in Mobilut = a secure website you can manage from your phone.</> : <>právě jsme vám zpřístupnili správu webu <strong>{repoName}</strong> v nástroji Mobilut = bezpečný web, který můžete spravovat i z mobilu.</>}
           </Text>
-          <Text style={paragraph}><strong>{en ? "Mobilut = a secure website you can manage from your phone." : "Mobilut = bezpečný web, který můžete spravovat z mobilu."}</strong></Text>
           <Section style={{ margin: "24px 0" }}>
             <Button href={inviteUrl} style={{ backgroundColor: "#009869", color: "#ffffff", fontSize: "16px", fontWeight: 700, lineHeight: "24px", padding: "14px 20px", borderRadius: "8px", textAlign: "center" }}>
-              {en ? (accessGranted ? "Open the admin" : "Accept invitation and open the admin") : (accessGranted ? "Otevřít administraci" : "Přijmout pozvánku a otevřít administraci")}
+              {client ? (en ? "Review details and accept invitation" : "Zkontrolovat údaje a přijmout pozvánku") : en ? (accessGranted ? "Open the admin" : "Accept invitation and open the admin") : (accessGranted ? "Otevřít administraci" : "Přijmout pozvánku a otevřít administraci")}
             </Button>
           </Section>
-          <Text style={paragraph}>{en ? "Sign in with the same email address that received this invitation and enter the verification code sent to your inbox." : "Přihlaste se stejným e-mailem, na který přišla pozvánka, a zadejte ověřovací kód z e-mailu."}</Text>
+          {client ? <Text style={paragraph}>{en ? "The link is valid for seven days. If the details are incorrect, please contact the Mobilut team before accepting." : "Odkaz platí sedm dní. Pokud údaje nesouhlasí, kontaktujte před potvrzením tým Mobilutu."}</Text> : <>
+          <Section style={{ backgroundColor: "#f4f2ea", padding: "16px", borderRadius: "10px" }}>
+            <Heading as="h2" style={{ margin: "0", fontSize: "16px", lineHeight: "24px" }}>{en ? "✨ MANAGE YOUR WEBSITE FROM YOUR AI CHAT" : "✨ SPRAVUJTE WEB PŘÍMO ZE SVÉHO AI CHATU"}</Heading>
+            <Text style={{ ...paragraph, margin: "8px 0 0" }}>{en ? "Connect Mobilut to your AI assistant via MCP. Your assistant can work directly with your website content, draft articles and request page changes. AI prepares drafts. You confirm publication or deployment. Find the guide under MCP server in the admin." : "Propojte Mobilut s vaším AI asistentem přes MCP. Váš AI asistent pak může pracovat přímo s obsahem webu, připravovat články a zadávat úpravy stránek. Koncepty připraví AI. Zveřejnění článku nebo nasazení úpravy potvrdíte vy. Návod najdete v administraci v menu MCP server."}</Text>
+          </Section>
           <Heading as="h2" style={{ fontSize: "20px", lineHeight: "28px", margin: "28px 0 12px" }}>{en ? "What’s in the admin" : "Co najdete v administraci"}</Heading>
           <Text style={paragraph}>
             {en ? "Articles, drafts, images and website settings. Use the “Message the bot” button in the bottom right to request changes or ask for help. You’ll find the admin at " : "Články, koncepty, obrázky a nastavení webu. Přes tlačítko „Napsat botovi“ vpravo dole můžete zadávat úpravy nebo požádat o pomoc. Administraci najdete na "}
             <Link href={baseUrl} style={linkStyle}><strong>{host}</strong></Link>.
           </Text>
-          <Text style={paragraph}>{en ? "The MCP connection guide is in your website overview." : "Návod k propojení s AI přes MCP najdete v přehledu webu."}</Text>
+          </>}
           <Text style={{ ...paragraph, marginTop: "28px" }}><strong>{en ? "The Mobilut team" : "Tým Mobilut"}</strong></Text>
         </Container>
       </Body>

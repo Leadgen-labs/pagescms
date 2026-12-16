@@ -138,6 +138,17 @@ export function installProviderFixture({ origin, trace, legacy, pilot }) {
     const url = new URL(request.url);
     const method = request.method;
     const path = decodeURIComponent(url.pathname);
+    if (process.env.CMS_TEST_CLIENT === '1') {
+      if (url.hostname === 'api.resend.com') {
+        const { subject, html } = await request.json();
+        log({ type: 'mail', subject, html });
+        return Response.json({ id: 'test' });
+      }
+      if (url.hostname === 'api.github.com' && path === repoPath + '/installation') return Response.json({ id: 9 });
+      if (url.hostname === 'api.github.com' && path === '/app/installations/9/access_tokens') {
+        return Response.json({ token: 'fixture-editor', expires_at: new Date(Date.now() + 3600000).toISOString() });
+      }
+    }
     if (url.origin === origin) return localFetch(input, options);
     const role = identity(request.headers.get('authorization')?.replace(/^(Bearer|token) /i, '') ?? '');
 
