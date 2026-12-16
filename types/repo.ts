@@ -5,5 +5,6 @@ export interface Repo {
   repo: string;
   branches?: string[];
   defaultBranch?: string;
+  canManageAccess?: boolean;
   isPrivate: boolean;
 };

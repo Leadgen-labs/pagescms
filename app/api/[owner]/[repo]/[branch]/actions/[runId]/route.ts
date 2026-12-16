@@ -6,13 +6,13 @@ import { getToken } from "@/lib/token";
 import { createHttpError, toErrorResponse } from "@/lib/api-error";
 import { requireApiUserSession } from "@/lib/session-server";
 import { resolveActionRef } from "@/lib/actions";
-import { hasGithubIdentity } from "@/lib/authz-shared";
+import { canManageProjectTools } from "@/lib/authz-server";
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 const toSummary = (
   row: typeof actionRunTable.$inferSelect,
-  user: { id: string; githubUsername?: string | null },
+  user: { id: string; email: string; githubUsername?: string | null },
 ) => ({
   id: row.id,
   actionName: row.actionName,
@@ -30,13 +30,13 @@ const toSummary = (
   triggeredByGithubUsername: (row.triggeredBy as { githubUsername?: string | null } | null)?.githubUsername ?? null,
   triggeredByImage: (row.triggeredBy as { image?: string | null } | null)?.image ?? null,
   canCancel: Boolean(
-    (hasGithubIdentity(user)
+    (canManageProjectTools(user, row)
       || (row.triggeredBy as { userId?: string | null } | null)?.userId === user.id)
     && row.status !== "completed"
     && row.workflowRunId
     && ((row.payload as { action?: { cancelable?: boolean } } | null)?.action?.cancelable ?? true),
   ),
-  canRerun: hasGithubIdentity(user),
+  canRerun: canManageProjectTools(user, row),
   cancelable: (row.payload as { action?: { cancelable?: boolean } } | null)?.action?.cancelable ?? true,
   createdAt: row.createdAt?.toISOString() ?? null,
   updatedAt: row.updatedAt?.toISOString() ?? null,
@@ -244,7 +244,7 @@ export async function POST(
 
     const { token } = await getToken(user, params.owner, params.repo, true);
     const octokit = createOctokitInstance(token);
-    const isGithubUser = hasGithubIdentity(user);
+    const canManageActions = canManageProjectTools(user, params);
     const isOwnRun = (row.triggeredBy as { userId?: string | null } | null)?.userId === user.id;
     const isCancelable = ((row.payload as { action?: { cancelable?: boolean } } | null)?.action?.cancelable ?? true);
 
@@ -252,7 +252,7 @@ export async function POST(
       if (!isCancelable) {
         throw createHttpError("This action cannot be cancelled.", 403);
       }
-      if (!isGithubUser && !isOwnRun) {
+      if (!canManageActions && !isOwnRun) {
         throw createHttpError("You can only cancel your own action runs.", 403);
       }
       if (!row.workflowRunId) {
@@ -279,8 +279,8 @@ export async function POST(
       });
     }
 
-    if (!isGithubUser) {
-      throw createHttpError("Only GitHub users can run this action again.", 403);
+    if (!canManageActions) {
+      throw createHttpError("Project administrator access required.", 403);
     }
 
     const originalPayload = row.payload as {

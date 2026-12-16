@@ -16,7 +16,7 @@ import {
 import { toast } from "@/components/localized-toast";
 import { useActionToasts } from "@/contexts/action-toast-context";
 import { useUser } from "@/contexts/user-context";
-import { hasGithubIdentity } from "@/lib/authz-shared";
+import { canManageRepoTools } from "@/lib/authz-shared";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { requireApiSuccess } from "@/lib/api-client";
@@ -170,7 +170,7 @@ export function RepoActionButtons({
     : configuredActions.map(normalizeRepoAction), [configuredActions, repo, ui]);
   const { user } = useUser();
   const { trackActionRun } = useActionToasts();
-  const isGithubUser = hasGithubIdentity(user);
+  const canManageActions = canManageRepoTools(user, { owner, repo });
   const [runsByAction, setRunsByAction] = useState<Record<string, ActionRunSummary[]>>({});
   const [dispatching, setDispatching] = useState<Record<string, boolean>>({});
   const [dialogAction, setDialogAction] = useState<RepoActionConfig | null>(null);
@@ -378,7 +378,7 @@ export function RepoActionButtons({
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" className="max-w-64">
           {runs.map((run) => (
-            isGithubUser && run.htmlUrl ? (
+            canManageActions && run.htmlUrl ? (
               <DropdownMenuItem key={run.id} asChild>
                 <Link
                   href={run.htmlUrl}
@@ -404,7 +404,7 @@ export function RepoActionButtons({
               </div>
             )
           ))}
-          {isGithubUser && (
+          {canManageActions && (
             <>
               <DropdownMenuSeparator />
               <DropdownMenuItem asChild>

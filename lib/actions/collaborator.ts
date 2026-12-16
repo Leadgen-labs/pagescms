@@ -4,8 +4,8 @@ import { initializePreferredLanguage, getPreferredLanguage, setPreferredLanguage
 import { isLanguage, defaultLanguage, emailSubject } from "@/lib/language";
 import { headers } from "next/headers";
 import { auth } from "@/lib/auth";
-import { getInstallationRepos, getInstallations } from "@/lib/github-app";
-import { requireGithubRepoWriteAccess } from "@/lib/authz-server";
+import { requireProjectTools } from "@/lib/authz-server";
+import { requireProjectAccessManager } from "@/lib/project-access";
 import { InviteEmailTemplate } from "@/components/email/invite";
 import { CollaboratorAddedEmailTemplate } from "@/components/email/collaborator-added";
 import { render, toPlainText } from "@react-email/render";
@@ -40,35 +40,6 @@ const parseInviteEmails = (raw: FormDataEntryValue | null) => {
 
   const unique = Array.from(new Set(parts.map((email) => email.toLowerCase())));
   return z.array(z.string().email()).safeParse(unique);
-};
-
-const assertRepoInInstallation = async (
-  user: { id: string; githubUsername?: string | null },
-  owner: string,
-  repo: string
-) => {
-  const { token, repoAccess } = await requireGithubRepoWriteAccess(
-    user,
-    owner,
-    repo,
-    "You must be signed in with GitHub to manage collaborators.",
-  );
-  const installations = await getInstallations(token, [owner]);
-  if (installations.length !== 1) throw new Error(`"${owner}" is not part of your GitHub App installations`);
-  const installationRepos = await getInstallationRepos(token, installations[0].id);
-  const isInstalledForRepo = installationRepos.some((installationRepo) =>
-    installationRepo.id === repoAccess.repoId ||
-    (
-      installationRepo.owner?.login?.toLowerCase() === owner.toLowerCase() &&
-      installationRepo.name?.toLowerCase() === repo.toLowerCase()
-    )
-  );
-  if (!isInstalledForRepo) throw new Error(`"${owner}/${repo}" is not part of your Pages CMS installation.`);
-
-  return {
-    repoAccess,
-    installation: installations[0],
-  };
 };
 
 const generateInviteToken = () => {
@@ -126,12 +97,11 @@ const createCollaboratorInviteUrl = async ({
 // Invite a collaborator to a repository.
 const handleAddCollaborator = async (prevState: any, formData: FormData) => {
 	try {
-		// TODO: remove the requirement for Github account, let any collaborator invite others
 		const session = await auth.api.getSession({
       headers: await headers(),
     });
     const user = session?.user;
-		if (!user) throw new Error("You must be signed in with GitHub to invite collaborators.");
+		if (!user) throw new Error("Sign in required.");
 
 		// TODO: add support for branches
 		const ownerAndRepoValidation = z.object({
@@ -152,7 +122,7 @@ const handleAddCollaborator = async (prevState: any, formData: FormData) => {
     const requestedLanguage = formData.get("language") ?? defaultLanguage;
     if (!isLanguage(requestedLanguage)) throw new Error("Unsupported language");
 
-    const { repoAccess, installation } = await assertRepoInInstallation(user, owner, repo);
+    const { repoAccess, installation } = await requireProjectAccessManager(user, owner, repo, true);
 
     const siteName = await invitationSiteName(owner, repo);
 
@@ -203,8 +173,8 @@ const handleAddCollaborator = async (prevState: any, formData: FormData) => {
               repoName: siteName,
               locale: language,
               email: normalizedEmail,
-              invitedByName: user.name || user.githubUsername || user.email,
-              invitedByUrl: `https://github.com/${user.githubUsername}`,
+              invitedByName: user.name || user.email,
+              invitedByUrl: baseUrl,
             }),
           );
           await sendEmail({
@@ -226,8 +196,8 @@ const handleAddCollaborator = async (prevState: any, formData: FormData) => {
               email: normalizedEmail,
               repoName: siteName,
               repoUrl,
-              invitedByName: user.name || user.githubUsername || user.email,
-              invitedByUrl: `https://github.com/${user.githubUsername}`,
+              invitedByName: user.name || user.email,
+              invitedByUrl: baseUrl,
             }),
           );
           await sendEmail({
@@ -293,16 +263,16 @@ const handleRemoveCollaborator = async (collaboratorId: number, owner: string, r
       headers: await headers(),
     });
     const user = session?.user;
-		if (!user) throw new Error("You must be signed in with GitHub to invite collaborators.");
+		if (!user) throw new Error("Sign in required.");
+    const { repoAccess } = await requireProjectAccessManager(user, owner, repo);
 
 		const collaborator = await db.query.collaboratorTable.findFirst({ where: eq(collaboratorTable.id, collaboratorId) });
 		if (!collaborator) throw new Error("Collaborator not found");
 
-    const { repoAccess } = await assertRepoInInstallation(user, owner, repo);
-
 		const deletedCollaborator = await db.delete(collaboratorTable).where(
 			and(
 				eq(collaboratorTable.id, collaboratorId),
+        eq(collaboratorTable.ownerId, repoAccess.ownerId),
 				eq(collaboratorTable.repoId, repoAccess.repoId)
 			)
 		).returning();
@@ -332,8 +302,8 @@ const handleResendCollaboratorInvite = async (collaboratorId: number, owner: str
       headers: await headers(),
     });
     const user = session?.user;
-    if (!user) throw new Error("You must be signed in with GitHub to resend collaborator invites.");
-    await assertRepoInInstallation(user, owner, repo);
+    if (!user) throw new Error("Sign in required.");
+    await requireProjectAccessManager(user, owner, repo, true);
 
     const siteName = await invitationSiteName(owner, repo);
 
@@ -359,8 +329,8 @@ const handleResendCollaboratorInvite = async (collaboratorId: number, owner: str
         repoName: siteName,
         locale: language,
         email: collaborator.email,
-        invitedByName: user.name || user.githubUsername || user.email,
-        invitedByUrl: `https://github.com/${user.githubUsername}`,
+        invitedByName: user.name || user.email,
+        invitedByUrl: baseUrl,
       }),
     );
 
@@ -383,7 +353,8 @@ const handleSetCollaboratorLanguage = async (collaboratorId: number, owner: stri
     if (!isLanguage(language)) throw new Error("Unsupported language");
     const session = await auth.api.getSession({ headers: await headers() });
     if (!session?.user) throw new Error("Unauthorized");
-    await assertRepoInInstallation(session.user, owner, repo);
+    requireProjectTools(session.user, { owner, repo });
+    await requireProjectAccessManager(session.user, owner, repo);
     const collaborator = await db.query.collaboratorTable.findFirst({ where: and(eq(collaboratorTable.id, collaboratorId), sql`lower(${collaboratorTable.owner}) = lower(${owner})`, sql`lower(${collaboratorTable.repo}) = lower(${repo})`) });
     if (!collaborator) throw new Error("Collaborator not found");
     await setPreferredLanguage(collaborator.email, language);

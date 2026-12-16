@@ -1,9 +1,25 @@
 import "server-only";
 
 import type { User } from "@/types/user";
-import { assertGithubIdentity } from "@/lib/authz-shared";
-import { getUserToken } from "@/lib/token";
+import { assertGithubIdentity, isManagedWebsite, hasGithubIdentity } from "@/lib/authz-shared";
+import { hasAdminAccess } from "@/lib/admin";
+import { createHttpError } from "@/lib/api-error";
+import { getRepoInstallation, getUserToken } from "@/lib/token";
 import { createOctokitInstance } from "@/lib/utils/octokit";
+
+export function canManageProjectTools(user: Pick<User, "email" | "githubUsername">, project: { owner: string; repo: string }) {
+  return isManagedWebsite(project.owner, project.repo) ? hasAdminAccess(user) : hasGithubIdentity(user);
+}
+
+export function requireProjectTools(user: Pick<User, "email" | "githubUsername">, project: { owner: string; repo: string }) {
+  if (!canManageProjectTools(user, project)) throw createHttpError("Project administrator access required.", 403);
+}
+
+export async function requireCacheAccess(user: User, owner: string, repo: string) {
+  if (!isManagedWebsite(owner, repo)) return requireGithubRepoWriteAccess(user, owner, repo);
+  requireProjectTools(user, { owner, repo });
+  return getRepoInstallation(owner, repo);
+}
 
 const requireGithubUserToken = async (
   user: Pick<User, "id" | "githubUsername">,

@@ -1,3 +1,4 @@
+import { canManageWebsiteAccess } from "@/lib/project-access";
 import { UiText } from "@/components/ui-text";
 import { redirect } from "next/navigation";
 import { headers } from "next/headers";
@@ -34,7 +35,10 @@ export default async function Layout({
     const { token } = await getToken(user, owner, repo);
     if (!token) throw new Error("Token not found");
 
-    const repoInfo = await getRepoSnapshot(owner, repo, token);
+    const [repoInfo, canManageAccess] = await Promise.all([
+      getRepoSnapshot(owner, repo, token),
+      canManageWebsiteAccess(user, owner, repo),
+    ]);
     const branchNames = repoInfo.branches ?? [];
 
     if (branchNames.length === 0) {
@@ -53,7 +57,7 @@ export default async function Layout({
     }
 
     return (
-      <RepoProvider repo={repoInfo}>
+      <RepoProvider repo={{ ...repoInfo, canManageAccess }}>
         {children}
       </RepoProvider>
     );

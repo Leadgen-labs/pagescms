@@ -246,7 +246,7 @@ test("the shared library/editor upload route sends optimized bytes to GitHub and
     "@/lib/config-store": { getConfig: async () => ({ object: {} }) },
     "@/lib/schema": { getSchemaByName: () => ({ input: "media/obrazky", extensions: ["png", "gif"] }) },
     "@/lib/utils/file": fileUtils,
-    "@/lib/authz-shared": {},
+    "@/lib/authz-server": {},
     "@/lib/token": { getToken: async () => ({ token: "write" }) },
     "@/lib/utils/octokit": {
       createOctokitInstance: () => ({ rest: { repos: {

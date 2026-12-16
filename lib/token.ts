@@ -72,7 +72,7 @@ const isGitHubNotFound = (error: unknown) =>
   typeof error === "object" && error !== null && "status" in error && error.status === 404;
 
 // Get the GitHub App installation token for a specific repository.
-const getInstallationToken = cache(async (owner: string, repo: string) => {
+export const getRepoInstallation = cache(async (owner: string, repo: string) => {
   const app = getGitHubApp();
   const repoInstallation = await app.octokit.request(
     "GET /repos/{owner}/{repo}/installation",
@@ -80,8 +80,11 @@ const getInstallationToken = cache(async (owner: string, repo: string) => {
   );
   if (!repoInstallation) throw new Error(`Installation token not found for "${owner}/${repo}".`);
 
-  return getTokenForInstallation(app, repoInstallation.data.id);
+  return { id: repoInstallation.data.id, token: await getTokenForInstallation(app, repoInstallation.data.id) };
 });
+
+const getInstallationToken = async (owner: string, repo: string) =>
+  (await getRepoInstallation(owner, repo)).token;
 
 const listAdminContentRepos = cache(async (user: User, owner: string) => {
   if (!hasAdminAccess(user) || !isContentRepoOwner(owner)) return [];

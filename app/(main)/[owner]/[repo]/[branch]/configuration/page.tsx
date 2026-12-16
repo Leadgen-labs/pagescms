@@ -10,7 +10,7 @@ import {
 } from "@/components/document-title";
 import { useConfig } from "@/contexts/config-context";
 import { useUser } from "@/contexts/user-context";
-import { hasGithubIdentity } from "@/lib/authz-shared";
+import { canManageRepoTools } from "@/lib/authz-shared";
 import { Button } from "@/components/ui/button";
 import {
   Empty,
@@ -34,13 +34,13 @@ export default function Page() {
     setConfig(data.config);
   };
 
-  if (!hasGithubIdentity(user)) {
+  if (!canManageRepoTools(user, config)) {
     return (
       <Empty className="absolute inset-0 border-0 rounded-none">
         <EmptyHeader>
           <EmptyTitle><UiText text={"Access denied"} /></EmptyTitle>
           <EmptyDescription>
-            <UiText text={"Only GitHub users can manage repository configuration."} /> </EmptyDescription>
+            <UiText text={"Admin access required."} /> </EmptyDescription>
         </EmptyHeader>
       </Empty>
     );

@@ -1,7 +1,7 @@
 import { and, eq, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { cacheFileTable, cachePermissionTable, configTable } from "@/db/schema";
-import { requireGithubRepoWriteAccess } from "@/lib/authz-server";
+import { requireCacheAccess } from "@/lib/authz-server";
 import {
   clearFileCache,
   ensureFileCacheFreshness,
@@ -23,11 +23,10 @@ export async function GET(
     const sessionResult = await requireApiUserSession();
     if ("response" in sessionResult) return sessionResult.response;
 
-    const { token } = await requireGithubRepoWriteAccess(
+    const { token } = await requireCacheAccess(
       sessionResult.user,
       params.owner,
       params.repo,
-      "Only GitHub users can view cache status.",
     );
 
     const config = await getConfig(
@@ -111,11 +110,10 @@ export async function POST(
     const sessionResult = await requireApiUserSession();
     if ("response" in sessionResult) return sessionResult.response;
 
-    const { token } = await requireGithubRepoWriteAccess(
+    const { token } = await requireCacheAccess(
       sessionResult.user,
       params.owner,
       params.repo,
-      "Only GitHub users can manage cache.",
     );
 
     const config = await getConfig(

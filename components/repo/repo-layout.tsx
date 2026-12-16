@@ -97,6 +97,7 @@ export function RepoLayout({ children }: { children: React.ReactNode }) {
     : route.startsWith("media/") ? t("Média", "Media")
     : route.startsWith("submissions/settings") ? t("Nastavení poptávek", "Enquiry settings")
     : route.startsWith("submissions") ? t("Poptávky", "Enquiries")
+    : route === "collaborators" ? t("Uživatelé a přístupy", "Users and access")
     : route.startsWith("stav-webu") ? t("Stav webu", "Website status")
     : route.startsWith("nastaveni-webu") ? t("Nastavení webu", "Website settings")
     : route.startsWith("transfer") ? t("Export a import", "Export and import")

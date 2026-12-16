@@ -6,6 +6,8 @@ import { UiText } from "@/components/ui-text";
 import { useLanguage } from "@/contexts/language-context";
 import type { Language } from "@/lib/language";
 import Link from "next/link";
+import { useUser } from "@/contexts/user-context";
+import { canManageRepoTools } from "@/lib/authz-shared";
 import { useConfig } from "@/contexts/config-context";
 import { projectName } from "@/lib/project-name";
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -123,11 +125,13 @@ function InviteCollaboratorsDialog({
           {triggerLabel || t("Pozvat", "Invite")}
         </Button>
       </DialogTrigger>
-      <DialogContent>
+      <DialogContent className="max-h-[90dvh] overflow-y-auto">
         <DialogHeader>
-          <DialogTitle>{t("Pozvat spolupracovníky", "Invite collaborators")}</DialogTitle>
+          <DialogTitle>{t("Pozvat správce webu", "Invite website managers")}</DialogTitle>
           <DialogDescription>
-            <UiText text={"Enter one or multiple email addresses, separated by commas or new lines."} /> </DialogDescription>
+            <UiText text={"Enter one or multiple email addresses, separated by commas or new lines."} />{" "}
+            {t("Každý pozvaný správce může upravovat web, zvát další správce a odebírat jim přístup.", "Each manager can edit the website, invite other managers and revoke their access.")}
+          </DialogDescription>
         </DialogHeader>
         <form action={action} className="space-y-4">
           <input type="hidden" name="owner" value={owner} />
@@ -140,7 +144,7 @@ function InviteCollaboratorsDialog({
             required
             rows={6}
           />
-          <label className="grid gap-2 text-sm">{t("Výchozí jazyk collaboratora", "Collaborator default language")}
+          <label className="grid gap-2 text-sm">{t("Výchozí jazyk správce", "Manager’s default language")}
             <select name="language" defaultValue={language} className="h-10 rounded-md border bg-background px-3"><option value="cs">Čeština</option><option value="en">English</option></select>
             <span className="text-xs text-muted-foreground">{t("Použije se pro administraci i e-maily. U existujícího účtu zachováme jeho uloženou volbu.", "Used for administration and emails. Existing accounts keep their saved preference.")}</span>
           </label>
@@ -176,6 +180,7 @@ export function Collaborators({
   const { t } = useLanguage();
   const [savingLanguage, setSavingLanguage] = useState<number | null>(null);
   const { config } = useConfig();
+  const { user } = useUser();
   const displayName = projectName(repo, config?.object);
   const [collaborators, setCollaborators] = useState<Collaborator[]>([]);
   const [addCollaboratorState, addCollaboratorAction] = useActionState<
@@ -315,7 +320,7 @@ export function Collaborators({
     return (
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-2">
-          <h1 className="font-semibold text-lg"><UiText text="Website access for {0}" values={[displayName]} /></h1>
+          <h1 className="font-semibold text-lg wrap-anywhere"><UiText text="Website access for {0}" values={[displayName]} /></h1>
           <Tooltip>
             <TooltipTrigger asChild>
               <Button
@@ -367,7 +372,7 @@ export function Collaborators({
     repo,
   ]);
 
-  useRepoHeader({ header: headerNode });
+  useRepoHeader({ header: headerNode, ownsActions: true });
 
   const loadingSkeleton = useMemo(
     () => (
@@ -440,7 +445,7 @@ export function Collaborators({
                   {collaborator.email}
                 </div>
 
-                <select aria-label={t("Jazyk pro", "Language for") + " " + collaborator.email} className="ml-auto h-9 rounded-md border bg-background px-2 text-xs"
+                {canManageRepoTools(user, config) && <select aria-label={t("Jazyk pro", "Language for") + " " + collaborator.email} className="ml-auto h-9 rounded-md border bg-background px-2 text-xs"
                   value={collaborator.language ?? "cs"} disabled={savingLanguage === collaborator.id}
                   onChange={async event => {
                     const language = event.target.value as Language;
@@ -452,7 +457,7 @@ export function Collaborators({
                       toast.success(t("Jazyk administrace a e-mailů byl uložen.", "Administration and email language saved."));
                     } catch { toast.error(t("Jazyk se nepodařilo uložit.", "Could not save language.")); }
                     finally { setSavingLanguage(null); }
-                  }}><option value="cs">Čeština</option><option value="en">English</option></select>
+                  }}><option value="cs">Čeština</option><option value="en">English</option></select>}
                 <DropdownMenu>
                   <DropdownMenuTrigger asChild>
                     <Button
@@ -545,7 +550,7 @@ export function Collaborators({
                 value={emails}
                 onValueChange={setEmails}
                 disabled={isLoading}
-                triggerLabel="Pozvat uživatele"
+                triggerLabel={t("Pozvat uživatele", "Invite user")}
                 triggerVariant="default"
                 triggerSize="default"
               />

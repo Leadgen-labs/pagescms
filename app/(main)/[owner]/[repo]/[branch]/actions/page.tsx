@@ -5,7 +5,7 @@ import { ActionsPage } from "@/components/actions/actions-page";
 import { DocumentTitle, formatRepoBranchTitle } from "@/components/document-title";
 import { useConfig } from "@/contexts/config-context";
 import { useUser } from "@/contexts/user-context";
-import { hasGithubIdentity } from "@/lib/authz-shared";
+import { canManageRepoTools } from "@/lib/authz-shared";
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty";
 import { getRootActions, getSchemaActions } from "@/lib/actions";
 
@@ -15,12 +15,12 @@ export default function Page() {
 
   if (!config) throw new Error("Configuration not found.");
 
-  if (!hasGithubIdentity(user)) {
+  if (!canManageRepoTools(user, config)) {
     return (
       <Empty className="absolute inset-0 border-0 rounded-none">
         <EmptyHeader>
           <EmptyTitle><UiText text={"Access denied"} /></EmptyTitle>
-          <EmptyDescription><UiText text={"Only GitHub users can view action history."} /></EmptyDescription>
+          <EmptyDescription><UiText text={"Admin access required."} /></EmptyDescription>
         </EmptyHeader>
       </Empty>
     );

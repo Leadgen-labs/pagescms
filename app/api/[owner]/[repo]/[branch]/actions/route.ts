@@ -6,7 +6,7 @@ import { getToken } from "@/lib/token";
 import { createHttpError, toErrorResponse } from "@/lib/api-error";
 import { requireApiUserSession } from "@/lib/session-server";
 import { resolveActionRef } from "@/lib/actions";
-import { hasGithubIdentity } from "@/lib/authz-shared";
+import { canManageProjectTools } from "@/lib/authz-server";
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -201,7 +201,7 @@ export async function GET(
     const sessionResult = await requireApiUserSession();
     if ("response" in sessionResult) return sessionResult.response;
     const user = sessionResult.user;
-    const isGithubUser = hasGithubIdentity(user);
+    const canManageActions = canManageProjectTools(user, params);
     const { token } = await getToken(user, params.owner, params.repo);
     const octokit = createOctokitInstance(token);
 
@@ -267,13 +267,13 @@ export async function GET(
           updatedAt: row.updatedAt?.toISOString() ?? null,
           completedAt: row.completedAt?.toISOString() ?? null,
           canCancel: Boolean(
-            (isGithubUser
+            (canManageActions
               || (row.triggeredBy as { userId?: string | null } | null)?.userId === user.id)
             && row.status !== "completed"
             && row.workflowRunId
             && ((row.payload as { action?: { cancelable?: boolean } } | null)?.action?.cancelable ?? true),
           ),
-          canRerun: isGithubUser,
+          canRerun: canManageActions,
           cancelable: (row.payload as { action?: { cancelable?: boolean } } | null)?.action?.cancelable ?? true,
         })),
       });
@@ -322,13 +322,13 @@ export async function GET(
             updatedAt: row.updatedAt?.toISOString() ?? null,
             completedAt: row.completedAt?.toISOString() ?? null,
             canCancel: Boolean(
-              (isGithubUser
+              (canManageActions
                 || (row.triggeredBy as { userId?: string | null } | null)?.userId === user.id)
               && row.status !== "completed"
               && row.workflowRunId
               && ((row.payload as { action?: { cancelable?: boolean } } | null)?.action?.cancelable ?? true),
             ),
-            canRerun: isGithubUser,
+            canRerun: canManageActions,
             cancelable: (row.payload as { action?: { cancelable?: boolean } } | null)?.action?.cancelable ?? true,
           }));
         return accumulator;

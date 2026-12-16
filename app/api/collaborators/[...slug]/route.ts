@@ -2,7 +2,7 @@ import { type NextRequest } from "next/server";
 import { and, eq, inArray } from "drizzle-orm";
 import { db } from "@/db";
 import { collaboratorTable, languagePreferenceTable } from "@/db/schema";
-import { requireGithubRepoWriteAccess } from "@/lib/authz-server";
+import { requireProjectAccessManager } from "@/lib/project-access";
 import { createHttpError, toErrorResponse } from "@/lib/api-error";
 import { requireApiUserSession } from "@/lib/session-server";
 
@@ -11,7 +11,7 @@ import { requireApiUserSession } from "@/lib/session-server";
  *
  * GET /api/collaborators/[owner]/[repo]
  *
- * Requires authentication. Only accessible to GitHub users (not collaborators).
+ * Requires authentication. Requires management access to the requested website.
  */
 
 export async function GET(
@@ -31,12 +31,7 @@ export async function GET(
     const owner = params.slug[0];
 		const repo = params.slug[1];
 
-    const { repoAccess } = await requireGithubRepoWriteAccess(
-      sessionResult.user,
-      owner,
-      repo,
-      "Only GitHub users can manage collaborators.",
-    );
+    const { repoAccess } = await requireProjectAccessManager(sessionResult.user, owner, repo);
 
     const collaborators = await db.query.collaboratorTable.findMany({
       where: and(

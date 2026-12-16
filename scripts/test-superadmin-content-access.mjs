@@ -109,3 +109,46 @@ test("listing supports a GitHub App installation on a personal owner", async () 
     params: { username: "Leadgen-labs" },
   });
 });
+
+test("site invitations use CMS membership and verify the installed website before granting access", async () => {
+  const owner = "Leadgen-labs-cz";
+  const repo = "webs-obsah-demo";
+  const admin = { id: "admin", emailVerified: true };
+  const manager = { id: "manager", emailVerified: true };
+  const reads = [];
+  const repositories = load("lib/webs/content-repositories.ts");
+  const shared = load("lib/authz-shared.ts", { "@/lib/webs/content-repositories": repositories });
+  const access = load("lib/project-access.ts", {
+    "server-only": {},
+    "@/lib/admin": { hasAdminAccess: user => user.id === admin.id },
+    "@/lib/api-error": { createHttpError: (message, status) => Object.assign(new Error(message), { status }) },
+    "@/lib/authz-shared": shared,
+    "@/lib/authz-server": { requireGithubRepoWriteAccess: () => { throw Error("Outside website scope"); } },
+    "@/lib/github-app": {},
+    "@/lib/collaborator-access": { collaboratorMatchesUserForRepo: (user, org, name) =>
+      user.id === manager.id && org === owner && name === repo },
+    "@/db": { db: { query: { collaboratorTable: { findFirst: async ({ where }) => where } } } },
+    "@/lib/token": { getRepoInstallation: async () => ({ id: 7, token: "app" }) },
+    "@/lib/utils/octokit": { createOctokitInstance: token => {
+      assert.equal(token, "app");
+      return { rest: { repos: {
+        get: async () => ({ data: { id: 42, name: repo, default_branch: "live", owner: { login: owner, id: 1 } } }),
+        getContent: async params => {
+          reads.push(params);
+          return { data: { type: "file", content: reads.length <= 2 ? "fixture" : "" } };
+        },
+      } } };
+    } },
+  });
+  for (const user of [admin, manager]) {
+    const result = await access.requireProjectAccessManager(user, owner, repo, true);
+    assert.equal(result.installation.id, 7);
+    assert.deepEqual(reads.at(-1), { owner, repo, path: ".pages.yml", ref: "live" });
+  }
+  await assert.rejects(access.requireProjectAccessManager(manager, owner, "webs-obsah-other", true), { status: 403 });
+  await assert.rejects(access.requireProjectAccessManager({ ...manager, emailVerified: false }, owner, repo, true), { status: 403 });
+  await assert.rejects(access.requireProjectAccessManager({ id: "other", githubUsername: "someone", emailVerified: true }, owner, repo), { status: 403 });
+  await assert.rejects(access.requireProjectAccessManager(admin, "Other", repo), /Outside website scope/);
+  assert.equal(reads.length, 2);
+  await assert.rejects(access.requireProjectAccessManager(manager, owner, repo, true), /Cannot read/);
+});

@@ -21,7 +21,7 @@ import { useConfig } from "@/contexts/config-context";
 import { useRepo } from "@/contexts/repo-context";
 import { useUser } from "@/contexts/user-context";
 import { projectName } from "@/lib/project-name";
-import { hasGithubIdentity } from "@/lib/authz-shared";
+import { canManageRepoTools, hasGithubIdentity } from "@/lib/authz-shared";
 import { isCacheEnabled, isConfigEnabled } from "@/lib/config";
 import { getRootActions } from "@/lib/actions";
 import { getSchemaByName } from "@/lib/schema";
@@ -301,6 +301,7 @@ export function RepoSidebar({ editorial = false }: {
   const pathname = internalProjectPath(usePathname());
   const { user } = useUser();
   const { config } = useConfig();
+  const { canManageAccess } = useRepo();
   const { isMobile, setOpenMobile } = useSidebar();
   const [expandedGroups, setExpandedGroups] = useState<Record<string, boolean>>({});
   const projectBase = config ? `/${config.owner}/${config.repo}/${encodeURIComponent(config.branch)}` : "";
@@ -368,7 +369,7 @@ export function RepoSidebar({ editorial = false }: {
 
   const adminItems = useMemo<NavItem[]>(() => {
     if (!config) return [];
-    const canManageRepo = hasGithubIdentity(user);
+    const canManageRepo = canManageRepoTools(user, config);
 
     const items: NavItem[] = [];
     if (user?.isAdmin) items.push({key:"superadmin",label:ui("Superadmin overview"),href:"/admin/weby",icon:<LayoutDashboard className="size-4"/>});
@@ -397,7 +398,9 @@ export function RepoSidebar({ editorial = false }: {
         href: `/${config.owner}/${config.repo}/${encodeURIComponent(config.branch)}/actions`,
         icon: <ListVideo className="size-4" />,
       });
+    }
 
+    if (canManageAccess) {
       items.push({
         key: "admin-collaborators",
         label: ui("Uživatelé a přístupy"),
@@ -416,7 +419,7 @@ export function RepoSidebar({ editorial = false }: {
     }
 
     return items;
-  }, [config, user, t, ui]);
+  }, [config, user, canManageAccess, t, ui]);
   const rootActions = useMemo(
     () => getRootActions(config?.object).filter((action) =>
       !config?.repo.startsWith("webs-obsah-") || ![
@@ -697,6 +700,9 @@ export function RepoSidebar({ editorial = false }: {
   const blockRoute = configuredSettings.find(node => node.name === "opakovatelne-bloky")
     ?? configuredSettings.find(node => node.name === "bannery-clanku");
   const websiteTools: NavItem[] = [
+    ...adminItems.filter(item => item.key === "admin-collaborators"),
+    ...(configuredSettings.some(node => node.name === "nastaveni-stranky")
+      ? [{ key: "nastaveni-stranky", label: t("Titulky a popisy stránek", "Page titles and descriptions"), href: `${projectBase}/file/nastaveni-stranky`, icon: <FileText className="size-4" /> }] : []),
     {key:"stav-webu",label:t("Stav webu","Website status"),href:`${projectBase}/stav-webu`,icon:<LayoutDashboard className="size-4" />},
     ...(configuredSettings.some(node => node.name === "navigace-webu")
       ? [{key:"navigace-webu",label:t("Navigace","Navigation"),href:`${projectBase}/file/navigace-webu`,icon:<ListVideo className="size-4" />}] : []),
@@ -715,7 +721,7 @@ export function RepoSidebar({ editorial = false }: {
       <RepoActionButtons actions={websiteActions} owner={config.owner} repo={config.repo} refName={config.branch} contextType="repo" layout="sidebar" />
     </SidebarGroupContent>
   </SidebarGroup> : null;
-  const repoTools = adminItems.filter(item => item.key.startsWith("admin-"));
+  const repoTools = adminItems.filter(item => item.key.startsWith("admin-") && item.key !== "admin-collaborators");
   const extraContent = renderNavigationGroup(t("Nastavení obsahu", "Content settings"), otherEditorialNavigation);
   const extraSettings = renderNavigationGroup(t("Nástroje webu", "Website tools"), configuredSettings.filter(node => !["nastaveni-web","nastaveni-firma","nastaveni-stranky","opakovatelne-bloky","bannery-clanku","navigace-webu","kontakt-pole","presmerovani"].includes(node.name)));
   const advanced = [extraContent, extraSettings, actionGroup, renderFlatGroup(t("Repozitář", "Repository"), repoTools)].filter(Boolean);
