@@ -1028,16 +1028,31 @@ test('client invitation requires verified email and explicit consent and payment
       const saved = await send(file,edit);
       assert.equal(saved.status(), role === 'editor' ? 200 : 403, (await saved.text()).slice(0,200));
     }
-    await client.setViewportSize({ width: 390, height: 860 });
-    await client.getByRole('button', { name: 'Účet a předvolby' }).click();
-    await client.getByRole('button', { name: 'Odhlásit se', exact: true }).click();
-    await client.waitForURL(origin + '/sign-in');
-    await client.goto(origin + '/quality-fixture');
-    await client.waitForURL('**/sign-in?redirect=*');
 
   } catch (error) {
     t.diagnostic(logs().slice(-1600));
     t.diagnostic((await client.locator('body').innerText()).slice(-450));
     throw error;
   }
+});
+
+test('the mobile account menu signs out of the CMS', {
+  timeout: 90000, skip: process.env.CMS_TEST_ONBOARDING !== '1',
+}, async t => {
+  const { origin, request } = await startCms(t, { admin: true });
+  const { chromium } = createRequire(import.meta.url)(process.env.CMS_VISUAL_PLAYWRIGHT || 'playwright');
+  const browser = await chromium.launch({ executablePath: process.env.CMS_VISUAL_BROWSER, headless: true });
+  t.after(() => browser.close());
+  const page = await browser.newPage({ viewport: { width: 390, height: 860 } });
+  const cookies = await signIn(request, 'reader');
+  await page.context().addCookies(cookies.split('; ').map(pair => ({
+    name: pair.split('=')[0], value: pair.slice(pair.indexOf('=') + 1), url: origin,
+  })));
+  await page.goto(origin + '/settings');
+  await page.getByRole('heading', { name: 'Nastavení účtu' }).waitFor();
+  await page.getByRole('button', { name: 'Účet a předvolby' }).click();
+  await page.getByRole('dialog', { name: 'Účet a předvolby' }).getByRole('button', { name: 'Odhlásit se' }).click();
+  await page.waitForURL(origin + '/sign-in');
+  await page.goto(origin + '/settings');
+  await page.waitForURL('**/sign-in?redirect=*');
 });
