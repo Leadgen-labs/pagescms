@@ -29,13 +29,15 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
 
   const base = `/${invite.owner}/${invite.repo}/main`;
   const adminUrl = publicProjectPath(base);
-  if (invite.activatedAt) return Response.json({ adminUrl });
   const raw = await request.text();
   if (raw.length > 2000) return Response.json({ error: "size" }, { status: 413 });
 
   let input;
   try { input = requestSchema.parse(JSON.parse(raw)); }
   catch { return Response.json({ error: "invalid_input" }, { status: 400 }); }
+  if (input.op !== "status" && invite.activatedAt) {
+    return Response.json({ error: "already_activated" }, { status: 409 });
+  }
   if (input.op !== "status" && !invite.acceptedAt) {
     return Response.json({ error: "terms_required" }, { status: 403 });
   }
@@ -44,6 +46,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     const { status, data } = await callWebsBot("/api/mobilut/orders/cms", {
       ...input, repo: `${invite.owner}/${invite.repo}`, branch: "main", email: invite.email, admin: false,
     });
+    if (invite.activatedAt) return Response.json({ adminUrl, launch: status === 200 ? data.launch : undefined });
     if (input.op === "status" && status === 200 && invite.acceptedAt &&
       data.launch?.test === false && data.launch.adminPilot === false && paidStates.has(data.launch.state)) {
       const { repoAccess, installation } = await verifyWebsiteInstallation(invite.owner, invite.repo, true);
@@ -67,14 +70,15 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
         if (!manager) throw new Error("Client identity changed");
         return true;
       });
-      if (activated) return Response.json({ adminUrl });
+      if (activated) return Response.json({ adminUrl, launch: data.launch });
       const current = await clientSession(id);
-      if (current.invite?.activatedAt) return Response.json({ adminUrl });
+      if (current.invite?.activatedAt) return Response.json({ adminUrl, launch: data.launch });
       return Response.json({ error: "not_found" }, { status: 404 });
     }
 
     return Response.json(data, { status, headers: { "cache-control": "no-store" } });
   } catch (error) {
+    if (invite.activatedAt) return Response.json({ adminUrl });
     return toErrorResponse(error);
   }
 }

@@ -26,14 +26,13 @@ export async function clientSession(id: string) {
   return { user, invite };
 }
 
-export async function pendingClientInvitation(user: User, owner: string, repo: string) {
+export async function clientInvitationForPaymentReturn(user: User, owner: string, repo: string) {
   if (!user.emailVerified) return null;
   return db.query.clientInvitationTable.findFirst({
     where: and(
       eq(invites.email, user.email.trim().toLowerCase()),
       sql`lower(${invites.owner}) = lower(${owner})`,
       sql`lower(${invites.repo}) = lower(${repo})`,
-      isNull(invites.activatedAt),
       or(eq(invites.acceptedBy, user.id), and(isNull(invites.acceptedAt), gt(invites.expiresAt, new Date()))),
     ),
     columns: { id: true },

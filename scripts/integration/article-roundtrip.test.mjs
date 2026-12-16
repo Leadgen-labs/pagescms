@@ -888,6 +888,7 @@ test('client invitation requires verified email and explicit consent and payment
     name: pair.split('=')[0], value: pair.slice(pair.indexOf('=') + 1), url: origin,
   })));
   const client = await browser.newPage({ viewport: { width: 390, height: 860 } });
+  await client.route('https://preview-quality.example.test/**', route => route.fulfill({ contentType: 'text/html', body: '<h1>Kavárna U Mlýna</h1>' }));
   const fits = async page => assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
   const mail = async () => (await events()).filter(event => event.type === 'mail').at(-1);
   try {
@@ -930,6 +931,8 @@ test('client invitation requires verified email and explicit consent and payment
     assert.ok((await post('sign-in/email-otp', { email, otp })).ok());
     await client.goto(url);
     await client.getByText('Test Company', { exact: false }).waitFor();
+    await client.getByRole('heading', { name: 'Potvrďte nasazení webu' }).waitFor();
+    await client.getByText(/1\s?490\sKč/).waitFor();
     await fits(client);
     const consent = client.locator('[name=terms]');
     assert.equal(await consent.isChecked(), false);
@@ -947,6 +950,10 @@ test('client invitation requires verified email and explicit consent and payment
     await client.getByRole('button', { name: 'Pokračovat k platbě' }).waitFor();
     assert.equal((await db.query('select * from collaborator')).rows.length, 0);
     await confirmPayment();
+    await client.getByRole('heading', { name: 'Čekáme na DNS' }).waitFor();
+    await client.getByText('CNAME www launch.example.test').waitFor();
+    await client.reload();
+    await client.getByText('CNAME www launch.example.test').waitFor();
     await client.getByText('Otevřít administraci').waitFor();
     assert.equal((await db.query('select email from collaborator')).rows[0].email, email);
     assert.ok((await db.query('select terms_version from client_invitation')).rows[0].terms_version);
