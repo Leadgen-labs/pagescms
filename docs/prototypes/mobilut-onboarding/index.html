@@ -120,6 +120,26 @@ dialog::backdrop{background:#19191dc4}
 .dns-links{display:flex;flex-wrap:wrap;gap:10px;font-size:12px}
 .dns-image{max-height:300px;object-fit:contain;object-position:left;margin-top:8px;background:#f4f2ea}
 .dns-status{margin-top:9px;font-size:12px}
+
+.dns-diff{width:100%;border-collapse:collapse;table-layout:fixed;margin-top:12px;font-size:12px}
+.dns-diff th,.dns-diff td{padding:9px 5px;text-align:left;vertical-align:top;border-bottom:1px solid #dcd8cc;overflow-wrap:anywhere}
+.dns-diff th:first-child{width:13%}
+.dns-diff th:last-child{width:23%}
+.dns-diff code{display:block;color:#121311}
+.diff-status{display:inline-block;padding:2px 6px;border-radius:6px;background:#d9efe1;color:#0b6b40;font-weight:650}
+.diff-replaced{background:#dde8f6;color:#244466}
+.diff-omitted{background:#f7e1d2;color:#873d1e}
+.diff-reason{font-size:11px;margin-top:4px}
+.dns-mail{background:#f1f5e8}
+.dns-mail p+p{margin-top:7px}
+@media(max-width:540px){
+  .dns-diff,.dns-diff tbody{display:block}
+  .dns-diff thead{position:absolute;width:1px;height:1px;padding:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+  .dns-diff tr{display:grid;grid-template-columns:1fr 1fr;gap:6px 12px;padding:9px 0;border-bottom:1px solid #dcd8cc}
+  .dns-diff td,.dns-diff td:first-child,.dns-diff td:last-child{display:block;border:0;padding:0;min-width:0}
+  .dns-diff td:first-child,.dns-diff td:last-child{grid-column:span 2}
+  .dns-diff td[data-heading]::before{display:block;content:attr(data-heading);color:#55574f;font-weight:650}
+}
 </style>
 <section class="cms">
 
@@ -204,6 +224,19 @@ dialog::backdrop{background:#19191dc4}
     <ol class="dns-steps" id="dns-steps"></ol>
     <p class="dns-links" id="dns-links"></p>
     <img id="dns-image" class="dns-image" loading="lazy" alt="" hidden>
+  </section>
+  <section class="dns-panel" id="dns-comparison" aria-labelledby="dns-comparison-title" hidden>
+    <h2 id="dns-comparison-title">Původní a připravené DNS záznamy</h2>
+    <p>Porovnání ukazuje, které záznamy se zachovají, které se nahradí a které se nepřevádějí.</p>
+    <table class="dns-diff" aria-labelledby="dns-comparison-title">
+      <thead><tr><th scope="col">Typ</th><th scope="col">Původní DNS</th><th scope="col">Připraveno v Cloudflare</th><th scope="col">Co se změní</th></tr></thead>
+      <tbody id="dns-diff-rows"></tbody>
+    </table>
+  </section>
+  <section class="dns-panel dns-mail" id="dns-mail" aria-labelledby="dns-mail-title" hidden>
+    <h2 id="dns-mail-title">Na doméně máte nastavenou poštu</h2>
+    <p>Při spuštění webu ponecháme poštu u stávajícího poskytovatele. Pokud ji chcete přesunout, doporučujeme Seznam Email Profi. S nastavením i přesunem schránek vám můžeme pomoct.</p>
+    <p><a href="https://emailprofi.cz/" target="_blank" rel="noopener noreferrer">Zjistit více o Seznam Email Profi</a></p>
   </section>
   <section class="dns-panel">
     <h2>Ověření nastavení</h2>

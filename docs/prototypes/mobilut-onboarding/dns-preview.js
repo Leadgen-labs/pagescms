@@ -66,6 +66,58 @@
     document.querySelector("#dns-steps").append(item);
   }
 
+  // Ukázkové porovnání. V produkci se vykreslí výsledek z ověřených exportů zón.
+  const comparison = [
+    { type: "CNAME", name: "www", before: "puvodni-web.example.net", after: "novy-web.example.net",
+      status: "Nahrazeno", reason: "Směrování na nový web." },
+    { type: "AAAA", name: "@", before: "2001:db8::10", after: null,
+      status: "Nepřevádí se", reason: "Adresa patřila původnímu webhostingu." },
+    { type: "CNAME", name: "obchod", before: "eshop.example.net", after: "eshop.example.net",
+      status: "Zachováno", reason: "Subdoména e-shopu zůstává u původní služby." },
+  ];
+  if (params.get("mail") !== "none") {
+    comparison.push(
+      { type: "MX", name: "@", before: "10 mx.example.net", after: "10 mx.example.net",
+        status: "Zachováno", reason: "Příjem pošty zůstává u současného poskytovatele." },
+      { type: "TXT", name: "@", before: "v=spf1 include:_spf.example.net ~all", after: "v=spf1 include:_spf.example.net ~all",
+        status: "Zachováno", reason: "Stávající pravidla pro odesílání pošty." },
+    );
+  }
+  if (!cname) {
+    document.querySelector("#dns-comparison").hidden = false;
+    const table = document.querySelector("#dns-diff-rows");
+    for (const row of comparison) {
+      const tr = document.createElement("tr");
+      const type = document.createElement("td");
+      type.textContent = row.type + " " + row.name;
+      tr.append(type);
+
+      for (const [heading, value] of [["Původní DNS", row.before], ["Připraveno v Cloudflare", row.after]]) {
+        const cell = document.createElement("td");
+        const code = document.createElement("code");
+        cell.dataset.heading = heading;
+        code.textContent = value ?? "Nevytváří se";
+        cell.append(code);
+        tr.append(cell);
+      }
+
+      const outcome = document.createElement("td");
+      const badge = document.createElement("span");
+      const reason = document.createElement("p");
+      badge.className = "diff-status";
+      if (!row.after) badge.classList.add("diff-omitted");
+      else if (row.before !== row.after) badge.classList.add("diff-replaced");
+      badge.textContent = row.status;
+      reason.className = "diff-reason";
+      reason.textContent = row.reason;
+      outcome.append(badge, reason);
+      tr.append(outcome);
+      table.append(tr);
+    }
+    const hasMail = comparison.some(row => row.type === "MX" && row.before && !/^0\s+\.$/.test(row.before));
+    document.querySelector("#dns-mail").hidden = !hasMail;
+  }
+
   if (!guide) return;
   const links = document.querySelector("#dns-links");
   function addLink(label, href) {
