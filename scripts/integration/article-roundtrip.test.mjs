@@ -907,11 +907,20 @@ test('client invitation requires verified email and explicit consent and payment
     const users = admin.getByRole('region', {name:'Uživatelé',exact:true});
     const tableBox = await permissions.boundingBox();
     assert.ok(tableBox.x + tableBox.width < (await users.boundingBox()).x);
+    await admin.goto(origin + '/quality-fixture');
     await admin.getByRole('button', { name: 'Pozvat klienta' }).click();
     const email = 'client@example.test';
-    for (const [name, value] of Object.entries({ email, company: 'Test Company', registration: '12345678', address: 'Praha CZ' })) {
-      await admin.locator('input[name=' + name + ']').fill(value);
-    }
+    const companySearch = admin.getByRole('searchbox', { name: 'Vyhledat firmu podle názvu nebo IČO' });
+    await companySearch.fill('Test Comp');
+    await admin.getByRole('button', { name: 'Test Company · 00006947 · Praha' }).waitFor();
+    await companySearch.fill('00006947');
+    await admin.getByRole('button', { name: 'Test Company · 00006947 · Praha' }).click();
+    await admin.getByText('Plátce DPH', { exact: false }).waitFor();
+    assert.equal(await admin.locator('input[name=registration]').inputValue(), '00006947');
+    assert.equal(await admin.locator('input[name=vat]').inputValue(), 'CZ00006947');
+    assert.equal(await admin.locator('input[name=company]').inputValue(), 'Test Company');
+    assert.equal(await admin.locator('input[name=address]').inputValue(), 'Praha, Česká republika');
+    await admin.locator('input[name=email]').fill(email);
     await fits(admin);
     await admin.setViewportSize({ width: 390, height: 860 });
     await fits(admin);
