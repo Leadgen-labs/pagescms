@@ -73,18 +73,30 @@ export function MobilutLaunch({ base, invitationId, termsAccepted = false }: { b
   useEffect(() => {
     if (!pending) return;
     const controller = new AbortController();
-    const poll = window.setInterval(() => {
-      void request(endpoint, { op: "status" }, controller.signal).then(result => {
+    let checking = false;
+
+    async function refreshStatus() {
+      if (checking || document.hidden || controller.signal.aborted) return;
+      checking = true;
+      try {
+        const result = await request(endpoint, { op: "status" }, controller.signal);
         if (controller.signal.aborted) return;
         if (result?.adminUrl) setAdminUrl(result.adminUrl);
         if (result?.launch) setLaunch(result.launch);
-      }).catch(() => undefined);
-    }, 5000);
-    const stop = window.setTimeout(() => window.clearInterval(poll), 60000);
+      } catch {
+        // The next check can recover from a temporary failure.
+      } finally {
+        checking = false;
+      }
+    }
+
+    const interval = window.setInterval(() => void refreshStatus(), 5000);
+    const onVisibilityChange = () => void refreshStatus();
+    document.addEventListener("visibilitychange", onVisibilityChange);
     return () => {
       controller.abort();
-      window.clearInterval(poll);
-      window.clearTimeout(stop);
+      window.clearInterval(interval);
+      document.removeEventListener("visibilitychange", onVisibilityChange);
     };
   }, [endpoint, pending]);
 
