@@ -10,7 +10,7 @@ import { collaboratorMatchesUserForRepo } from "@/lib/collaborator-access";
 import { getBaseUrl } from "@/lib/base-url";
 
 // Immutable copies in public/terms from the Mobilut publication commit.
-export const TERMS_VERSION = "28a76c6e";
+export const TERMS_VERSION = "6ab5a841";
 
 type ClientLaunch = {
   state?: string;
