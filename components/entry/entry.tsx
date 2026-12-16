@@ -871,7 +871,7 @@ function StandardEntry({
 
   const headerNode = useMemo(() => templateLocale ? (
     <ContentEntryHeader backHref={backHref} title={title || displayTitle}>
-      <EditorAnnotationAction path={websiteUrl(templateUrl)?.pathname} />
+      <EditorAnnotationAction path={websiteUrl(templateUrl)?.pathname} source={path} />
       {standardActions}
     </ContentEntryHeader>
   ) : (
@@ -884,7 +884,7 @@ function StandardEntry({
       </div>
       {standardActions && <div className="flex shrink-0 items-center gap-x-2">{standardActions}</div>}
     </div>
-  ), [backHref, breadcrumbNode, displayTitle, headerMeta, standardActions, t, templateLocale, templateUrl, title]);
+  ), [backHref, breadcrumbNode, displayTitle, headerMeta, standardActions, t, templateLocale, templateUrl, path, title]);
 
   const articleHeader = useMemo(() => {
     const moreLabel = isPage ? t("Další akce stránky", "More page actions") : t("Další akce článku", "More article actions");
