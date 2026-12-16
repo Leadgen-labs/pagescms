@@ -34,7 +34,8 @@ export function ClientLaunchOffers({ offers, available, tier, onTierChange, chil
     ] },
   ] as const;
 
-  return <fieldset className={styles.plans}>
+  return <>
+    <fieldset className={styles.plans}>
       <legend className="sr-only">{t("Výběr tarifu", "Choose a plan")}</legend>
       {cards.map(card => {
         const offer = offers.find(value => value.tier === card.tier);
@@ -57,7 +58,70 @@ export function ClientLaunchOffers({ offers, available, tier, onTierChange, chil
           {selected && children}
         </section>;
       })}
-    </fieldset>;
+    </fieldset>
+    <ClientLaunchSummary />
+  </>;
+}
+
+function ClientLaunchSummary() {
+  const { language, t } = useLanguage();
+  const items = [
+    [
+      t("Samostatné úpravy", "Self-managed"),
+      t(
+        "V levnějším tarifu si sami upravíte cokoli na webu přes administraci, s pomocí našeho AI bota nebo vlastní AI.",
+        "On the lower-priced plan, you can edit your website in the admin area using our AI assistant or your own AI.",
+      ),
+    ],
+    [
+      t("Web nejde hacknout", "Your website can’t be hacked"),
+      t(
+        "Web je statický a zabezpečený. Díky tomu nejde hacknout. Hosting Cloudflare zároveň brání škodlivým botům v přístupu.",
+        "Your website is static and secure, so it can’t be hacked. Cloudflare hosting also blocks malicious bots.",
+      ),
+    ],
+    [
+      t("Web nespadne", "Your website stays online"),
+      t(
+        "Díky naší technologii může web spadnout jedině při výpadku hostingu Cloudflare. Cloudflare využívá 20 % internetu.",
+        "With our technology, your website can only go down if Cloudflare hosting does. Cloudflare is used by 20% of the internet.",
+      ),
+    ],
+    [
+      t("Úpravy přes AI", "AI updates"),
+      t(
+        "Náš AI bot je v ceně do limitu tarifu a další využití si můžete přikoupit.",
+        "Our AI assistant is included up to your plan’s limit, and you can buy more usage.",
+      ),
+    ],
+    [
+      t("Platba přes platební bránu Stripe", "Pay through Stripe"),
+      t(
+        "Předplatné se automaticky obnovuje, dokud ho nezrušíte.",
+        "Your subscription renews automatically until you cancel it.",
+      ),
+    ],
+    [
+      t("Zrušení předplatného", "Cancel your subscription"),
+      t(
+        "Předplatné zrušíte ve Stripe nebo e-mailem a po konci zaplaceného období web deaktivujeme.",
+        "Cancel via Stripe or email and we’ll deactivate your website at the end of the paid period.",
+      ),
+    ],
+  ];
+
+  return <section className={styles.summary} aria-labelledby="launch-summary-title">
+    <div className={styles.summaryHeader}>
+      <h2 id="launch-summary-title">{t("Mobilut ve zkratce", "Mobilut at a glance")}</h2>
+      <a href={language === "en" ? "https://mobilut.com/en/general-terms-of-service/" : "https://mobilut.com/obchodni-podminky/"} target="_blank" rel="noreferrer">
+        {t("Úplné znění podmínek", "Full terms of service")}
+      </a>
+    </div>
+    <ul className={styles.summaryGrid}>{items.map(([title, description]) => <li key={title}>
+      <h3>{title}</h3>
+      <p>{description}</p>
+    </li>)}</ul>
+  </section>;
 }
 
 function PlanFeatures({ items }: { items: readonly string[] }) {
