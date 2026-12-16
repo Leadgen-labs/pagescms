@@ -1,12 +1,12 @@
 "use client";
 
-import { capture, combine, selectArea, type Mark } from "./annotation-capture";
+import { capture, combine, selectArea, type Mark, type Selection } from "./annotation-capture";
 import { ErrorText } from "@/components/error-text";
 import { UiText } from "@/components/ui-text";
 import { useLanguage } from "@/contexts/language-context";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Popover, PopoverTrigger, PopoverContent } from "@/components/ui/popover";
-import { BarChart3, Check, CircleCheck, MousePointerClick, ExternalLink, Loader2, MessageCircle, Paperclip, Plus, ArrowUp, Square, Ellipsis, Trash2 } from "lucide-react";
+import { Camera, BarChart3, Check, CircleCheck, MousePointerClick, ExternalLink, Loader2, MessageCircle, Paperclip, Plus, ArrowUp, Square, Ellipsis, Trash2 } from "lucide-react";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
@@ -226,6 +226,29 @@ function AnnotationCanvas({api,initial,preview,submit,back,busy}:{api:string;pre
     }).catch(err=>{if(alive)setError(err.message);});
     return ()=>{alive=false;};
   },[api,page,preview]);
+  const frame=useRef<HTMLIFrameElement>(null);
+  async function take(doc:Document,node:Element,rect:Selection) {
+    if(!doc.defaultView?.frameElement?.isConnected)return;
+    const id=++request.current;
+    doc.querySelector("[data-selected-annotation]")?.removeAttribute("data-selected-annotation");
+    node.setAttribute("data-selected-annotation","");
+    const label=node===doc.documentElement ? "" : (node.getAttribute("alt")||node.textContent||"").replace(/\s+/g," ").trim().slice(0,120);
+    const area=node.closest("[data-visual-block]")?.getAttribute("data-visual-block")??node.closest("section")?.querySelector("h1,h2")?.textContent?.slice(0,60);
+    const tag=node.closest("[data-visual-field]")?.getAttribute("data-visual-field")??(node===doc.documentElement ? t("Viditelná část webu","Visible page") : node.tagName.toLowerCase());
+    const view=doc.defaultView!;
+    const geometry=[rect.x,rect.y,rect.width,rect.height,view.innerWidth,view.innerHeight,view.scrollX,view.scrollY].map(Math.round);
+    const url=new URL(doc.baseURI);
+    setPoint([area,tag,label,url.origin+url.pathname,"["+geometry.join(",")+"]"].filter(Boolean).join(" · "));
+    setError(""); setLoading(true); setImage(undefined);
+    try {
+      const data=await capture(doc,rect);
+      if(request.current===id)setImage({type:"image/jpeg",data});
+    } catch {
+      if(request.current===id)setError(t("Snímek se nepodařilo pořídit. Vyberte místo znovu nebo přiložte obrázek.","Capture failed. Select again or attach an image."));
+    } finally {
+      if(request.current===id)setLoading(false);
+    }
+  }
   async function attach(file?:File) {
     if(!file || loading || busy)return;
     setLoading(true);
@@ -239,31 +262,11 @@ function AnnotationCanvas({api,initial,preview,submit,back,busy}:{api:string;pre
       </select>}
     </div>
     {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
-    {html ? <iframe key={page} title={t("Označte místo na webu","Mark the spot on your website")} className="min-h-24 w-full flex-1 rounded-lg border" srcDoc={html} sandbox="allow-same-origin" referrerPolicy="no-referrer" onLoad={event=>{
+    {html ? <iframe ref={frame} key={page} title={t("Označte místo na webu","Mark the spot on your website")} className="min-h-24 w-full flex-1 rounded-lg border" srcDoc={html} sandbox="allow-same-origin" referrerPolicy="no-referrer" onLoad={event=>{
       const doc=event.currentTarget.contentDocument;
       if(!doc)return;
-      selectArea(doc, async (node,rect)=>{
-        if(!doc.defaultView?.frameElement?.isConnected)return;
-        const id=++request.current;
-        doc.querySelector("[data-selected-annotation]")?.removeAttribute("data-selected-annotation");
-        node.setAttribute("data-selected-annotation","");
-        const label=(node.getAttribute("alt")||node.textContent||"").replace(/\s+/g," ").trim().slice(0,120);
-        const area=node.closest("[data-visual-block]")?.getAttribute("data-visual-block")??node.closest("section")?.querySelector("h1,h2")?.textContent?.slice(0,60);
-        const tag=node.closest("[data-visual-field]")?.getAttribute("data-visual-field")??node.tagName.toLowerCase();
-        const view=doc.defaultView!;
-        const geometry=[rect.x,rect.y,rect.width,rect.height,view.innerWidth,view.innerHeight,view.scrollX,view.scrollY].map(Math.round);
-        const url=new URL(doc.baseURI);
-        setPoint([area,tag,label,url.origin+url.pathname,"["+geometry.join(",")+"]"].filter(Boolean).join(" · "));
-        setError(""); setLoading(true); setImage(undefined);
-        try {
-          const data=await capture(doc,rect);
-          if(request.current===id)setImage({type:"image/jpeg",data});
-        } catch {
-          if(request.current===id)setError(t("Snímek se nepodařilo pořídit. Vyberte místo znovu nebo přiložte obrázek.","Capture failed. Select again or attach an image."));
-        } finally {
-          if(request.current===id)setLoading(false);
-        }
-      });
+      selectArea(doc,(node,rect)=>void take(doc,node,rect));
+
     }}/> : <div className="flex-1">{!error && <Loader2 className="animate-spin"/>}</div>}
     <form className="max-h-[42dvh] space-y-2 overflow-auto" onSubmit={async event=>{
       event.preventDefault();
@@ -282,13 +285,18 @@ function AnnotationCanvas({api,initial,preview,submit,back,busy}:{api:string;pre
         <span className="min-w-0 flex-1 truncate">{i+1}. {mark.message}</span>
         <Button type="button" size="sm" variant="ghost" disabled={busy || loading} onClick={()=>setMarks(marks.filter((_,index)=>index!==i))}>{t("Odebrat","Remove")}</Button>
       </div>)}
-      <p className="truncate text-sm font-medium" title={point}>{loading ? t("Zpracovávám snímek…","Processing screenshot…") : point||t("Klikněte na prvek nebo tažením označte výřez.","Click an element or drag to select an area.")}</p>
+      <p className="truncate text-sm font-medium" title={point.split(" · [")[0]}>{loading ? t("Zpracovávám snímek…","Processing screenshot…") : point.split(" · [")[0]||t("Klikněte na prvek nebo tažením označte výřez.","Click an element or drag to select an area.")}</p>
       <Textarea ref={input} value={message} maxLength={7000} className="max-h-24 min-h-14" disabled={busy} onChange={event=>setMessage(event.target.value)} onPaste={event=>{
         const file=event.clipboardData.files[0];if(file){event.preventDefault();void attach(file);}
-      }} placeholder={t("Co zde chcete změnit? Snímek můžete vložit ze schránky.","What should change here? Paste a screenshot if needed.")}/>
+      }} placeholder={t("Co zde chcete změnit?","What should change here?")}/>
       <div className="flex flex-wrap items-center justify-between gap-2">
+        <Button type="button" size="sm" variant="outline" disabled={!html || loading || busy} onClick={()=>{
+          const doc=frame.current?.contentDocument;
+          const view=doc?.defaultView;
+          if(doc && view)void take(doc,doc.documentElement,{x:0,y:0,width:view.innerWidth,height:view.innerHeight});
+        }}><Camera className="size-4"/>{t("Pořídit snímek","Take screenshot")}</Button>
         {image ? <button className="flex items-center gap-2 text-xs" type="button" onClick={()=>setImage(undefined)}><img className="h-16 max-w-32 object-contain" alt={t("Snímek anotace","Annotation screenshot")} src={"data:image/jpeg;base64,"+image.data}/>{t("Odebrat snímek","Remove screenshot")}</button> :
-        <label className="cursor-pointer rounded border px-3 py-2 text-xs focus-within:ring-2">{t("Přiložit snímek","Attach screenshot")}<input type="file" className="sr-only" accept="image/png,image/jpeg,image/webp" onChange={event=>void attach(event.target.files?.[0])}/></label>}
+        <label className="cursor-pointer rounded border px-3 py-2 text-xs focus-within:ring-2">{t("Nahrát obrázek","Upload image")}<input type="file" className="sr-only" accept="image/png,image/jpeg,image/webp" onChange={event=>void attach(event.target.files?.[0])}/></label>}
         {ready && marks.length<5 && <Button type="button" variant="outline" onClick={add}>{t("Přidat další","Add another")}</Button>}
         <Button type="submit" disabled={busy || loading || (!ready && (!marks.length || !!point || !!message.trim()))}>{marks.length ? t("Odeslat připomínky","Send comments") : preview ? t("Odeslat do tohoto chatu","Send to this chat") : t("Odeslat do nového chatu","Send to new chat")}</Button>
       </div>

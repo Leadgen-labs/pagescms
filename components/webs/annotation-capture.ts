@@ -77,6 +77,7 @@ export async function capture(doc:Document, rect:Selection) {
       for (const field of clone.querySelectorAll<HTMLElement>("input,textarea,select,[contenteditable]")) field.style.visibility="hidden";
     },
   });
+  if (rect.width === width && rect.height === height) return encode(shot.getContext("2d")!);
   const portrait = height > width;
   const out = canvas(portrait ? 640 : 1200, portrait ? 1200 : 800);
   const fit = Math.min(out.canvas.width/width, out.canvas.height*0.68/height);
