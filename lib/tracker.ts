@@ -59,4 +59,35 @@ const getVisits = (): RepoVisit[] => {
   }
 }
 
-export { trackVisit, getVisits }
+type WebsiteVisit = { count: number; lastOpened: number };
+type WebsiteVisits = Record<string, WebsiteVisit>;
+
+const websiteVisitsKey = (userId: string) => `cms:website-visits:${userId}`;
+
+function getWebsiteVisits(userId: string): WebsiteVisits {
+  try {
+    const stored = JSON.parse(localStorage.getItem(websiteVisitsKey(userId)) ?? "{}");
+    if (!stored || typeof stored !== "object" || Array.isArray(stored)) return {};
+    return Object.fromEntries(Object.entries(stored).filter(([slug, value]) => {
+      const visit = value as WebsiteVisit | null;
+      return /^[a-z0-9][a-z0-9-]*$/.test(slug) && visit &&
+        Number.isSafeInteger(visit.count) && visit.count > 0 && Number.isFinite(visit.lastOpened);
+    })) as WebsiteVisits;
+  } catch {
+    return {};
+  }
+}
+
+function trackWebsiteVisit(userId: string, slug: string) {
+  try {
+    const visits = getWebsiteVisits(userId);
+    const previous = Object.hasOwn(visits, slug) ? visits[slug] : undefined;
+    visits[slug] = { count: (previous?.count ?? 0) + 1, lastOpened: Date.now() };
+    localStorage.setItem(websiteVisitsKey(userId), JSON.stringify(visits));
+  } catch {
+    // The CMS can be used with browser storage disabled.
+  }
+}
+
+export { trackVisit, getVisits, getWebsiteVisits, trackWebsiteVisit };
+export type { WebsiteVisits };
