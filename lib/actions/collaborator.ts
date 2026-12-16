@@ -15,6 +15,7 @@ import { sendEmail } from "@/lib/mailer";
 import { getBaseUrl } from "@/lib/base-url";
 import { db } from "@/db";
 import { and, eq, sql } from "drizzle-orm";
+import { hasAdminAccess } from "@/lib/admin";
 import { isManagedWebsite } from "@/lib/authz-shared";
 import { collaboratorInviteTable, collaboratorTable, revokedWebsiteTable } from "@/db/schema";
 import { z } from "zod";
@@ -362,16 +363,17 @@ const handleSetCollaboratorLanguage = async (collaboratorId: number, owner: stri
 
 export { handleSetCollaboratorLanguage, handleAddCollaborator, handleRemoveCollaborator, handleResendCollaboratorInvite };
 
-export async function handleSetWebsiteRole(id: number, owner: string, repo: string, value: unknown) {
+export async function handleSetWebsiteRole(id: number, owner: string, repo: string, value: unknown, confirmSelf = false) {
   const role = z.enum(["manager", "editor", "reader"]).parse(value);
   const session = await auth.api.getSession({ headers: await headers() });
   if (!session?.user || !isManagedWebsite(owner, repo)) throw new Error("Unauthorized");
   const { repoAccess } = await requireProjectAccessManager(session.user, owner, repo, true);
+  const allowSelf = hasAdminAccess(session.user) || (confirmSelf === true && role !== "manager");
   const [updated] = await db.update(collaboratorTable).set({ role }).where(and(
     eq(collaboratorTable.id, id), eq(collaboratorTable.repoId, repoAccess.repoId),
     eq(collaboratorTable.ownerId, repoAccess.ownerId),
-    sql`lower(${collaboratorTable.email}) <> lower(${session.user.email})`,
-    sql`${collaboratorTable.userId} is distinct from ${session.user.id}`,
+    allowSelf ? undefined : sql`lower(${collaboratorTable.email}) <> lower(${session.user.email})`,
+    allowSelf ? undefined : sql`${collaboratorTable.userId} is distinct from ${session.user.id}`,
   )).returning({ role: collaboratorTable.role });
   if (!updated) throw new Error("Cannot change this role.");
   return updated.role;

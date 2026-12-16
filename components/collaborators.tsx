@@ -6,6 +6,7 @@ import { UiText } from "@/components/ui-text";
 import { useLanguage } from "@/contexts/language-context";
 import type { Language } from "@/lib/language";
 import Link from "next/link";
+import { publicProjectPath } from "@/lib/project-url";
 import { useUser } from "@/contexts/user-context";
 import { ClientInvitation } from "@/components/client-invitation";
 import { canManageRepoTools, isManagedWebsite } from "@/lib/authz-shared";
@@ -25,7 +26,6 @@ import { Button } from "@/components/ui/button";
 import { SubmitButton } from "@/components/submit-button";
 import {
   Empty,
-  EmptyContent,
   EmptyDescription,
   EmptyHeader,
   EmptyTitle,
@@ -108,8 +108,8 @@ function WebsitePermissions() {
     [t("Přístup přes MCP", "MCP access"), "reader"],
   ] as const;
 
-  return <section className="shrink-0 space-y-2 pb-6" aria-labelledby="role-permissions">
-    <h2 id="role-permissions" className="font-semibold">{t("Oprávnění podle role", "Permissions by role")}</h2>
+  return <section className="min-w-0 space-y-2" aria-labelledby="role-permissions">
+    <h2 id="role-permissions" className="flex min-h-9 items-center font-semibold">{t("Oprávnění podle role", "Permissions by role")}</h2>
     <div className="cms-table">
       <table className="w-full table-fixed text-center text-xs sm:text-sm" aria-labelledby="role-permissions" aria-describedby="mcp-permissions">
         <thead><tr>
@@ -123,7 +123,7 @@ function WebsitePermissions() {
               const allowed = id === "manager" || minimum === "reader" || id === minimum;
               return <td key={id}>
                 {allowed ? <Check aria-hidden className="mx-auto size-4 text-emerald-700 dark:text-emerald-400" />
-                  : <X aria-hidden className="mx-auto size-4 text-muted-foreground" />}
+                  : <X aria-hidden strokeWidth={2.75} className="mx-auto size-4 text-red-600 dark:text-red-400" />}
                 <span className="sr-only">{allowed ? t("Ano", "Yes") : t("Ne", "No")}</span>
               </td>;
             })}
@@ -178,7 +178,7 @@ function InviteCollaboratorsDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogTrigger asChild>
         <Button variant={triggerVariant} size={triggerSize} disabled={disabled}>
-          {triggerLabel || t("Pozvat", "Invite")}
+          {triggerLabel || t("Pozvat uživatele", "Invite user")}
         </Button>
       </DialogTrigger>
       <DialogContent className="max-h-[90dvh] overflow-y-auto">
@@ -237,6 +237,8 @@ export function Collaborators({
 }) {
   const ui = useUi();
   const { t } = useLanguage();
+  const [ownChange, setOwnChange] = useState<{ id: number; role: Collaborator["role"] } | null>(null);
+  const roles = useWebsiteRoles();
   const [savingRole, setSavingRole] = useState<number | null>(null);
   const [savingLanguage, setSavingLanguage] = useState<number | null>(null);
   const { config } = useConfig();
@@ -375,7 +377,6 @@ export function Collaborators({
   };
 
   const headerNode = useMemo(() => {
-    const showInviteAction = !isLoading && !error && collaborators.length > 0;
 
     return (
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -402,39 +403,9 @@ export function Collaborators({
             <TooltipContent><UiText text={"Nápověda"}/></TooltipContent>
           </Tooltip>
         </div>
-        <div className="flex flex-wrap items-center gap-2">
-        {user?.isAdmin && isManagedWebsite(owner, repo) && <ClientInvitation key={owner + "/" + repo} owner={owner} repo={repo} />}
-        {showInviteAction ? (
-          <InviteCollaboratorsDialog
-            owner={owner}
-            repo={repo}
-            state={addCollaboratorState}
-            action={addCollaboratorAction}
-            open={inviteDialogOpen}
-            onOpenChange={setInviteDialogOpen}
-            value={emails}
-            onValueChange={setEmails}
-            disabled={isLoading}
-            triggerVariant="default"
-            triggerSize="default"
-          />
-        ) : null}
-        </div>
       </div>
     );
-  }, [
-    user?.isAdmin,
-    addCollaboratorAction,
-    addCollaboratorState,
-    collaborators.length,
-    displayName,
-    emails,
-    error,
-    inviteDialogOpen,
-    isLoading,
-    owner,
-    repo,
-  ]);
+  }, [displayName]);
 
   useRepoHeader({ header: headerNode, ownsActions: true });
 
@@ -477,6 +448,20 @@ export function Collaborators({
     );
   }
 
+  async function changeRole(id: number, value: Collaborator["role"], own = false) {
+    setSavingRole(id);
+    try {
+      const role = await handleSetWebsiteRole(id, owner, repo, value, own);
+      setCollaborators(old => old.map(c => c.id === id ? { ...c, role } : c));
+      if (own) {
+        window.location.assign(publicProjectPath("/" + owner + "/" + repo + "/main"));
+        return;
+      }
+      toast.success(t("Role byla změněna.", "Role updated."));
+    } catch { toast.error(t("Roli se nepodařilo změnit.", "Could not update role.")); }
+    finally { setSavingRole(null); }
+  }
+
   const collaboratorToRemove =
     pendingRemoveId === null
       ? null
@@ -485,7 +470,47 @@ export function Collaborators({
         ) || null;
 
   return (
-    <div className="h-full flex flex-col gap-4">
+    <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,27rem),1fr))] items-start gap-6 pb-6">
+      {isManagedWebsite(owner, repo) && <WebsitePermissions />}
+      <section className="min-w-0 space-y-2" aria-labelledby="website-users">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 id="website-users" className="font-semibold">{t("Uživatelé", "Users")}</h2>
+        <div className="flex flex-wrap items-center gap-2">
+        {user?.isAdmin && isManagedWebsite(owner, repo) && <ClientInvitation key={owner + "/" + repo} owner={owner} repo={repo} />}
+        {!isLoading && !error ? (
+          <InviteCollaboratorsDialog
+            owner={owner}
+            repo={repo}
+            state={addCollaboratorState}
+            action={addCollaboratorAction}
+            open={inviteDialogOpen}
+            onOpenChange={setInviteDialogOpen}
+            value={emails}
+            onValueChange={setEmails}
+            disabled={isLoading}
+            triggerVariant="default"
+            triggerSize="default"
+          />
+        ) : null}
+        </div>
+      </div>
+      <AlertDialog open={!!ownChange} onOpenChange={open => { if (!open) setOwnChange(null); }}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>{t("Změnit vlastní roli?", "Change your own role?")}</AlertDialogTitle>
+            <AlertDialogDescription>
+              {t("Vaše nová role bude", "Your new role will be")} <strong>{roles.find(r => r.id === ownChange?.role)?.label}</strong>.{" "}
+              {t("Přijdete o správu uživatelů. Roli správce vám může vrátit jiný správce nebo superadmin.", "You will lose access to user management. Another manager or a superadmin can restore your manager role.")}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>{t("Zrušit", "Cancel")}</AlertDialogCancel>
+            <AlertDialogAction onClick={() => ownChange && void changeRole(ownChange.id, ownChange.role, true)}>
+              {t("Změnit vlastní roli", "Change my role")}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
       {isLoading ? (
         loadingSkeleton
       ) : collaborators.length > 0 ? (
@@ -507,19 +532,17 @@ export function Collaborators({
                 </Avatar>
                 <div className="font-medium text-left truncate">
                   {collaborator.email}
+                  {user?.email?.toLowerCase() === collaborator.email.toLowerCase() && <span className="ml-1 text-muted-foreground">{t("(vy)", "(you)")}</span>}
                 </div>
 
                 {isManagedWebsite(owner, repo) && <select aria-label={t("Role pro ", "Role for ") + collaborator.email}
                   className="ml-auto h-9 rounded-md border bg-background px-2 text-xs" value={collaborator.role}
-                  disabled={savingRole !== null || user?.email?.toLowerCase() === collaborator.email.toLowerCase()}
-                  onChange={async event => {
-                    setSavingRole(collaborator.id);
-                    try {
-                      const role = await handleSetWebsiteRole(collaborator.id, owner, repo, event.target.value);
-                      setCollaborators(old => old.map(c => c.id === collaborator.id ? { ...c, role } : c));
-                      toast.success(t("Role byla změněna.", "Role updated."));
-                    } catch { toast.error(t("Roli se nepodařilo změnit.", "Could not update role.")); }
-                    finally { setSavingRole(null); }
+                  disabled={savingRole !== null}
+                  onChange={event => {
+                    const role = event.target.value as Collaborator["role"];
+                    if (user?.email?.toLowerCase() === collaborator.email.toLowerCase() && !user?.isAdmin) {
+                      setOwnChange({ id: collaborator.id, role });
+                    } else void changeRole(collaborator.id, role);
                   }}><RoleOptions /></select>}
                 {canManageRepoTools(user, config) && <select aria-label={t("Jazyk pro", "Language for") + " " + collaborator.email} className="ml-auto h-9 rounded-md border bg-background px-2 text-xs"
                   value={collaborator.language ?? "cs"} disabled={savingLanguage === collaborator.id}
@@ -615,26 +638,10 @@ export function Collaborators({
               <EmptyDescription>
                 <UiText text={"Pozvěte uživatele, kteří mají mít přístup ke správě webu."}/></EmptyDescription>
             </EmptyHeader>
-            <EmptyContent>
-              <InviteCollaboratorsDialog
-                owner={owner}
-                repo={repo}
-                state={addCollaboratorState}
-                action={addCollaboratorAction}
-                open={inviteDialogOpen}
-                onOpenChange={setInviteDialogOpen}
-                value={emails}
-                onValueChange={setEmails}
-                disabled={isLoading}
-                triggerLabel={t("Pozvat uživatele", "Invite user")}
-                triggerVariant="default"
-                triggerSize="default"
-              />
-            </EmptyContent>
           </Empty>
         </div>
       )}
-      {isManagedWebsite(owner, repo) && <WebsitePermissions />}
+      </section>
     </div>
   );
 }

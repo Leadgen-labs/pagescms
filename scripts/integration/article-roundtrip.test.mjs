@@ -904,6 +904,9 @@ test('client invitation requires verified email and explicit consent before webs
       await fits(admin);
     };
     await checkPermissions();
+    const users = admin.getByRole('region', {name:'Uživatelé',exact:true});
+    const tableBox = await permissions.boundingBox();
+    assert.ok(tableBox.x + tableBox.width < (await users.boundingBox()).x);
     await admin.getByRole('button', { name: 'Pozvat klienta' }).click();
     const email = 'client@example.test';
     for (const [name, value] of Object.entries({ email, company: 'Test Company', registration: '12345678', address: 'Praha CZ' })) {
@@ -944,12 +947,19 @@ test('client invitation requires verified email and explicit consent before webs
     await client.setViewportSize({ width: 1280, height: 900 });
     await fits(client);
     await client.goto(origin + '/quality-fixture/pristupy');
-    await client.getByText(email, { exact: true }).first().waitFor();
+    const selfRole = client.getByLabel('Role pro ' + email);
+    await selfRole.waitFor();
+    await client.getByRole('heading', {name:'Uživatelé',exact:true}).waitFor();
+    await client.getByRole('button', {name:'Pozvat uživatele',exact:true}).waitFor();
+    await selfRole.selectOption('reader');
+    await client.getByRole('button',{name:'Zrušit',exact:true}).click();
+    assert.equal(await selfRole.inputValue(),'manager');
     assert.equal(await client.getByRole('button', { name: 'Pozvat klienta' }).count(), 0);
     await admin.goto(origin + '/quality-fixture/pristupy');
     const selectRole = admin.getByLabel('Role pro ' + email);
     await selectRole.waitFor();
     await checkPermissions();
+    assert.ok((await permissions.boundingBox()).y + (await permissions.boundingBox()).height < (await users.boundingBox()).y);
     await fits(admin);
     const api = origin + '/api/' + owner + '/' + repo + '/main';
     const file = api + '/files/' + encodeURIComponent(localizedPaths.en);
@@ -957,7 +967,14 @@ test('client invitation requires verified email and explicit consent before webs
     const edit = { type: 'content', name: 'blog-en', sha: data.sha, content: { ...data.contentObject, title: 'Editorial update' } };
     const send = (url, body) => client.request.post(url, { data: body, headers: { origin } });
     for (const role of ['reader', 'editor']) {
-      await selectRole.selectOption(role);
+      if (role === 'reader') {
+        await selfRole.selectOption('reader');
+        await client.getByRole('button',{name:'Změnit vlastní roli',exact:true}).click();
+        await client.waitForURL(origin + '/quality-fixture');
+      }
+      await admin.reload();
+      await selectRole.waitFor();
+      if (role === 'editor') await selectRole.selectOption(role);
       await admin.waitForFunction(role => document.querySelector('select[aria-label^="Role pro "]')?.value === role && !document.querySelector('select[aria-label^="Role pro "]').disabled, role);
       assert.equal((await db.query('select role from collaborator')).rows[0].role, role);
       const raw = JSON.stringify({ email, owners: [owner] });

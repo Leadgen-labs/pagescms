@@ -23,7 +23,7 @@ export default function Page() {
   }
 
   return (
-    <div className="max-w-screen-sm mx-auto flex-1 flex flex-col h-full">
+    <div className="w-full max-w-[1440px] mx-auto flex-1 flex flex-col">
       <DocumentTitle
         title={formatRepoBranchTitle("Uživatelé a přístupy", config.owner, config.repo, config.branch)}
       />
