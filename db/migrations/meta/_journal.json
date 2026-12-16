@@ -127,6 +127,13 @@
       "when": 1797419585378,
       "tag": "0017_client_invitation_price",
       "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1797429169634,
+      "tag": "0018_client_invitation_billing_country",
+      "breakpoints": true
     }
   ]
 }

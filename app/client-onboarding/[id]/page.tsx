@@ -32,6 +32,7 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
       <p className="font-medium">{en ? "Check company details" : "Zkontrolujte firemní údaje"}</p>
       <address className="mt-2 break-words not-italic">
         <p>{invite.company}</p><p>{invite.address}</p>
+        {invite.billingCountry && <p>{new Intl.DisplayNames([invite.language], { type: "region" }).of(invite.billingCountry)}</p>}
         <p>{en ? "Company ID" : "IČO"} {invite.registration}{invite.vat && <> · {en ? "VAT ID" : "DIČ"} {invite.vat}</>}</p>
         <p>{invite.email}</p>
       </address>
@@ -69,7 +70,7 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
           <div className="mx-auto max-w-6xl p-4 sm:p-6">
             <MobilutLaunch base={base} invitationId={id} termsAccepted={Boolean(invite.acceptedAt)} client={{
               title, preview: preview?.protocol === "https:" ? preview.href : undefined,
-              consent, activated: Boolean(invite.activatedAt),
+              consent, activated: Boolean(invite.activatedAt), billingCountry: invite.billingCountry,
             }} />
           </div>
         </main>

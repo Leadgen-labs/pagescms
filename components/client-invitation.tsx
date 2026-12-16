@@ -64,7 +64,7 @@ export function ClientInvitation({ owner, repo }: { owner: string; repo: string 
             </select>
           </label>
           <fieldset className="grid gap-2 rounded-lg border p-3 text-sm" disabled={Boolean(invite?.acceptedAt)}>
-            <legend className="px-1 font-medium">{t("Měsíční cena · Samostatné úpravy", "Monthly price · Self-managed")}</legend>
+            <legend className="px-1 font-medium">{t("Měsíční cena bez DPH", "Monthly price excluding VAT")}</legend>
             {[
               ["standard", t("Běžná cena · 399 Kč", "Standard price · CZK 399")],
               ["discount", t("Zvýhodněná cena · 299 Kč", "Special price · CZK 299")],

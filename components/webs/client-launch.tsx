@@ -15,7 +15,7 @@ export type DnsDetails = {
   comparison: { type: string; original: string; prepared: string; note: string }[];
 };
 
-export function ClientLaunchOffer({ preview, title, offers, available, tier, onTierChange, children }: {
+export function ClientLaunchOffer({ preview, title, offers, available, tier, onTierChange, children, billingCountry }: {
   preview?: string;
   title: string;
   offers: LaunchOffer[];
@@ -23,6 +23,7 @@ export function ClientLaunchOffer({ preview, title, offers, available, tier, onT
   tier: LaunchTier;
   onTierChange: (tier: LaunchTier) => void;
   children: ReactNode;
+  billingCountry?: string | null;
 }) {
   const { language, t } = useLanguage();
   const money = (minor: number) => new Intl.NumberFormat(language === "cs" ? "cs-CZ" : "en-GB", {
@@ -72,7 +73,10 @@ export function ClientLaunchOffer({ preview, title, offers, available, tier, onT
           </label>
           {offer && <p className={styles.price}>{money(offer.amount)}
             {offer.amount < offer.baseAmount && <del className="ml-2 text-sm font-normal">{money(offer.baseAmount)}</del>}
-            <small>{t("měsíčně", "per month")}</small>
+            <small>{t("měsíčně bez DPH", "per month excluding VAT")}</small>
+          </p>}
+          {offer && billingCountry === "CZ" && <p className="text-sm font-medium">
+            {money(offer.amount + Math.round(offer.amount * 21 / 100))} {t("měsíčně včetně DPH", "per month including VAT")}
           </p>}
           <PlanFeatures items={card.items} />
           {!offer && !selected && <p className={styles.availability}>{t("Není součástí této pozvánky", "Not included in this invitation")}</p>}

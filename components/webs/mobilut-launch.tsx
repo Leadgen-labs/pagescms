@@ -40,7 +40,7 @@ async function request(endpoint: string, input: { op: string; domain?: string; p
 
 export function MobilutLaunch({ base, invitationId, termsAccepted = false, client }: {
   base: string; invitationId?: string; termsAccepted?: boolean;
-  client?: { title: string; preview?: string; consent?: ReactNode; activated?: boolean };
+  client?: { title: string; preview?: string; consent?: ReactNode; activated?: boolean; billingCountry?: string | null };
 }) {
   const endpoint = invitationId ? `/api/client-onboarding/${invitationId}` : `/api${base}/mobilut-launch`;
   const checkoutEnabled = !invitationId || termsAccepted;
@@ -149,6 +149,9 @@ export function MobilutLaunch({ base, invitationId, termsAccepted = false, clien
     domain_unavailable: t("Tato doména už je přiřazená jinému webu.", "That domain is assigned to another website."),
     invalid_domain: t("Zadejte doménu ve tvaru firma.cz.", "Enter a domain such as example.com."),
     price_changed: t("Cena se změnila. Zkontrolujte aktuální cenu před platbou.", "The price changed. Review the current price before paying."),
+    billing_country_required: t("V pozvánce chybí fakturační země. Obraťte se na správce Mobilutu.", "The invitation is missing a billing country. Contact Mobilut support."),
+    billing_country_changed: t("Fakturační země se liší od rozpracované platby. Obraťte se na správce Mobilutu.", "The billing country differs from the open checkout. Contact Mobilut support."),
+    billing_tax_unavailable: t("Platba pro tuto fakturační zemi zatím není k dispozici.", "Payments are currently unavailable for this billing country."),
     domain_changed: t("U rozpracované platby už je jiná doména. Zkontrolujte ji v přehledu.", "An existing checkout uses a different domain. Review it in the overview."),
     payment_processing: t("Stripe platbu ještě vyřizuje. Stránka stav průběžně ověřuje.", "Stripe is processing the payment. This page checks its status automatically."),
     checkout_needs_review: t("Předchozí pokus o platbu musí ověřit správce Mobilutu.", "Mobilut needs to verify the previous payment attempt."),
@@ -207,11 +210,15 @@ export function MobilutLaunch({ base, invitationId, termsAccepted = false, clien
     </section>;
   }
   if (client) {
-    return <ClientLaunchOffer title={client.title} preview={client.preview} offers={launch?.offers ?? []}
+    return <ClientLaunchOffer title={client.title} preview={client.preview} offers={launch?.offers ?? []} billingCountry={client.billingCountry}
       tier={tier} onTierChange={next => { setTier(next); setOpen(false); setChecked(undefined); }} available={Boolean(launch?.canCheckout)}>
       <div className="mt-2 grid gap-3">
         {launch?.test && <p className="text-sm">{t("Testovací platby", "Test payments")}</p>}
         {!termsAccepted && client.consent}
+        {launch?.state === "tax_review" && <p role="status" className="text-sm">{t(
+          "Platba dorazila. Před spuštěním webu ověříme fakturační údaje a DPH.",
+          "Payment was received. We’ll review the billing details and VAT before launching your website.",
+        )}</p>}
         {checkoutButton}{checkoutForm}
         {pending && refresh}
         {unavailable && <p role="status" className="text-sm">{t("Platba kartou pro tento web zatím není dostupná.", "Card payment is not available for this website yet.")}</p>}

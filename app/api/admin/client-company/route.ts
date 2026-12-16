@@ -75,7 +75,7 @@ export async function GET(request: Request) {
       const candidate = "CZ" + ico;
       const status = await vatStatus(candidate, company.name);
       const vat = status === "payer" || status === "identified" || status === "vat_group" ? candidate : "";
-      return Response.json({ name: company.name, ico, address, vat, status });
+      return Response.json({ name: company.name, ico, address, country: "CZ", vat, status });
     }
 
     const q = (params.get("q") ?? "").trim().replace(/\s+/g, " ").slice(0, 80);
