@@ -1028,6 +1028,12 @@ test('client invitation requires verified email and explicit consent and payment
       const saved = await send(file,edit);
       assert.equal(saved.status(), role === 'editor' ? 200 : 403, (await saved.text()).slice(0,200));
     }
+    await client.setViewportSize({ width: 390, height: 860 });
+    await client.getByRole('button', { name: 'Účet a předvolby' }).click();
+    await client.getByRole('button', { name: 'Odhlásit se', exact: true }).click();
+    await client.waitForURL(origin + '/sign-in');
+    await client.goto(origin + '/quality-fixture');
+    await client.waitForURL('**/sign-in?redirect=*');
 
   } catch (error) {
     t.diagnostic(logs().slice(-1600));
