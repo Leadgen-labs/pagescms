@@ -43,8 +43,11 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
       ...input, repo: `${invite.owner}/${invite.repo}`, branch: "main", email: invite.email, admin: false,
     });
     if (input.op === "status" && status === 200 && invite.acceptedAt && isPaidClientLaunch(data.launch)) {
-      const { repoAccess, installation } = await verifyWebsiteInstallation(invite.owner, invite.repo, true);
-      if (repoAccess.repoId !== invite.repoId) throw new Error("Project changed");
+      const project = await verifyWebsiteInstallation(invite.owner, invite.repo, true).catch(() => null);
+      if (!project || project.repoAccess.repoId !== invite.repoId) {
+        return Response.json({ launch: data.launch, accessPending: true }, { headers: { "cache-control": "no-store" } });
+      }
+      const { repoAccess, installation } = project;
       const activated = await db.transaction(async tx => {
         const [updated] = await tx.update(invites).set({ activatedAt: new Date() }).where(and(
           eq(invites.id, id), eq(invites.acceptedBy, user.id), isNull(invites.activatedAt),

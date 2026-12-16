@@ -972,6 +972,7 @@ test('client invitation requires verified email and explicit consent and payment
     await confirmPayment();
     await client.waitForURL(origin + '/quality-fixture/stav-webu');
     await client.getByRole('heading', { name: 'Platba potvrzena' }).waitFor();
+    await client.getByRole('button', { name: 'Uložit doménu', exact: true }).waitFor();
     assert.equal((await db.query('select email from collaborator')).rows[0].email, email);
     assert.ok((await db.query('select terms_version from client_invitation')).rows[0].terms_version);
     await client.goto(origin + '/quality-fixture');
