@@ -94,3 +94,28 @@ test('internal signed lookup reaches its route without Origin while browser muta
  assert.equal(proxy(internalRequest).headers.get('x-middleware-next'),'1');
  assert.equal(proxy(browserRequest).status,403);
 });
+
+for (const language of ['cs', 'en']) {
+  const { InviteEmailTemplate } = load('components/email/invite.tsx');
+  const { CollaboratorAddedEmailTemplate } = load('components/email/collaborator-added.tsx');
+  const props = { language, repoName: 'Demo', email: 'demo@example.com', inviteUrl: 'https://cms.example/client-onboarding/demo', repoUrl: 'https://cms.example/demo' };
+  for (const role of ['manager', 'editor', 'reader']) {
+    test(`MCP banner respects ${role} access in ${language} for new and existing users`, async () => {
+      for (const template of [InviteEmailTemplate, CollaboratorAddedEmailTemplate]) {
+        const html = await render(template({ ...props, role }));
+        assert.ok(html.includes('✨') && html.includes('MCP server'));
+        assert.equal(/pouze ke čtení|read-only/.test(html), role === 'reader');
+        assert.equal(/Napsat botovi|Message the bot/.test(html), role === 'manager');
+        assert.equal(/Zveřejnění|confirm publication/.test(html), role !== 'reader');
+      }
+    });
+  }
+  test(`client invitation keeps onboarding link and launch copy in ${language}`, async () => {
+    const html = await render(InviteEmailTemplate({ ...props, client: true }));
+    assert.ok(html.includes(props.inviteUrl));
+    assert.ok(!html.includes('MCP'));
+    assert.ok(html.replace(/<[^>]+>/g, '').includes(language === 'cs'
+      ? 'připravili jsme pro Vás web Demo v Mobilutu. Přihlaste se tímto e-mailem, zkontrolujte firemní údaje a potvrďte spuštění webu.'
+      : 'confirm the launch of your website.'));
+  });
+}
