@@ -73,13 +73,16 @@ export function MobilutLaunch({ base, invitationId, termsAccepted = false, initi
         setDomain(result?.launch?.domain ?? "");
       }
     }).catch(() => {
-      if (!controller.signal.aborted) setError("load_failed");
+      if (controller.signal.aborted) return;
+      if (invitationId) setUnavailable(true);
+      else setError("load_failed");
     });
     return () => controller.abort();
-  }, [endpoint, termsAccepted, initialPaymentReturn]);
+  }, [endpoint, invitationId, termsAccepted, initialPaymentReturn]);
 
   const verifyingPayment = !adminUrl && checkoutEnabled && paymentReturn && (!launch || launch.state === "checkout");
-  const pending = !adminUrl && checkoutEnabled && (launch?.state === "paid" || launch?.state === "dns" || verifyingPayment);
+  const pending = !adminUrl && (Boolean(invitationId && unavailable) ||
+    (checkoutEnabled && (launch?.state === "paid" || launch?.state === "dns" || verifyingPayment)));
   useEffect(() => {
     if (adminUrl) window.location.replace(adminUrl);
   }, [adminUrl]);
@@ -102,7 +105,13 @@ export function MobilutLaunch({ base, invitationId, termsAccepted = false, initi
         const result = await request(endpoint, { op: "status" }, controller.signal);
         if (controller.signal.aborted) return;
         if (result?.adminUrl) setAdminUrl(result.adminUrl);
-        if (result?.launch) setLaunch(result.launch);
+        if (result?.launch) {
+          setLaunch(result.launch);
+          if (unavailable) {
+            setDomain(result.launch.domain ?? "");
+            setUnavailable(false);
+          }
+        }
       } catch {
         // The next check can recover from a temporary failure.
       } finally {
@@ -118,7 +127,7 @@ export function MobilutLaunch({ base, invitationId, termsAccepted = false, initi
       window.clearInterval(interval);
       document.removeEventListener("visibilitychange", onVisibilityChange);
     };
-  }, [endpoint, pending]);
+  }, [endpoint, pending, unavailable]);
 
   async function submit(input: { op: string; domain?: string; plan?: string }) {
     setBusy(true);
@@ -186,7 +195,13 @@ export function MobilutLaunch({ base, invitationId, termsAccepted = false, initi
     </section>;
   }
   if (statusOnly && !launchInProgress) return null;
-  if (invitationId && unavailable) return <p role="status" className="cms-panel p-5 text-sm">{t("Platba kartou pro tento web zatím není dostupná.", "Card payment is not available for this website yet.")}</p>;
+  if (invitationId && unavailable) return <section className="cms-panel space-y-2 p-5" role="status">
+    <h2 className="text-lg font-semibold">{t("Připravujeme spuštění webu", "Preparing your website launch")}</h2>
+    <p className="text-sm text-muted-foreground">{t(
+      "Jakmile bude vše připravené, můžete tady pokračovat k objednávce.",
+      "Once everything is ready, you can continue with your order here.",
+    )}</p>
+  </section>;
   if (!launch) return error ? <p role="status" className="text-sm text-muted-foreground">{errorMessage}</p>
     : invitationId ? <p role="status" className="cms-panel p-5 text-sm text-muted-foreground">{t("Načítáme údaje ke spuštění webu…", "Loading website launch details…")}</p> : null;
 

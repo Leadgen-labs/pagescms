@@ -13,7 +13,8 @@ import { invitationSiteName } from "@/lib/invitation-site";
 import { getBaseUrl } from "@/lib/base-url";
 import { sendEmail } from "@/lib/mailer";
 import { InviteEmailTemplate } from "@/components/email/invite";
-import { clientSession, TERMS_VERSION } from "@/lib/client-onboarding";
+import { canInviteClient, clientSession, TERMS_VERSION } from "@/lib/client-onboarding";
+import { callWebsBot } from "@/lib/webs/bot";
 import { revalidatePath } from "next/cache";
 
 const details = z.object({
@@ -49,6 +50,11 @@ export async function inviteClient(owner: string, repo: string, previous: string
   const user = await admin(owner, repo);
   const input = details.parse(Object.fromEntries(form));
   const { repoAccess } = await verifyWebsiteInstallation(owner, repo, true);
+  const billing = await callWebsBot("/api/mobilut/orders/cms", {
+    op: "status", repo: repoAccess.ownerLogin + "/" + repoAccess.repoName, branch: "main",
+    email: input.email, admin: false,
+  }).catch(() => null);
+  if (billing?.status !== 200 || !canInviteClient(billing.data.launch)) return { checkoutNotReady: true };
   const site = await invitationSiteName(owner, repo);
   const id = randomUUID();
   const values = {

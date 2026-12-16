@@ -929,6 +929,11 @@ test('client invitation requires verified email and explicit consent and payment
     assert.equal(await admin.locator('input[name=vat]').inputValue(), 'CZ00006947');
     assert.equal(await admin.locator('input[name=company]').inputValue(), 'Test Company');
     assert.equal(await admin.locator('input[name=address]').inputValue(), 'Praha, Česká republika');
+    await admin.locator('input[name=email]').fill('unprepared@example.test');
+    await admin.locator('[role=dialog] button[type=submit]').click();
+    await admin.getByText('Pro tento web a e-mail klienta zatím není připravená platba. Pozvánka nebyla odeslána.', { exact: true }).waitFor();
+    assert.equal((await db.query('select id from client_invitation')).rows.length, 0);
+    assert.equal(await mail(), undefined);
     await admin.locator('input[name=email]').fill(email);
     await fits(admin);
     await admin.setViewportSize({ width: 390, height: 860 });

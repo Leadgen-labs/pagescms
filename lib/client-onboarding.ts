@@ -11,6 +11,24 @@ import { collaboratorMatchesUserForRepo } from "@/lib/collaborator-access";
 // Immutable copies in public/terms from the Mobilut publication commit.
 export const TERMS_VERSION = "28a76c6e";
 
+type ClientLaunch = {
+  state?: string;
+  test?: boolean;
+  adminPilot?: boolean;
+  canCheckout?: boolean;
+};
+
+const paidStates = new Set(["paid", "dns", "active", "past_due", "paused", "suspending", "ended"]);
+
+export function isPaidClientLaunch(launch?: ClientLaunch) {
+  return launch?.test === false && launch.adminPilot === false && paidStates.has(launch.state ?? "");
+}
+
+export function canInviteClient(launch?: ClientLaunch) {
+  return isPaidClientLaunch(launch) ||
+    (launch?.test === false && launch.adminPilot === false && launch.canCheckout === true);
+}
+
 export async function clientSession(id: string) {
   const session = await auth.api.getSession({ headers: await headers() });
   if (!session) redirect("/sign-in?redirect=" + encodeURIComponent("/client-onboarding/" + id));
