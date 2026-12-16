@@ -33,6 +33,7 @@ type Item =
 type OpenRequest = { id: string; kind: string; state_label: string; channel: string; preview_url?: string; annotation_url?: string; annotation_path?: string };
 type Thread = { id: string; thread_id: string; state: string; title: string | null; updated_at?: string };
 type ChatResponse = {
+  screenshots?:string[];
   annotations?: {id:string; title:string; description:string; path:string|null}[];
   threads?: Thread[];
   usage?: { runs: number; estimatedUsd: number } | null;
@@ -64,6 +65,94 @@ async function readChatImage(file: File): Promise<ChatImage> {
   } finally { bitmap.close(); }
 }
 
+type AnnotationSend = {page:string; message:string; image?:ChatImage};
+async function annotationCall(api:string,body:Record<string,unknown>) {
+  const res=await fetch(api,{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(body)});
+  const json=await res.json();
+  if(!res.ok || json.status!=="success") throw Error(json.message || "Náhled se nepodařilo načíst.");
+  return json.data;
+}
+
+function AnnotationCanvas({api,initial,submit,back,busy}:{api:string;initial?:string;submit:(value:AnnotationSend)=>Promise<void>;back:()=>void;busy:boolean}) {
+  const {t}=useLanguage();
+  const [pages,setPages]=useState<string[]>([]);
+  const [page,setPage]=useState("");
+  const [html,setHtml]=useState("");
+  const [error,setError]=useState("");
+  const [point,setPoint]=useState("");
+  const [message,setMessage]=useState("");
+  const [image,setImage]=useState<ChatImage>();
+  const [loading,setLoading]=useState(false);
+  const input=useRef<HTMLTextAreaElement>(null);
+  useEffect(()=>{
+    let alive=true;
+    annotationCall(api,{op:"pages"}).then(data=>{
+      if(!alive)return;
+      const list:string[]=data.pages;
+      if(!list.length) throw Error(t("Tento web nemá stránky dostupné k anotování.","No pages available for annotation."));
+      setPages(list);
+      setPage(list.find(p=>p===initial)??list.find(p=>p.endsWith("/cs/index.json"))??list[0]);
+    }).catch(err=>{if(alive)setError(err.message);});
+    return ()=>{alive=false;};
+  },[api,initial]);
+  useEffect(()=>{
+    if(!page)return;
+    let alive=true;
+    setHtml("");setError("");setPoint("");
+    annotationCall(api,{op:"annotate",page}).then(data=>{if(alive)setHtml(data.html);}).catch(err=>{if(alive)setError(err.message);});
+    return ()=>{alive=false;};
+  },[api,page]);
+  async function attach(file?:File) {
+    if(!file || loading || busy)return;
+    setLoading(true);
+    try{setImage(await readChatImage(file));setError("");}catch(err){setError((err as Error).message);}finally{setLoading(false);}
+  }
+  return <div className="flex min-h-0 flex-1 flex-col gap-2 p-3">
+    <div className="flex items-center gap-2">
+      <Button type="button" size="sm" variant="outline" disabled={busy} onClick={back}>{t("Zpět do chatu","Back to chat")}</Button>
+      <select aria-label={t("Stránka k anotaci","Page to annotate")} className="min-w-0 flex-1 rounded-md border bg-background p-2 text-sm" disabled={busy} value={page} onChange={event=>{setPage(event.target.value);setImage(undefined);}}>
+        {pages.map(p=><option key={p} value={p}>{p.replace("src/content/stranky/","").replace(".json","").replace("/index"," / "+t("Úvod","Home"))}</option>)}
+      </select>
+    </div>
+    {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
+    {html ? <iframe key={page} title={t("Označte místo na webu","Mark the spot on your website")} className="min-h-24 w-full flex-1 rounded-lg border" srcDoc={html} sandbox="allow-same-origin" referrerPolicy="no-referrer" onLoad={event=>{
+      const doc=event.currentTarget.contentDocument;
+      if(!doc)return;
+      const style=doc.createElement("style");
+      style.textContent="body * {cursor:crosshair!important} [data-selected-annotation]{outline:3px solid #087443!important;outline-offset:3px} body :hover:not(:has(:hover)){outline:2px dashed #087443}";
+      doc.head.append(style);
+      doc.addEventListener("click",event=>{
+        event.preventDefault();event.stopPropagation();
+        const node=event.target as Element;
+        if(!node?.tagName)return;
+        doc.querySelector("[data-selected-annotation]")?.removeAttribute("data-selected-annotation");
+        node.setAttribute("data-selected-annotation","");
+        const label=(node.getAttribute("alt")||node.textContent||"").replace(/\s+/g," ").trim().slice(0,120);
+        const area=node.closest("[data-visual-block]")?.getAttribute("data-visual-block")??node.closest("section")?.querySelector("h1,h2")?.textContent?.slice(0,60);
+        const tag=node.closest("[data-visual-field]")?.getAttribute("data-visual-field")??node.tagName.toLowerCase();
+        setPoint([area,tag,label,Math.round(event.pageX)+", "+Math.round(event.pageY)+" px"].filter(Boolean).join(" · "));
+        input.current?.focus({preventScroll:true});
+      },true);
+    }}/> : <div className="flex-1">{!error && <Loader2 className="animate-spin"/>}</div>}
+    <form className="max-h-[42dvh] space-y-2 overflow-auto" onSubmit={async event=>{
+      event.preventDefault();
+      if(!point || !message.trim() || busy || loading)return;
+      try{await submit({page,message:"Anotace · "+message.trim()+"\nOznačené místo · "+point,image});}
+      catch(err){setError((err as Error).message);}
+    }}>
+      <p className="truncate text-sm font-medium" title={point}>{point||t("Klikněte na místo, které chcete změnit.","Click the spot you want to change.")}</p>
+      <Textarea ref={input} value={message} maxLength={7000} className="max-h-24 min-h-14" disabled={busy} onChange={event=>setMessage(event.target.value)} onPaste={event=>{
+        const file=event.clipboardData.files[0];if(file){event.preventDefault();void attach(file);}
+      }} placeholder={t("Co zde chcete změnit? Snímek můžete vložit ze schránky.","What should change here? Paste a screenshot if needed.")}/>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        {image ? <button className="flex items-center gap-2 text-xs" type="button" onClick={()=>setImage(undefined)}><img className="h-10" alt="" src={"data:image/jpeg;base64,"+image.data}/>{t("Odebrat snímek","Remove screenshot")}</button> :
+        <label className="cursor-pointer rounded border px-3 py-2 text-xs focus-within:ring-2">{t("Přiložit snímek","Attach screenshot")}<input type="file" className="sr-only" accept="image/png,image/jpeg,image/webp" onChange={event=>void attach(event.target.files?.[0])}/></label>}
+        <Button type="submit" disabled={!point || !message.trim() || busy || loading}>{t("Odeslat do nového chatu","Send to new chat")}</Button>
+      </div>
+    </form>
+  </div>;
+}
+
 export function BotChat({ inline = false }: { inline?: boolean }) {
   const { t } = useLanguage();
   const { config } = useConfig();
@@ -90,6 +179,9 @@ export function BotChat({ inline = false }: { inline?: boolean }) {
   const [readingImage, setReadingImage] = useState(false);
   const composer = useRef<HTMLTextAreaElement>(null);
   const [seen,setSeen] = useState<Record<string,string>>({});
+  const [screenshots,setScreenshots]=useState<string[]>([]);
+  const [screen,setScreen]=useState<string>();
+  const [canvas,setCanvas]=useState(false);
   const [feedback,setFeedback] = useState<NonNullable<ChatResponse["annotations"]>>([]);
   const fileInput = useRef<HTMLInputElement>(null);
 
@@ -146,6 +238,7 @@ export function BotChat({ inline = false }: { inline?: boolean }) {
       if (data.history) {
         setSecure(true);
         setActive(data.active);
+        setScreenshots(data.screenshots??[]);
         setFeedback(data.annotations ?? []);
         setThreads(data.threads ?? []);
         setUsage(data.usage);
@@ -195,8 +288,8 @@ export function BotChat({ inline = false }: { inline?: boolean }) {
     composer.current?.focus({preventScroll:true});
   }
   useEffect(() => {
-    if (open && !annotations) focusMessage();
-  }, [open, annotations, thread]);
+    if (open && !canvas && !annotations) focusMessage();
+  }, [open, canvas, annotations, thread]);
 
   function selectThread(next: string) {
     focusMessage();
@@ -214,6 +307,7 @@ export function BotChat({ inline = false }: { inline?: boolean }) {
     setText(drafts.current.get(next)?.text ?? "");
     setImage(drafts.current.get(next)?.image);
     setItems([]);
+    setScreenshots([]);setScreen(undefined);
     setFeedback([]);
     setRequests([]);
     setUsage(undefined);
@@ -261,6 +355,7 @@ export function BotChat({ inline = false }: { inline?: boolean }) {
     const openDraft = (event: Event) => {
       const detail = (event as CustomEvent<{text?: string; annotations?: boolean; path?: string; reviewUrl?: string}>).detail;
       if (typeof detail?.text === "string") setText(detail.text);
+      setCanvas(false);
       setAnnotations(detail?.annotations === true);
       setAnnotationPath(detail?.annotations ? normalizeAnnotationPath(detail.path) : undefined);
       setAnnotationReview(detail?.annotations ? annotationReviewUrl(detail.reviewUrl) : undefined);
@@ -304,7 +399,7 @@ export function BotChat({ inline = false }: { inline?: boolean }) {
     <>
       <Button
         type="button"
-        onClick={() => { setAnnotations(false); setOpen(true); }}
+        onClick={() => { setCanvas(false);setAnnotations(false); setOpen(true); }}
         variant="default"
         className={cn("rounded-full bg-primary px-4 font-semibold text-primary-foreground hover:bg-primary/85", inline ? "m-3 h-11 self-end sm:m-6" : "fixed bottom-4 right-4 z-40 h-11 shadow-lg")}
         aria-label={unread ? t(`Chat s botem, ${unread} nových zpráv`, `Chat with the bot, ${unread} new messages`) : t("Chat s botem", "Chat with the bot")}
@@ -314,13 +409,25 @@ export function BotChat({ inline = false }: { inline?: boolean }) {
         {unread > 0 && <span className="ml-1 rounded-full bg-background px-1.5 text-xs font-semibold text-foreground">{unread}</span>}
       </Button>
       <Sheet open={open} onOpenChange={setOpen}>
-        <SheetContent onOpenAutoFocus={event=>{if(composer.current){event.preventDefault();focusMessage();}}} side="right" className={cn("flex w-full flex-col gap-0 overflow-hidden p-0", annotations ? "sm:max-w-lg" : "sm:inset-y-4 sm:right-4 sm:h-auto sm:w-[calc(100%_-_2rem)] sm:max-w-none sm:rounded-xl sm:border lg:w-[max(50vw,36rem)]")}>
-          {annotations ? <>
+        <SheetContent onOpenAutoFocus={event=>{if(composer.current){event.preventDefault();focusMessage();}}} side="right" className={cn("flex w-full flex-col gap-0 overflow-hidden p-0", canvas ? "sm:max-w-none sm:w-[94vw]" : annotations ? "sm:max-w-lg" : "sm:inset-y-4 sm:right-4 sm:h-auto sm:w-[calc(100%_-_2rem)] sm:max-w-none sm:rounded-xl sm:border lg:w-[max(50vw,36rem)]")}>
+          {canvas ? <>
+            <SheetHeader className="border-b px-4 py-2"><SheetTitle>{t("Anotace na webu","Annotate website")}</SheetTitle><SheetDescription className="sr-only">{t("Vyberte stránku a označte místo.","Select a page and mark a spot.")}</SheetDescription></SheetHeader>
+            <AnnotationCanvas api={apiUrl} initial={active?.page} busy={sending} back={()=>{setCanvas(false);setAnnotations(false);}} submit={async value=>{
+              const next=crypto.randomUUID();
+              setSending(true);
+              try{
+                await annotationCall(apiUrl,{op:"send",thread:next,text:value.message,page:value.page,annotation:true,...(value.image?{image:value.image}:{})});
+                selectThread(next);
+                setCanvas(false);setAnnotations(false);
+              } finally{setSending(false);}
+            }}/>
+          </> : annotations ? <>
             <SheetHeader className="border-b p-4">
               <SheetTitle>{t("Anotace k náhledům", "Preview annotations")}</SheetTitle>
               <SheetDescription>{t("V náhledu můžete procházet web a přidávat připomínky.", "Browse the website in the preview and leave feedback.")}</SheetDescription>
             </SheetHeader>
             <div className="space-y-2 overflow-auto p-4" aria-live="polite">
+              {secure && <Button onClick={()=>setCanvas(true)}>{t("Označit místo na webu","Mark a spot on the website")}</Button>}
               {annotationReview && <Button asChild className="w-full justify-between">
                 <a href={annotationReview} target="_blank" rel="noreferrer">
                   {t("Otevřít náhled s anotacemi", "Open preview with annotations")}<ExternalLink aria-hidden />
@@ -356,7 +463,7 @@ export function BotChat({ inline = false }: { inline?: boolean }) {
             <SheetTitle className="sr-only">{t("Chat s botem","Website chat")}</SheetTitle>
             <SheetDescription className="text-xs">{t("Popište úpravu nebo zadejte téma článku. Před zveřejněním návrh schválíte.","Describe a change or an article topic. Review the result before publishing.")}</SheetDescription>
             <a className="mt-1 flex items-center gap-3 rounded-lg bg-primary/30 px-3 py-2 text-sm hover:bg-primary/50" href={reviewUrl ?? "#annotations"} target={reviewUrl ? "_blank" : undefined} rel="noreferrer" onClick={event=>{
-              if (!reviewUrl) {event.preventDefault();setAnnotationPath(undefined);setAnnotationReview(undefined);setAnnotations(true);}
+              if (!reviewUrl) {event.preventDefault();if(secure){if(!readingImage && !sending)setCanvas(true);return;}setAnnotationPath(undefined);setAnnotationReview(undefined);setAnnotations(true);}
             }}>
               <MousePointerClick aria-hidden className="size-5 shrink-0"/>
               <span><strong>{t("Anotace na webu","Annotate website")}</strong><span className="block text-xs">{t("V náhledu označte přesné místo a přidejte komentář se snímkem obrazovky.","Mark the exact spot in the preview and add a comment with a screenshot.")}</span></span>
@@ -408,6 +515,12 @@ export function BotChat({ inline = false }: { inline?: boolean }) {
 
           <div ref={listRef} className="min-h-24 flex-1 overflow-y-auto px-4 py-6 sm:px-7" aria-live="polite">
             <div className="mx-auto max-w-[48rem] space-y-5">
+            {screenshots.map((key,i)=><Button key={key} type="button" size="sm" variant="outline" onClick={async()=>{
+              const expected=thread;
+              try{const response=await annotationCall(apiUrl,{op:"screenshot",thread,value:key});if(threadRef.current===expected)setScreen(response.data);}
+              catch(err){if(threadRef.current===expected)setError((err as Error).message);}
+            }}>{t("Zobrazit snímek","Show screenshot")} {i+1}</Button>)}
+            {screen && <button type="button" onClick={()=>setScreen(undefined)}><img src={"data:image/jpeg;base64,"+screen} alt={t("Snímek anotace","Annotation screenshot")}/></button>}
             {feedback.length>0 && <section className="space-y-2 rounded-lg border p-3 text-sm"><h3 className="font-semibold">{t("Anotace k náhledu","Preview annotations")}</h3>
               {feedback.map(point=><div key={point.id} className="break-words border-t pt-2"><strong>{point.title}</strong> {point.path}<p>{point.description}</p>
                 <Button type="button" size="sm" variant="outline" onClick={()=>{setText(old=>[old,point.title,point.description].filter(Boolean).join("\n").slice(0,8000));focusMessage();}}>{t("Vložit do zadání","Use in message")}</Button></div>)}

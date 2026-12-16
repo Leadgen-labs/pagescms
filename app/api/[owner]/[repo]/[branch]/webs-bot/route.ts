@@ -27,7 +27,7 @@ export async function POST(
     const raw = await request.text();
     if (raw.length > 840000) throw createHttpError("Příloha je příliš velká.", 413);
     const data = JSON.parse(raw || "null");
-    if (!["poll", "send", "action", "available", "pages", "settings", "save", "suggest", "forget"].includes(data?.op)) throw createHttpError("Neplatná operace.", 400);
+    if (!["poll", "send", "action", "available", "pages", "settings", "save", "suggest", "forget", "annotate", "screenshot"].includes(data?.op)) throw createHttpError("Neplatná operace.", 400);
     const permission = data.op === "suggest" || data.op === "available" ? "edit" : "manage";
     const { token } = await getToken(user, params.owner, params.repo, permission);
     if (!token) throw createHttpError("Token not found", 401);
@@ -38,7 +38,8 @@ export async function POST(
       ...(data.op === "suggest" ? { suggestion: data.suggestion } : {}),
       ...(data.op === "forget" ? { conversation: data.conversation } : {}),
       ...(data.op === "send" && data.image ? { image: data.image } : {}),
-      ...(data.op === "send" && data.page ? { page: data.page } : {}),
+      ...(data.op === "send" && data.annotation === true ? {annotation:true} : {}),
+      ...(["send","annotate"].includes(data.op) && data.page ? { page: data.page } : {}),
       ...(typeof data.thread === "string" ? { thread: data.thread } : {}),
       repo: `${params.owner}/${params.repo}`,
       email: user.email,
