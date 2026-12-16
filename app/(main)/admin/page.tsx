@@ -234,7 +234,7 @@ export default async function Page({
                               href={`https://github.com/${user.githubUsername}`}
                               target="_blank"
                               rel="noreferrer"
-                              className="text-primary"
+                              className="text-brand-text"
                             >
                               @{user.githubUsername}
                             </Link>

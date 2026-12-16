@@ -182,7 +182,7 @@ export function MobilutLaunch({ base, invitationId, termsAccepted = false, initi
     <p className="text-sm text-muted-foreground">{t("Připravujeme přístup do administrace.", "We’re preparing access to the admin.")}</p>
   </section>;
   if (verifyingPayment) return <section className="cms-panel px-5 py-10 text-center sm:py-14" aria-labelledby="payment-verification-title">
-    {!paymentWaitElapsed && <LoaderCircle aria-hidden className="mx-auto mb-6 size-24 text-primary motion-safe:animate-spin sm:size-28" />}
+    {!paymentWaitElapsed && <LoaderCircle aria-hidden className="mx-auto mb-6 size-24 text-brand-text motion-safe:animate-spin sm:size-28" />}
     <div role="status" aria-atomic="true">
       <h2 id="payment-verification-title" className="text-2xl font-semibold">
         {paymentWaitElapsed ? t("Platbu ještě ověřujeme", "We’re still verifying your payment") : t("Ověřujeme platbu", "Verifying your payment")}

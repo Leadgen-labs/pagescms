@@ -259,7 +259,7 @@ export function ArticleList({
                   return (
                     <TableRow key={row.templateHref ?? row.path}>
                       <TableCell data-list-field="title" className="cms-list-title">
-                        {href ? <Link href={href} title={row.title} className="cms-list-entry rounded-sm font-medium hover:text-primary hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
+                        {href ? <Link href={href} title={row.title} className="cms-list-entry rounded-sm font-medium hover:text-brand-text hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
                           <span className={cn("size-[7px] shrink-0 rounded-full", STATUS_DOT[row.status])} aria-hidden="true" />
                           <span className="line-clamp-3">{row.title}</span>
                         </Link> : row.title}

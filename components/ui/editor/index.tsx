@@ -1065,7 +1065,7 @@ export function Editor({
               onMouseDown={(event) => event.preventDefault()} onClick={run}
               aria-label={ui(label)} title={ui(label)}
               aria-pressed={"pressed" in action ? action.pressed : "isActive" in action && action.isActive ? action.isActive() : undefined}
-              className="size-9 aria-pressed:bg-primary/10 aria-pressed:text-primary">
+              className="size-9 aria-pressed:bg-primary/10 aria-pressed:text-brand-text">
               <Icon aria-hidden="true" />
             </Button>
           ))}
