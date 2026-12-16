@@ -57,8 +57,7 @@ export function ClientLaunchOffers({ offers, available, tier, onTierChange, chil
           {selected && children}
         </section>;
       })}
-    </fieldset>
-  </div>;
+    </fieldset>;
 }
 
 function PlanFeatures({ items }: { items: readonly string[] }) {
