@@ -42,7 +42,7 @@ export const InviteEmailTemplate = ({ repoName, inviteUrl, locale = "cs", langua
               {client ? (en ? "Review details and accept invitation" : "Zkontrolovat údaje a přijmout pozvánku") : en ? (accessGranted ? "Open the admin" : "Accept invitation and open the admin") : (accessGranted ? "Otevřít administraci" : "Přijmout pozvánku a otevřít administraci")}
             </Button>
           </Section>
-          {client ? <Text style={paragraph}>{en ? "The link is valid for seven days. If the details are incorrect, please contact the Mobilut team before accepting." : "Odkaz platí sedm dní. Pokud údaje nesouhlasí, kontaktujte před potvrzením tým Mobilutu."}</Text> : <>
+          {client ? <Text style={paragraph}>{en ? "The link is valid for seven days." : "Odkaz platí sedm dní."}</Text> : <>
           <Section style={{ backgroundColor: "#f4f2ea", padding: "16px", borderRadius: "10px" }}>
             <Heading as="h2" style={{ margin: "0", fontSize: "16px", lineHeight: "24px" }}>{role === "reader"
               ? en ? "✨ EXPLORE YOUR WEBSITE FROM YOUR AI CHAT" : "✨ PROHLÍŽEJTE SI WEB PŘÍMO ZE SVÉHO AI CHATU"

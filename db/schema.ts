@@ -103,6 +103,7 @@ export const clientInvitationTable = pgTable("client_invitation", {
   acceptedBy: text("accepted_by"),
   acceptedAt: timestamp("accepted_at"),
   termsVersion: text("terms_version"),
+  activatedAt: timestamp("activated_at"),
 });
 
 export const revokedWebsiteTable = pgTable("revoked_website", {

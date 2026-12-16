@@ -113,6 +113,13 @@
       "when": 1797412346126,
       "tag": "0015_website_roles",
       "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "7",
+      "when": 1797415141263,
+      "tag": "0016_client_payment_activation",
+      "breakpoints": true
     }
   ]
 }

@@ -5,7 +5,7 @@ import { z } from "zod";
 import { and, eq, gt, isNull, sql } from "drizzle-orm";
 import { render, toPlainText } from "@react-email/render";
 import { db } from "@/db";
-import { clientInvitationTable as invites, languagePreferenceTable, collaboratorTable } from "@/db/schema";
+import { clientInvitationTable as invites, languagePreferenceTable } from "@/db/schema";
 import { requireAdminSession } from "@/lib/admin";
 import { isManagedWebsite } from "@/lib/authz-shared";
 import { verifyWebsiteInstallation } from "@/lib/project-access";
@@ -13,7 +13,6 @@ import { invitationSiteName } from "@/lib/invitation-site";
 import { getBaseUrl } from "@/lib/base-url";
 import { sendEmail } from "@/lib/mailer";
 import { InviteEmailTemplate } from "@/components/email/invite";
-import { collaboratorMatchesInvite } from "@/lib/collaborator-access";
 import { clientSession, TERMS_VERSION } from "@/lib/client-onboarding";
 import { revalidatePath } from "next/cache";
 
@@ -82,26 +81,10 @@ export async function inviteClient(owner: string, repo: string, previous: string
 export async function acceptClientInvitation(id: string, form: FormData) {
   const { user, invite } = await clientSession(id);
   if (!invite || invite.acceptedAt || form.get("terms") !== TERMS_VERSION) return;
-  const { repoAccess, installation } = await verifyWebsiteInstallation(invite.owner, invite.repo, true);
+  const { repoAccess } = await verifyWebsiteInstallation(invite.owner, invite.repo, true);
   if (repoAccess.repoId !== invite.repoId) throw new Error("Project changed");
-  await db.transaction(async tx => {
-    const updated = await tx.update(invites).set({
-      acceptedAt: new Date(), acceptedBy: user.id, termsVersion: TERMS_VERSION,
-    }).where(and(eq(invites.id, id), isNull(invites.acceptedAt), gt(invites.expiresAt, new Date())))
-      .returning({ id: invites.id });
-    if (!updated.length) return;
-    await tx.insert(collaboratorTable).values({
-      type: repoAccess.ownerType, installationId: installation.id,
-      ownerId: repoAccess.ownerId, repoId: invite.repoId, owner: invite.owner, repo: invite.repo,
-      email: invite.email, userId: user.id, invitedBy: invite.invitedBy,
-    }).onConflictDoNothing();
-    // An existing editor accepting a superadmin's client invitation becomes the site manager.
-    const [manager] = await tx.update(collaboratorTable).set({ role: "manager", userId: user.id }).where(and(
-      collaboratorMatchesInvite(invite.email, invite.owner, invite.repo),
-      eq(collaboratorTable.repoId, invite.repoId),
-      sql`(${collaboratorTable.userId} IS NULL OR ${collaboratorTable.userId} = ${user.id})`,
-    )).returning({ id: collaboratorTable.id });
-    if (!manager) throw new Error("Client identity changed");
-  });
+  await db.update(invites).set({
+    acceptedAt: new Date(), acceptedBy: user.id, termsVersion: TERMS_VERSION,
+  }).where(and(eq(invites.id, id), isNull(invites.acceptedAt), gt(invites.expiresAt, new Date())));
   revalidatePath("/client-onboarding/" + id);
 }

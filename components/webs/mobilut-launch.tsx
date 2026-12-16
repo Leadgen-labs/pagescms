@@ -20,8 +20,8 @@ type Launch = {
   trialUntil: string | null;
 };
 
-async function request(base: string, input: { op: string; domain?: string; plan?: string }, signal?: AbortSignal) {
-  const res = await fetch(`/api${base}/mobilut-launch`, {
+async function request(endpoint: string, input: { op: string; domain?: string; plan?: string }, signal?: AbortSignal) {
+  const res = await fetch(endpoint, {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify(input),
@@ -30,10 +30,13 @@ async function request(base: string, input: { op: string; domain?: string; plan?
   if (res.status === 404 && input.op === "status") return null;
   const data = await res.json();
   if (!res.ok) throw new Error(data.error);
-  return data as { launch?: Launch; url?: string; domain?: string; mode?: "zone" | "cname" };
+  return data as { launch?: Launch; url?: string; adminUrl?: string; domain?: string; mode?: "zone" | "cname" };
 }
 
-export function MobilutLaunch({ base, onboarding = false }: { base: string; onboarding?: boolean }) {
+export function MobilutLaunch({ base, invitationId, termsAccepted = false }: { base: string; invitationId?: string; termsAccepted?: boolean }) {
+  const endpoint = invitationId ? `/api/client-onboarding/${invitationId}` : `/api${base}/mobilut-launch`;
+  const checkoutEnabled = !invitationId || termsAccepted;
+  const [adminUrl, setAdminUrl] = useState<string>();
   const { language, t } = useLanguage();
   const [unavailable, setUnavailable] = useState(false);
   const [launch, setLaunch] = useState<Launch>();
@@ -47,13 +50,15 @@ export function MobilutLaunch({ base, onboarding = false }: { base: string; onbo
   useEffect(() => {
     const controller = new AbortController();
     setUnavailable(false);
+    setAdminUrl(undefined);
     setLaunch(undefined);
     setOpen(false);
     setChecked(undefined);
     setError("");
     setPaymentReturn(new URLSearchParams(window.location.search).get("payment") === "return");
-    void request(base, { op: "status" }, controller.signal).then(result => {
+    void request(endpoint, { op: "status" }, controller.signal).then(result => {
       if (!controller.signal.aborted) {
+        setAdminUrl(result?.adminUrl);
         setUnavailable(!result?.launch);
         setLaunch(result?.launch);
         setDomain(result?.launch?.domain ?? "");
@@ -62,15 +67,17 @@ export function MobilutLaunch({ base, onboarding = false }: { base: string; onbo
       if (!controller.signal.aborted) setError("load_failed");
     });
     return () => controller.abort();
-  }, [base]);
+  }, [endpoint, termsAccepted]);
 
-  const pending = launch?.state === "paid" || launch?.state === "dns" || (paymentReturn && launch?.state === "checkout");
+  const pending = !adminUrl && checkoutEnabled && (launch?.state === "paid" || launch?.state === "dns" || (paymentReturn && launch?.state === "checkout"));
   useEffect(() => {
     if (!pending) return;
     const controller = new AbortController();
     const poll = window.setInterval(() => {
-      void request(base, { op: "status" }, controller.signal).then(result => {
-        if (!controller.signal.aborted && result?.launch) setLaunch(result.launch);
+      void request(endpoint, { op: "status" }, controller.signal).then(result => {
+        if (controller.signal.aborted) return;
+        if (result?.adminUrl) setAdminUrl(result.adminUrl);
+        if (result?.launch) setLaunch(result.launch);
       }).catch(() => undefined);
     }, 5000);
     const stop = window.setTimeout(() => window.clearInterval(poll), 60000);
@@ -79,13 +86,13 @@ export function MobilutLaunch({ base, onboarding = false }: { base: string; onbo
       window.clearInterval(poll);
       window.clearTimeout(stop);
     };
-  }, [base, pending]);
+  }, [endpoint, pending]);
 
   async function submit(input: { op: string; domain?: string; plan?: string }) {
     setBusy(true);
     setError("");
     try {
-      const result = await request(base, input);
+      const result = await request(endpoint, input);
       if (result?.launch) setLaunch(result.launch);
       if (result?.domain && result.mode) setChecked({ domain: result.domain, mode: result.mode });
       if (result?.url) window.location.assign(result.url);
@@ -94,7 +101,7 @@ export function MobilutLaunch({ base, onboarding = false }: { base: string; onbo
       if (code === "payment_processing") setPaymentReturn(true);
       if (["price_changed", "domain_changed", "refresh_required"].includes(code)) {
         setChecked(undefined);
-        const fresh = await request(base, { op: "status" }).catch(() => null);
+        const fresh = await request(endpoint, { op: "status" }).catch(() => null);
         if (fresh?.launch) {
           setLaunch(fresh.launch);
           setDomain(fresh.launch.domain ?? domain);
@@ -121,7 +128,8 @@ export function MobilutLaunch({ base, onboarding = false }: { base: string; onbo
     checkout_needs_review: t("Předchozí pokus o platbu musí ověřit správce Mobilutu.", "Mobilut needs to verify the previous payment attempt."),
   };
   const errorMessage = errors[error] ?? t("Akci se nepodařilo dokončit. Zkuste obnovit přehled.", "The action failed. Refresh the overview and try again.");
-  if (onboarding && unavailable) return <p role="status">{t("Platba kartou pro tento web zatím není dostupná.", "Card payment is not available for this website yet.")}</p>;
+  if (adminUrl) return <Button asChild><a href={adminUrl}>{t("Otevřít administraci", "Open the admin")}</a></Button>;
+  if (invitationId && unavailable) return <p role="status">{t("Platba kartou pro tento web zatím není dostupná.", "Card payment is not available for this website yet.")}</p>;
   if (!launch) return error ? <p role="status" className="text-sm text-muted-foreground">{errorMessage}</p> : null;
 
   const labels: Record<string, string> = {
@@ -157,11 +165,11 @@ export function MobilutLaunch({ base, onboarding = false }: { base: string; onbo
         </p>}
         {launch.deadline && <p className="text-sm">{t("Pozastavení", "Suspension")} {formatInstant(launch.deadline)}</p>}
       </div>
-      {launch.canCheckout && !open &&
+      {checkoutEnabled && launch.canCheckout && !open &&
         <Button className="w-full sm:w-auto" onClick={() => setOpen(true)}>{launch.state === "checkout" ? t("Pokračovat k platbě", "Continue to payment") : t("Spustit web", "Launch website")}</Button>}
-      {launch.canManage && <Button variant="outline" className="w-full sm:w-auto" disabled={busy} onClick={() => void submit({ op: "portal" })}>{t("Spravovat předplatné", "Manage subscription")}</Button>}
+      {!invitationId && launch.canManage && <Button variant="outline" className="w-full sm:w-auto" disabled={busy} onClick={() => void submit({ op: "portal" })}>{t("Spravovat předplatné", "Manage subscription")}</Button>}
     </div>
-    {launch.canCheckout && open && <form className="max-w-xl space-y-3" onSubmit={checkout}>
+    {checkoutEnabled && launch.canCheckout && open && <form className="max-w-xl space-y-3" onSubmit={checkout}>
       {!launch.adminPilot && <div className="space-y-1.5">
         <label htmlFor="mobilut-domain" className="text-sm font-medium">{t("Doména webu", "Website domain")}</label>
         <Input autoFocus id="mobilut-domain" required value={domain} onChange={event => { setDomain(event.target.value); setChecked(undefined); }} autoCapitalize="none" spellCheck={false} inputMode="url" maxLength={253} placeholder={t("firma.cz", "example.com")} disabled={busy || launch.state === "checkout"}/>

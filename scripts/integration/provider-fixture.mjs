@@ -1,5 +1,5 @@
 import { createHash, createHmac } from 'node:crypto';
-import { appendFileSync, readFileSync } from 'node:fs';
+import { appendFileSync, existsSync, readFileSync } from 'node:fs';
 import YAML from 'yaml';
 
 export const owner = 'leadgen-labs-cz';
@@ -279,7 +279,13 @@ export function installProviderFixture({ origin, trace, legacy, pilot }) {
           annotation_path:'/blog/cs/pripadova-studie', annotation_url:'https://review.example.test/review/article#annotations' },
       ], messages: [],
     });
-    if (url.origin === botOrigin && path === '/api/mobilut/orders/cms' && method === 'POST') return error(404, 'No fixture order');
+    if (url.origin === botOrigin && path === '/api/mobilut/orders/cms' && method === 'POST') {
+      const input = JSON.parse(await request.text());
+      if (input.email !== 'client@example.test' || input.admin || input.repo !== owner + '/' + repo) return error(404, 'No fixture order');
+      if (input.op !== 'status') return error(400, 'Fixture accepts status only');
+      const paid = existsSync(trace + '.paid');
+      return Response.json({ launch: { state: paid ? 'paid' : 'checkout', amount: 1490, plan: 'standard', canCheckout: !paid, test: false, adminPilot: false } });
+    }
 
     if (url.origin === botOrigin && path === '/cms/article' && method === 'POST') {
       const body = await request.text();

@@ -75,7 +75,7 @@ async function startCms(t, { admin = false, client = false, legacy = false, pilo
       body: body === undefined ? undefined : JSON.stringify(body) });
   }
   return {
-    origin, request, db, logs: () => logs,
+    origin, request, db, confirmPayment: () => writeFile(trace + ".paid", ""), logs: () => logs,
     events: async () => {
       const entries = await readFile(trace, 'utf8').catch(error => {
         if (error.code === 'ENOENT') return '';
@@ -875,10 +875,10 @@ test('real CMS renders the Statamic interface across desktop and mobile', { time
   }
 });
 
-test('client invitation requires verified email and explicit consent before website access', {
+test('client invitation requires verified email and explicit consent and payment before website access', {
   timeout: 180000, skip: process.env.CMS_TEST_ONBOARDING !== '1',
 }, async t => {
-  const { db, request, origin, events, logs } = await startCms(t, { admin: true, client: true });
+  const { db, request, origin, events, logs, confirmPayment } = await startCms(t, { admin: true, client: true });
   const { chromium } = createRequire(import.meta.url)(process.env.CMS_VISUAL_PLAYWRIGHT || 'playwright');
   const browser = await chromium.launch({ executablePath: process.env.CMS_VISUAL_BROWSER, headless: true });
   t.after(() => browser.close());
@@ -937,6 +937,16 @@ test('client invitation requires verified email and explicit consent before webs
     assert.equal((await db.query('select * from collaborator')).rows.length, 0);
     await consent.check();
     await client.locator('button[type=submit]').click();
+    await client.getByRole('button', { name: 'Pokračovat k platbě' }).waitFor();
+    assert.equal((await db.query('select * from collaborator')).rows.length, 0);
+    assert.equal(await client.getByText('Otevřít administraci').count(), 0);
+    const privateEntry = origin + '/api/' + owner + '/' + repo + '/main/entries/' + encodeURIComponent(localizedPaths.en) + '?name=blog-en';
+    assert.equal((await client.request.get(privateEntry)).status(), 403);
+    await client.goto(origin + '/quality-fixture?payment=return');
+    await client.waitForURL(url + '?payment=return');
+    await client.getByRole('button', { name: 'Pokračovat k platbě' }).waitFor();
+    assert.equal((await db.query('select * from collaborator')).rows.length, 0);
+    await confirmPayment();
     await client.getByText('Otevřít administraci').waitFor();
     assert.equal((await db.query('select email from collaborator')).rows[0].email, email);
     assert.ok((await db.query('select terms_version from client_invitation')).rows[0].terms_version);
