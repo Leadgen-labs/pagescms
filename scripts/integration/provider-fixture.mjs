@@ -293,10 +293,15 @@ export function installProviderFixture({ origin, trace, legacy, pilot }) {
     });
     if (url.origin === botOrigin && path === '/api/mobilut/orders/cms' && method === 'POST') {
       const input = JSON.parse(await request.text());
-      if (input.email !== 'client@example.test' || input.admin || input.repo !== owner + '/' + repo) return error(404, 'No fixture order');
+      if (input.email !== 'client@example.test' || input.repo !== owner + '/' + repo) return error(404, 'No fixture order');
+      if (input.op === 'prepare_invite' && input.admin && input.sandbox === false) {
+        return Response.json({ launch: { state: 'ready', canCheckout: true, test: false, adminPilot: false } });
+      }
+      if (input.admin) return error(404, 'No fixture order');
       if (input.op !== 'status') return error(400, 'Fixture accepts status only');
       const paid = existsSync(trace + '.paid');
-      return Response.json({ launch: { state: paid ? 'paid' : 'checkout', amount: 1490, plan: 'standard', canCheckout: !paid, test: false, adminPilot: false } });
+      return Response.json({ launch: { state: paid ? 'paid' : 'checkout', amount: 1490, plan: 'standard',
+        canCheckout: !paid, canSetDomain: paid, domainAfterPayment: true, test: false, adminPilot: false } });
     }
 
     if (url.origin === botOrigin && path === '/cms/article' && method === 'POST') {

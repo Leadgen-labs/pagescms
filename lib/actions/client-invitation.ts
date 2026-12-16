@@ -13,7 +13,8 @@ import { invitationSiteName } from "@/lib/invitation-site";
 import { getBaseUrl } from "@/lib/base-url";
 import { sendEmail } from "@/lib/mailer";
 import { InviteEmailTemplate } from "@/components/email/invite";
-import { clientSession, TERMS_VERSION } from "@/lib/client-onboarding";
+import { canInviteClient, clientInvitationSandbox, clientSession, TERMS_VERSION } from "@/lib/client-onboarding";
+import { callWebsBot } from "@/lib/webs/bot";
 import { revalidatePath } from "next/cache";
 
 const details = z.object({
@@ -48,7 +49,12 @@ export async function cancelClientInvitation(owner: string, repo: string, id: st
 export async function inviteClient(owner: string, repo: string, previous: string | null, form: FormData) {
   const user = await admin(owner, repo);
   const input = details.parse(Object.fromEntries(form));
-  const { repoAccess } = await verifyWebsiteInstallation(owner, repo, true);
+  const { repoAccess } = await verifyWebsiteInstallation(owner, repo, false);
+  const billing = await callWebsBot("/api/mobilut/orders/cms", {
+    op: "prepare_invite", repo: repoAccess.ownerLogin + "/" + repoAccess.repoName, branch: "main",
+    email: input.email, admin: true, locale: input.language, sandbox: clientInvitationSandbox(),
+  }).catch(() => null);
+  if (billing?.status !== 200 || !canInviteClient(billing.data.launch)) return { checkoutNotReady: true };
   const site = await invitationSiteName(owner, repo);
   const id = randomUUID();
   const values = {
@@ -81,8 +87,6 @@ export async function inviteClient(owner: string, repo: string, previous: string
 export async function acceptClientInvitation(id: string, form: FormData) {
   const { user, invite } = await clientSession(id);
   if (!invite || invite.acceptedAt || form.get("terms") !== TERMS_VERSION) return;
-  const { repoAccess } = await verifyWebsiteInstallation(invite.owner, invite.repo, true);
-  if (repoAccess.repoId !== invite.repoId) throw new Error("Project changed");
   await db.update(invites).set({
     acceptedAt: new Date(), acceptedBy: user.id, termsVersion: TERMS_VERSION,
   }).where(and(eq(invites.id, id), isNull(invites.acceptedAt), gt(invites.expiresAt, new Date())));
