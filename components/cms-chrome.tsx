@@ -3,7 +3,6 @@
 import type { ReactNode } from "react";
 import Link from "next/link";
 import { Moon, PanelLeft, Sun } from "lucide-react";
-import { About } from "@/components/about";
 import { LanguageSwitcher } from "@/components/webs/language-switcher";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { useTheme } from "next-themes";
@@ -46,7 +45,7 @@ export function CmsChrome({ menu, context, section, parentSection, actions, acco
             <Link href="/settings">{t("Nastavení účtu", "Account settings")}</Link>
             {accountTools}
           </div>
-          <div className="mt-1 flex items-center justify-between border-t pt-2"><LanguageSwitcher /><About /></div>
+          <div className="mt-1 border-t pt-2"><LanguageSwitcher /></div>
         </PopoverContent>
       </Popover>}
     </div>
