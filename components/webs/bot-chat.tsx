@@ -1,5 +1,6 @@
 "use client";
 
+import { capture, combine, selectArea, type Mark } from "./annotation-capture";
 import { ErrorText } from "@/components/error-text";
 import { UiText } from "@/components/ui-text";
 import { useLanguage } from "@/contexts/language-context";
@@ -28,7 +29,7 @@ type BotMessage = {
   at: string;
 };
 type Item =
-  | { kind: "client"; key: string; text: string; at: string }
+  | { kind: "client"; screenshot?: string; key: string; text: string; at: string }
   | ({ kind: "bot"; key: string; used?: boolean } & BotMessage)
   | { kind: "note"; key: string; text: string; at: string };
 function PreviewDecision({ item, onAction, onFeedback, onPreview }: {
@@ -120,6 +121,69 @@ async function annotationCall(api:string,body:Record<string,unknown>) {
   return json.data;
 }
 
+function ChatScreenshot({api,thread,value,text,preview,page}:{api:string;thread:string;value:string;text:string;preview?:string;page?:string}) {
+  const {t}=useLanguage();
+  const [data,setData]=useState("");
+  const [large,setLarge]=useState(false);
+  const [after,setAfter]=useState("");
+  useEffect(()=>{
+    setAfter("");
+    if(!preview || !page)return;
+    const regions=Array.from(text.matchAll(/^Označené místo · .* · \[([0-9,]+)\]$/gm),match=>match[1].split(",").map(Number));
+    if(!regions.length || regions.length>6)return;
+    let alive=true;
+    const frame=document.createElement("iframe");
+    frame.sandbox.add("allow-same-origin");
+    frame.referrerPolicy="no-referrer";
+    frame.setAttribute("aria-hidden","true");
+    frame.style.cssText="position:fixed;left:-10000px;top:0;pointer-events:none;border:0";
+    async function compare(){
+      const result=await annotationCall(api,{op:"annotate",page,thread,value:preview});
+      if(!alive || result.preview!==preview)return;
+      const shots:Mark[]=[];
+      for(const coords of regions){
+        const [x,y,width,height,vw,vh,sx,sy]=coords;
+        if(!alive || coords.length!==8 || !width || !height || !vw || !vh || vw>4096 || vh>4096 ||
+          x+width>vw+1 || y+height>vh+1 || sx>100000 || sy>100000)return;
+        frame.width=String(vw);frame.height=String(vh);
+        if(!frame.isConnected){
+          const loaded=new Promise<void>(resolve=>{frame.onload=()=>resolve();});
+          frame.srcdoc=result.html;
+          document.body.append(frame);
+          await loaded;
+        }
+        if(!alive)return;
+        const doc=frame.contentDocument!;
+        doc.defaultView!.scrollTo({left:sx,top:sy,behavior:"instant"});
+        await doc.fonts.ready;
+        await new Promise(resolve=>requestAnimationFrame(resolve));
+        if(!alive)return;
+        const image=await capture(doc,{x,y,width,height});
+        shots.push({point:"",message:"",image});
+      }
+      const updated=await combine(shots);
+      if(alive && updated)setAfter(updated);
+    }
+    void compare().catch(()=>{if(alive)setAfter("error");}).finally(()=>frame.remove());
+    return ()=>{alive=false;frame.remove();};
+  },[api,page,preview,text,thread]);
+  useEffect(()=>{
+    let alive=true;
+    annotationCall(api,{op:"screenshot",thread,value}).then(result=>{if(alive)setData(result.data);}).catch(()=>{if(alive)setData("error");});
+    return ()=>{alive=false;};
+  },[api,thread,value]);
+  if(!data)return null;
+  if(data==="error")return <p>{t("Snímek není dostupný.","Screenshot unavailable.")}</p>;
+  return <button type="button" className="mt-2 block text-left text-xs" aria-expanded={large} onClick={()=>setLarge(!large)}>
+    {after && t("Původní místo","Original area")}
+    <img alt={t("Snímek anotace","Annotation screenshot")} className={large?"w-full":"max-h-36 rounded border"} src={"data:image/jpeg;base64,"+data}/>
+    {after==="error" ? t("Porovnání není dostupné.","Comparison unavailable.") : after && <>
+      {t("Stejné místo v novém náhledu","Same area in the latest preview")}
+      <img alt={t("Po úpravě","After edit")} className={large?"w-full":"max-h-36 rounded border"} src={"data:image/jpeg;base64,"+after}/>
+    </>}
+  </button>;
+}
+
 type PreviewTarget={thread:string;page:string;value:string};
 function AnnotationCanvas({api,initial,preview,submit,back,busy}:{api:string;preview?:PreviewTarget;initial?:string;submit:(value:AnnotationSend)=>Promise<void>;back:()=>void;busy:boolean}) {
   const {t}=useLanguage();
@@ -131,7 +195,15 @@ function AnnotationCanvas({api,initial,preview,submit,back,busy}:{api:string;pre
   const [message,setMessage]=useState("");
   const [image,setImage]=useState<ChatImage>();
   const [loading,setLoading]=useState(false);
+  const [marks,setMarks]=useState<Mark[]>([]);
+  const request = useRef(0);
   const input=useRef<HTMLTextAreaElement>(null);
+  const current = ():Mark => ({point, message:message.trim(), image:image?.data});
+  const ready = Boolean(point && message.trim() && !busy && !loading);
+  const add = () => {
+    setMarks([...marks,current()]);
+    setPoint(""); setMessage(""); setImage(undefined);
+  };
   useEffect(()=>{
     let alive=true;
     if(preview){setPage(preview.page);setPages([preview.page]);return;}
@@ -140,14 +212,14 @@ function AnnotationCanvas({api,initial,preview,submit,back,busy}:{api:string;pre
       const list:string[]=data.pages;
       if(!list.length) throw Error(t("Tento web nemá stránky dostupné k anotování.","No pages available for annotation."));
       setPages(list);
-      setPage(list.find(p=>p===initial)??list.find(p=>p.endsWith("/cs/index.json"))??list[0]);
+      setPage(list.find(p=>p===initial)??list.find(p=>initial && initial!=="/" && p.endsWith("/"+initial.replace(/^\/|\/$/g,"")+".json"))??list.find(p=>p.endsWith("/cs/index.json"))??list[0]);
     }).catch(err=>{if(alive)setError(err.message);});
     return ()=>{alive=false;};
   },[api,initial,preview]);
   useEffect(()=>{
     if(!page)return;
     let alive=true;
-    setHtml("");setError("");setPoint("");
+    request.current++; setHtml("");setError("");setPoint("");setLoading(false);
     annotationCall(api,{op:"annotate",page,...preview}).then(data=>{
       if(preview && data.preview!==preview.value) throw Error(t("Náhled už není aktuální.","Preview is no longer current."));
       if(alive)setHtml(data.html);
@@ -162,7 +234,7 @@ function AnnotationCanvas({api,initial,preview,submit,back,busy}:{api:string;pre
   return <div className="flex min-h-0 flex-1 flex-col gap-2 p-3">
     <div className="flex items-center gap-2">
       <Button type="button" size="sm" variant="outline" disabled={busy} onClick={back}>{t("Zpět do chatu","Back to chat")}</Button>
-      {preview ? <p className="text-sm font-medium">{t("Náhled úpravy","Change preview")}</p> : <select aria-label={t("Stránka k anotaci","Page to annotate")} className="min-w-0 flex-1 rounded-md border bg-background p-2 text-sm" disabled={busy} value={page} onChange={event=>{setPage(event.target.value);setImage(undefined);}}>
+      {preview ? <p className="text-sm font-medium">{t("Náhled úpravy","Change preview")}</p> : <select aria-label={t("Stránka k anotaci","Page to annotate")} className="min-w-0 flex-1 rounded-md border bg-background p-2 text-sm" disabled={busy || loading || marks.length>0 || !!message.trim()} value={page} onChange={event=>{setPage(event.target.value);setImage(undefined);}}>
         {pages.map(p=><option key={p} value={p}>{p.replace("src/content/stranky/","").replace(".json","").replace("/index"," / "+t("Úvod","Home"))}</option>)}
       </select>}
     </div>
@@ -170,36 +242,55 @@ function AnnotationCanvas({api,initial,preview,submit,back,busy}:{api:string;pre
     {html ? <iframe key={page} title={t("Označte místo na webu","Mark the spot on your website")} className="min-h-24 w-full flex-1 rounded-lg border" srcDoc={html} sandbox="allow-same-origin" referrerPolicy="no-referrer" onLoad={event=>{
       const doc=event.currentTarget.contentDocument;
       if(!doc)return;
-      const style=doc.createElement("style");
-      style.textContent="body * {cursor:crosshair!important} [data-selected-annotation]{outline:3px solid #087443!important;outline-offset:3px} body :hover:not(:has(:hover)){outline:2px dashed #087443}";
-      doc.head.append(style);
-      doc.addEventListener("click",event=>{
-        event.preventDefault();event.stopPropagation();
-        const node=event.target as Element;
-        if(!node?.tagName)return;
+      selectArea(doc, async (node,rect)=>{
+        if(!doc.defaultView?.frameElement?.isConnected)return;
+        const id=++request.current;
         doc.querySelector("[data-selected-annotation]")?.removeAttribute("data-selected-annotation");
         node.setAttribute("data-selected-annotation","");
         const label=(node.getAttribute("alt")||node.textContent||"").replace(/\s+/g," ").trim().slice(0,120);
         const area=node.closest("[data-visual-block]")?.getAttribute("data-visual-block")??node.closest("section")?.querySelector("h1,h2")?.textContent?.slice(0,60);
         const tag=node.closest("[data-visual-field]")?.getAttribute("data-visual-field")??node.tagName.toLowerCase();
-        setPoint([area,tag,label,Math.round(event.pageX)+", "+Math.round(event.pageY)+" px"].filter(Boolean).join(" · "));
-        input.current?.focus({preventScroll:true});
-      },true);
+        const view=doc.defaultView!;
+        const geometry=[rect.x,rect.y,rect.width,rect.height,view.innerWidth,view.innerHeight,view.scrollX,view.scrollY].map(Math.round);
+        const url=new URL(doc.baseURI);
+        setPoint([area,tag,label,url.origin+url.pathname,"["+geometry.join(",")+"]"].filter(Boolean).join(" · "));
+        setError(""); setLoading(true); setImage(undefined);
+        try {
+          const data=await capture(doc,rect);
+          if(request.current===id)setImage({type:"image/jpeg",data});
+        } catch {
+          if(request.current===id)setError(t("Snímek se nepodařilo pořídit. Vyberte místo znovu nebo přiložte obrázek.","Capture failed. Select again or attach an image."));
+        } finally {
+          if(request.current===id)setLoading(false);
+        }
+      });
     }}/> : <div className="flex-1">{!error && <Loader2 className="animate-spin"/>}</div>}
     <form className="max-h-[42dvh] space-y-2 overflow-auto" onSubmit={async event=>{
       event.preventDefault();
-      if(!point || !message.trim() || busy || loading)return;
-      try{await submit({page,message:"Anotace · "+message.trim()+"\nOznačené místo · "+point,image});}
-      catch(err){setError((err as Error).message);}
+      if(busy || loading || (!ready && (!marks.length || point || message.trim())))return;
+      setLoading(true);
+      try {
+        const batch=ready ? [...marks,current()] : marks;
+        const text=batch.map((mark,i)=>"Anotace "+(i+1)+" · "+mark.message+"\nOznačené místo · "+mark.point).join("\n\n");
+        if(text.length>8000)throw Error(t("Zkraťte prosím připomínky na 8 000 znaků.","Shorten the comments to 8,000 characters."));
+        const data=await combine(batch);
+        await submit({page,message:text,image:data?{type:"image/jpeg",data}:undefined});
+      } catch(err){setError((err as Error).message);}
+      finally{setLoading(false);}
     }}>
-      <p className="truncate text-sm font-medium" title={point}>{point||t("Klikněte na místo, které chcete změnit.","Click the spot you want to change.")}</p>
+      {marks.map((mark,i)=><div key={i} className="flex items-center gap-2 text-sm">
+        <span className="min-w-0 flex-1 truncate">{i+1}. {mark.message}</span>
+        <Button type="button" size="sm" variant="ghost" disabled={busy || loading} onClick={()=>setMarks(marks.filter((_,index)=>index!==i))}>{t("Odebrat","Remove")}</Button>
+      </div>)}
+      <p className="truncate text-sm font-medium" title={point}>{loading ? t("Zpracovávám snímek…","Processing screenshot…") : point||t("Klikněte na prvek nebo tažením označte výřez.","Click an element or drag to select an area.")}</p>
       <Textarea ref={input} value={message} maxLength={7000} className="max-h-24 min-h-14" disabled={busy} onChange={event=>setMessage(event.target.value)} onPaste={event=>{
         const file=event.clipboardData.files[0];if(file){event.preventDefault();void attach(file);}
       }} placeholder={t("Co zde chcete změnit? Snímek můžete vložit ze schránky.","What should change here? Paste a screenshot if needed.")}/>
       <div className="flex flex-wrap items-center justify-between gap-2">
-        {image ? <button className="flex items-center gap-2 text-xs" type="button" onClick={()=>setImage(undefined)}><img className="h-10" alt="" src={"data:image/jpeg;base64,"+image.data}/>{t("Odebrat snímek","Remove screenshot")}</button> :
+        {image ? <button className="flex items-center gap-2 text-xs" type="button" onClick={()=>setImage(undefined)}><img className="h-16 max-w-32 object-contain" alt={t("Snímek anotace","Annotation screenshot")} src={"data:image/jpeg;base64,"+image.data}/>{t("Odebrat snímek","Remove screenshot")}</button> :
         <label className="cursor-pointer rounded border px-3 py-2 text-xs focus-within:ring-2">{t("Přiložit snímek","Attach screenshot")}<input type="file" className="sr-only" accept="image/png,image/jpeg,image/webp" onChange={event=>void attach(event.target.files?.[0])}/></label>}
-        <Button type="submit" disabled={!point || !message.trim() || busy || loading}>{preview ? t("Odeslat do tohoto chatu","Send to this chat") : t("Odeslat do nového chatu","Send to new chat")}</Button>
+        {ready && marks.length<5 && <Button type="button" variant="outline" onClick={add}>{t("Přidat další","Add another")}</Button>}
+        <Button type="submit" disabled={busy || loading || (!ready && (!marks.length || !!point || !!message.trim()))}>{marks.length ? t("Odeslat připomínky","Send comments") : preview ? t("Odeslat do tohoto chatu","Send to this chat") : t("Odeslat do nového chatu","Send to new chat")}</Button>
       </div>
     </form>
   </div>;
@@ -481,6 +572,7 @@ export function BotChat({ inline = false }: { inline?: boolean }) {
     return {writing,running,done,ready,fresh,rank:running ? 2 : fresh ? 0 : 1};
   }
   const sorted = cards.map(chat=>({chat,...cardStatus(chat)})).sort((a,b)=>a.rank-b.rank);
+  const lastAnnotation = items.findLast(item=>item.kind==="client" && item.screenshot);
   const review = requests.find(r=>r.id===threads.find(item=>item.thread_id===thread)?.id);
   const openPreview=active?.state==="preview" && active.previewKey && active.page ? ()=>{
     if(sending || readingImage)return;
@@ -514,7 +606,7 @@ export function BotChat({ inline = false }: { inline?: boolean }) {
         <SheetContent onOpenAutoFocus={event=>{if(composer.current){event.preventDefault();focusMessage();}}} side="right" className={cn("flex w-full flex-col gap-0 overflow-hidden p-0", canvas ? "sm:max-w-none sm:w-[94vw]" : annotations ? "sm:max-w-lg" : "sm:inset-y-4 sm:right-4 sm:h-auto sm:w-[calc(100%_-_2rem)] sm:max-w-none sm:rounded-xl sm:border lg:w-[max(50vw,36rem)]")}>
           {canvas ? <>
             <SheetHeader className="border-b px-4 py-2"><SheetTitle>{t("Anotace na webu","Annotate website")}</SheetTitle><SheetDescription className="sr-only">{t("Vyberte stránku a označte místo.","Select a page and mark a spot.")}</SheetDescription></SheetHeader>
-            <AnnotationCanvas api={apiUrl} preview={previewTarget} initial={active?.page} busy={sending} back={()=>{setCanvas(false);setPreviewTarget(undefined);setAnnotations(false);}} submit={async value=>{
+            <AnnotationCanvas api={apiUrl} preview={previewTarget} initial={annotationPath || active?.page} busy={sending} back={()=>{setCanvas(false);setPreviewTarget(undefined);setAnnotations(false);}} submit={async value=>{
               const next=previewTarget?.thread ?? crypto.randomUUID();
               setSending(true);
               try{
@@ -537,7 +629,7 @@ export function BotChat({ inline = false }: { inline?: boolean }) {
               </Button>}
               {!annotationReview && (error ? <p role="alert" className="text-sm text-destructive">{error}</p> : available === null ? (
                 <p className="text-sm text-muted-foreground">{t("Načítají se náhledy…", "Loading previews…")}</p>
-              ) : !annotationRequests.length && (
+              ) : !annotationRequests.length && !secure && (
                 <div className="space-y-2">
                   {threads.filter(chat=>chat.state==="preview" && chat.thread_id!==thread).map(chat=><Button className="w-full justify-start truncate" variant="outline" key={chat.id} onClick={()=>{selectThread(chat.thread_id);}}>{chat.title || t("Náhled","Preview")}</Button>)}
                   <p className="text-sm text-muted-foreground">{canApprove === false
@@ -618,7 +710,7 @@ export function BotChat({ inline = false }: { inline?: boolean }) {
 
           <div ref={listRef} className="min-h-24 flex-1 overflow-y-auto px-4 py-6 sm:px-7" aria-live="polite">
             <div className="mx-auto max-w-[48rem] space-y-5">
-            {screenshots.map((key,i)=><Button key={key} type="button" size="sm" variant="outline" onClick={async()=>{
+            {screenshots.filter(key=>!items.some(item=>item.kind==="client" && item.screenshot===key)).map((key,i)=><Button key={key} type="button" size="sm" variant="outline" onClick={async()=>{
               const expected=thread;
               try{const response=await annotationCall(apiUrl,{op:"screenshot",thread,value:key});if(threadRef.current===expected)setScreen(response.data);}
               catch(err){if(threadRef.current===expected)setError((err as Error).message);}
@@ -628,7 +720,10 @@ export function BotChat({ inline = false }: { inline?: boolean }) {
             {items.map((item) =>
               item.kind === "client" ? (
                 <div key={item.key} className="ml-auto w-fit max-w-[88%] whitespace-pre-wrap break-words rounded-2xl bg-muted px-4 py-2.5 text-sm leading-relaxed">
-                  {item.text}
+                  {item.screenshot ? item.text.replace(/^Označené místo · .* · \[[0-9,]+\]$/gm,"").trim() : item.text}
+                  {item.screenshot && <ChatScreenshot key={item.screenshot} api={apiUrl} thread={thread} value={item.screenshot}
+                    text={item.text} page={active?.page} preview={item===lastAnnotation && active?.state==="preview" ? active.previewKey : undefined}/>}
+                  {item.screenshot && item===lastAnnotation && openPreview && <Button variant="outline" type="button" size="sm" onClick={openPreview}>{t("Připomínkovat znovu","Review again")}</Button>}
                 </div>
               ) : item.kind === "note" ? (
                 <p key={item.key} className="text-center text-xs text-muted-foreground">
