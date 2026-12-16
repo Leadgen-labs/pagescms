@@ -10,3 +10,23 @@ test('summary counts affected websites once and aggregates periods separately',(
 test('missing or invalid cost is unknown instead of a misleading zero',()=>{assert.equal(dashboardSummary([{...sites[0],aiSpendMonthUsd:undefined}],[]).spend,null);assert.equal(dashboardSummary([{...sites[0],aiSpendMonthUsd:NaN}],[]).spend,null);assert.equal(dashboardSummary([],[]).spend,null);assert.equal(dashboardSummary([{...sites[0],aiSpendMonthUsd:0}],[]).spend,0);});
 test('alerts group by site, retain error priority and remove duplicates',()=>{const groups=groupWebsiteAlerts([...alerts,alerts[0],{slug:'alpha',name:'Alpha',level:'warning',text:'Draft'}]);assert.equal(groups.length,2);assert.equal(groups[0].slug,'kesek');assert.equal(groups[0].level,'error');assert.equal(groups[0].alerts.length,2);});
 test('search ignores accents, supports domain and combines with filters',()=>{assert.equal(filterDashboardSites(sites,alerts,' KESEK ','all','cs')[0].name,'Kešek');assert.equal(filterDashboardSites(sites,alerts,'.cz','all','en').length,1);assert.equal(filterDashboardSites(sites,alerts,'kesek','draft','cs').length,0);assert.equal(filterDashboardSites(sites,alerts,'','attention','cs').length,1);assert.equal(filterDashboardSites(sites,alerts,'','all','en')[0].slug,'kesek');assert.equal(sites[0].slug,'kesek');});
+
+test('portfolio ranks by CMS opens, recency, then enquiries', () => {
+  const projects = [
+    ...sites,
+    { ...sites[1], slug: 'beta', name: 'Beta', leads: { last30: 9 } },
+    { ...sites[1], slug: 'gamma', name: 'Gamma' },
+    { ...sites[1], slug: 'delta', name: 'Delta' },
+  ];
+  const visits = {
+    alpha: { count: 3, lastOpened: 1 },
+    gamma: { count: 2, lastOpened: 3 },
+    delta: { count: 2, lastOpened: 2 },
+  };
+  assert.deepEqual(filterDashboardSites(projects, alerts, '', 'all', 'cs', visits).map(site => site.slug),
+    ['alpha', 'gamma', 'delta', 'beta', 'kesek']);
+  assert.deepEqual(filterDashboardSites(projects, alerts, '', 'all', 'cs').map(site => site.slug),
+    ['beta', 'kesek', 'alpha', 'delta', 'gamma']);
+  assert.deepEqual(filterDashboardSites(projects, [...alerts, { slug: 'alpha', level: 'warning' }], '', 'attention', 'cs', visits).map(site => site.slug),
+    ['kesek', 'alpha']);
+});
