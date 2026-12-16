@@ -915,8 +915,9 @@ test('client invitation requires verified email and explicit consent and payment
     await overview.close();
     await admin.getByRole('button', { name: 'Pozvat klienta' }).click();
     const email = 'client@example.test';
-    const companySearch = admin.getByRole('searchbox', { name: 'Vyhledat firmu podle názvu nebo IČO' });
+    const companySearch = admin.getByRole('searchbox', { name: 'Název firmy nebo IČO' });
     await companySearch.fill('Test Comp');
+    await admin.getByRole('button', { name: 'Test Company Two · 04458206 · Brno' }).waitFor();
     await admin.getByRole('button', { name: 'Test Company · 00006947 · Praha' }).waitFor();
     await companySearch.fill('00006947');
     await admin.getByRole('button', { name: 'Test Company · 00006947 · Praha' }).click();

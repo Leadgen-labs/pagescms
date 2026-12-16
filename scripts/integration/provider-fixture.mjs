@@ -139,14 +139,17 @@ export function installProviderFixture({ origin, trace, legacy, pilot }) {
     const method = request.method;
     const path = decodeURIComponent(url.pathname);
     if (process.env.CMS_TEST_CLIENT === '1') {
-      if (url.origin === "https://mobilut.com" && path === "/api/company-suggest") {
-        return Response.json({ companies: [{ ico: "00006947", name: "Test Company", city: "Praha" }] });
+      if (url.origin === "https://virtalist.com" && path === "/api/company-suggest") {
+        if (url.searchParams.get("locale") !== "cs-CZ") return error(400, "Incorrect locale");
+        const match = { ico: "00006947", name: "Test Company", city: "Praha" };
+        const alternate = { ico: "04458206", name: "Test Company Two", city: "Brno" };
+        return Response.json({ companies: url.searchParams.get("q") === "Test Comp" ? [match, alternate] : [match] });
       }
-      if (url.origin === "https://ares.gov.cz" && path === "/ekonomicke-subjekty-v-be/rest/ekonomicke-subjekty/00006947") {
-        return Response.json({ ico: "00006947", obchodniJmeno: "Test Company", dic: "CZ00006947", sidlo: { textovaAdresa: "Praha", nazevStatu: "Česká republika" } });
+      if (url.origin === "https://virtalist.com" && path === "/api/register/suggest" && url.searchParams.get("q") === "00006947") {
+        return Response.json({ companies: [{ id: "00006947", name: "Test Company", note: "IČO 00006947 · Praha, Česká republika" }] });
       }
       if (url.origin === "https://adisrws.mfcr.cz") {
-        return new Response('<ns:status statusCode="0"/><ns:statusSubjektu dic="00006947" typSubjektu="PLATCE_DPH"/>');
+        return new Response('<ns:status statusCode="0"/><ns:statusSubjektu dic="00006947" typSubjektu="PLATCE_DPH"><ns:nazevSubjektu>Test Company</ns:nazevSubjektu></ns:statusSubjektu>');
       }
       if (url.hostname === 'api.resend.com') {
         const { subject, html } = await request.json();
