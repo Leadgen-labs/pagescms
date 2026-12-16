@@ -959,10 +959,10 @@ test('client invitation requires verified email and explicit consent and payment
     assert.equal((await client.request.get(privateEntry)).status(), 403);
     await client.goto(origin + '/quality-fixture?payment=return');
     await client.waitForURL(url + '?payment=return');
-    await client.getByRole('button', { name: 'Pokračovat k platbě' }).waitFor();
+    await client.getByRole('heading', { name: 'Ověřujeme platbu' }).waitFor();
     assert.equal((await db.query('select * from collaborator')).rows.length, 0);
     await confirmPayment();
-    await client.getByText('Otevřít administraci').waitFor();
+    await client.getByRole('link', { name: 'Otevřít stav webu' }).waitFor();
     assert.equal((await db.query('select email from collaborator')).rows[0].email, email);
     assert.ok((await db.query('select terms_version from client_invitation')).rows[0].terms_version);
     await client.goto(origin + '/quality-fixture');
