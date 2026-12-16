@@ -358,7 +358,7 @@ test('real CMS renders the Statamic interface across desktop and mobile', { time
   assert.equal(first.status, 200, `Fixture overview HTTP ${first.status} ${first.headers.get('location') ?? ''}\n${firstHtml.slice(0,250)}\n${logs()}`);
   const websiteTitle = firstHtml.match(/<title>([^<]+)<\/title>/g)?.find(title => title.endsWith(' | Mobilut</title>'));
   assert.ok(websiteTitle, 'Authenticated project metadata includes the website name and Mobilut');
-  if (!legacy) assert.equal(websiteTitle, '<title>quality-fixture | Mobilut</title>');
+  if (!legacy) assert.equal(websiteTitle, '<title>quality.example.test | Mobilut</title>');
   const checks = [];
   const cases = [
     ['home', base, '[data-site-overview] h1', 'Kavárna U Mlýna'],
