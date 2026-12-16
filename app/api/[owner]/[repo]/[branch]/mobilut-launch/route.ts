@@ -24,6 +24,7 @@ export async function POST(request: Request, context: { params: Promise<{ owner:
     const { status, data } = await callWebsBot("/api/mobilut/orders/cms", {
       op: input?.op,
       domain: input?.domain,
+      member: input?.member,
       plan: input?.plan,
       repo: `${owner}/${repo}`,
       branch,

@@ -1,0 +1,1 @@
+ALTER TABLE "client_invitation" ADD COLUMN "monthly_price" integer;

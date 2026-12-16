@@ -15,6 +15,8 @@ const requestSchema = z.object({
   op: z.enum(["status", "domain", "checkout"]),
   domain: z.string().max(253).optional(),
   plan: z.enum(["standard", "recovery"]).optional(),
+  tier: z.enum(["self", "portfolio", "managed"]).optional(),
+  expectedAmount: z.number().int().positive().optional(),
 });
 
 const paidStates = new Set(["paid", "dns", "active", "past_due", "paused", "suspending", "ended"]);
@@ -35,6 +37,9 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   let input;
   try { input = requestSchema.parse(JSON.parse(raw)); }
   catch { return Response.json({ error: "invalid_input" }, { status: 400 }); }
+  if (input.op === "checkout" && !input.expectedAmount) {
+    return Response.json({ error: "price_changed" }, { status: 409 });
+  }
   if (input.op !== "status" && invite.activatedAt) {
     return Response.json({ error: "already_activated" }, { status: 409 });
   }
@@ -43,9 +48,22 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   }
 
   try {
-    const { status, data } = await callWebsBot("/api/mobilut/orders/cms", {
-      ...input, repo: `${invite.owner}/${invite.repo}`, branch: "main", email: invite.email, admin: false,
-    });
+    const billingContext = {
+      repo: `${invite.owner}/${invite.repo}`, branch: "main", email: invite.email, admin: false,
+      invitation: { id: invite.id, monthlyPrice: invite.monthlyPrice },
+    };
+    if (input.op === "checkout") {
+      const quote = await callWebsBot("/api/mobilut/orders/cms", { ...billingContext, op: "status" });
+      const offers = quote.data.launch?.offers;
+      if (quote.status !== 200 || !Array.isArray(offers) || !offers.some(offer =>
+        offer?.tier === (input.tier ?? "self") && offer.amount === input.expectedAmount)) {
+        return Response.json({ error: "price_changed" }, { status: 409 });
+      }
+    }
+    const { status, data } = await callWebsBot("/api/mobilut/orders/cms", { ...input, ...billingContext });
+    if (!invite.activatedAt && status === 200 && input.op === "status" && !Array.isArray(data.launch?.offers)) {
+      return Response.json({ error: "payment_unavailable" }, { status: 503 });
+    }
     if (invite.activatedAt) return Response.json({ adminUrl, launch: status === 200 ? data.launch : undefined });
     if (input.op === "status" && status === 200 && invite.acceptedAt &&
       data.launch?.test === false && data.launch.adminPilot === false && paidStates.has(data.launch.state)) {

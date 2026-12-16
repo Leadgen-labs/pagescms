@@ -16,6 +16,17 @@ import { InviteEmailTemplate } from "@/components/email/invite";
 import { clientSession, TERMS_VERSION } from "@/lib/client-onboarding";
 import { revalidatePath } from "next/cache";
 
+function monthlyPrice(value: FormDataEntryValue | null, custom: FormDataEntryValue | null) {
+  if (value === null) return null;
+  if (value === "standard") return 39900;
+  if (value === "discount") return 29900;
+  if (value !== "custom" || typeof custom !== "string" || !/^\d{1,3}(?:[.,]\d{1,2})?$/.test(custom.trim())) {
+    throw new Error("Invalid monthly price");
+  }
+  const [whole, fraction = ""] = custom.trim().split(/[.,]/);
+  return z.number().int().min(1500).max(39900).parse(Number(whole) * 100 + Number(fraction.padEnd(2, "0")));
+}
+
 const details = z.object({
   email: z.string().trim().toLowerCase().email().max(254),
   language: z.enum(["cs", "en"]),
@@ -52,7 +63,7 @@ export async function inviteClient(owner: string, repo: string, previous: string
   const site = await invitationSiteName(owner, repo);
   const id = randomUUID();
   const values = {
-    ...input, site, id, owner: repoAccess.ownerLogin, repo: repoAccess.repoName,
+    ...input, site, id, monthlyPrice: monthlyPrice(form.get("priceOption"), form.get("customPrice")), owner: repoAccess.ownerLogin, repo: repoAccess.repoName,
     repoId: repoAccess.repoId, invitedBy: user.id, createdAt: new Date(),
     expiresAt: new Date(Date.now() + 7 * 86400000),
   };

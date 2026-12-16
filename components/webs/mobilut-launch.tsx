@@ -2,7 +2,8 @@
 
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
-import { ClientLaunchDns, ClientLaunchOffer } from "@/components/webs/client-launch";
+import { ClientLaunchDns, ClientLaunchOffer, type LaunchTier, type LaunchOffer, type DnsDetails } from "@/components/webs/client-launch";
+import { PortfolioMembers } from "@/components/webs/portfolio-members";
 import { Input } from "@/components/ui/input";
 import { useLanguage } from "@/contexts/language-context";
 
@@ -13,15 +14,18 @@ type Launch = {
   canSetPrice: boolean;
   canCheckout: boolean;
   canManage: boolean;
+  canManagePortfolio?: boolean;
   test: boolean;
   adminPilot?: boolean;
   domain: string | null;
   dns: string | null;
+  dnsDetails?: DnsDetails | null;
+  offers?: LaunchOffer[];
   deadline: string | null;
   trialUntil: string | null;
 };
 
-async function request(endpoint: string, input: { op: string; domain?: string; plan?: string }, signal?: AbortSignal) {
+async function request(endpoint: string, input: { op: string; domain?: string; plan?: string; tier?: LaunchTier; expectedAmount?: number }, signal?: AbortSignal) {
   const res = await fetch(endpoint, {
     method: "POST",
     headers: { "content-type": "application/json" },
@@ -45,6 +49,7 @@ export function MobilutLaunch({ base, invitationId, termsAccepted = false, clien
   const [unavailable, setUnavailable] = useState(false);
   const [launch, setLaunch] = useState<Launch>();
   const [domain, setDomain] = useState("");
+  const [tier, setTier] = useState<LaunchTier>("self");
   const [open, setOpen] = useState(false);
   const [checked, setChecked] = useState<{ domain: string; mode: "zone" | "cname" }>();
   const [busy, setBusy] = useState(false);
@@ -66,6 +71,7 @@ export function MobilutLaunch({ base, invitationId, termsAccepted = false, clien
         setUnavailable(!result?.launch);
         setLaunch(result?.launch);
         setDomain(result?.launch?.domain ?? "");
+        setTier(result?.launch?.offers?.[0]?.tier ?? "self");
       }
     }).catch(() => {
       if (!controller.signal.aborted) setError("load_failed");
@@ -104,7 +110,7 @@ export function MobilutLaunch({ base, invitationId, termsAccepted = false, clien
     };
   }, [endpoint, pending]);
 
-  async function submit(input: { op: string; domain?: string; plan?: string }) {
+  async function submit(input: { op: string; domain?: string; plan?: string; tier?: LaunchTier; expectedAmount?: number }) {
     setBusy(true);
     setError("");
     try {
@@ -130,10 +136,13 @@ export function MobilutLaunch({ base, invitationId, termsAccepted = false, clien
     }
   }
 
+  const selectedOffer = launch?.offers?.find(offer => offer.tier === tier);
+
   function checkout(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const op = checked || (launch?.state === "checkout" && launch.domain) || launch?.adminPilot ? "checkout" : "domain";
-    void submit({ op, domain, plan: op === "checkout" ? launch?.plan : undefined });
+    void submit({ op, domain, plan: op === "checkout" ? launch?.plan : undefined,
+      tier: invitationId ? tier : undefined, expectedAmount: invitationId ? selectedOffer?.amount : undefined });
   }
 
   const errors: Record<string, string> = {
@@ -185,7 +194,7 @@ export function MobilutLaunch({ base, invitationId, termsAccepted = false, clien
     </form>;
 
   if (client && adminUrl && launch?.state === "dns" && launch.dns) {
-    return <ClientLaunchDns domain={launch.domain} instructions={launch.dns}>
+    return <ClientLaunchDns domain={launch.domain} instructions={launch.dns} details={launch.dnsDetails}>
       <div className="flex flex-wrap gap-2">{refresh}{adminButton}</div>
     </ClientLaunchDns>;
   }
@@ -198,7 +207,8 @@ export function MobilutLaunch({ base, invitationId, termsAccepted = false, clien
     </section>;
   }
   if (client) {
-    return <ClientLaunchOffer title={client.title} preview={client.preview} amount={launch?.amount} available={Boolean(launch?.canCheckout)}>
+    return <ClientLaunchOffer title={client.title} preview={client.preview} offers={launch?.offers ?? []}
+      tier={tier} onTierChange={next => { setTier(next); setOpen(false); setChecked(undefined); }} available={Boolean(launch?.canCheckout)}>
       <div className="mt-2 grid gap-3">
         {launch?.test && <p className="text-sm">{t("Testovací platby", "Test payments")}</p>}
         {!termsAccepted && client.consent}
@@ -238,6 +248,7 @@ export function MobilutLaunch({ base, invitationId, termsAccepted = false, clien
       {launch.dns && <p className="whitespace-pre-wrap break-words text-sm">{launch.dns}</p>}
       <Button variant="outline" type="button" disabled={busy} onClick={() => void submit({ op: "status" })}>{t("Obnovit stav", "Refresh status")}</Button>
     </div>}
+    {launch.canManagePortfolio && <PortfolioMembers endpoint={endpoint} />}
     {launch.canSetPrice && <Button variant="outline" disabled={busy} onClick={() => void submit({ op: "price", plan: launch.plan === "standard" ? "recovery" : "standard" })}>
       {launch.plan === "standard" ? t("Přidělit cenu 299 Kč", "Assign CZK 299 price") : t("Vrátit cenu 399 Kč", "Restore CZK 399 price")}
     </Button>}

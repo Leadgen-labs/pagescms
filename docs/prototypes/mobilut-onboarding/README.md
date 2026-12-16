@@ -13,7 +13,9 @@ Tlačítko a potvrzení jsou uvnitř zvoleného tarifu. **Zobrazit web** otevír
 3. Bot vytvoří Stripe Checkout Session a CMS přesměruje klienta na její URL. Karta se zadává na hostované stránce Stripe.
 4. Stripe vrátí klienta do CMS na stav ověřování. Po ověřené úhradě server zpřístupní placené funkce a spustí produkční postup. Pokud doména vyžaduje zásah, CMS ukáže **Čekáme na DNS** a přesný postup. Stav **Web běží** se zobrazí po ověření produkční domény a HTTPS.
 
-Aktuální platební služba podporuje ceny 399 Kč a 299 Kč. Pro tento návrh je před produkčním zapojením potřeba doplnit ceny dalších tarifů, nabídky z pozvánek, evidenci potvrzení, serverovou kontrolu přístupu a ověřit celý průchod se Stripe v testovacím režimu.
+Formulář Pozvat klienta nabízí běžnou cenu 399 Kč, zvýhodněných 299 Kč a vlastní měsíční cenu pro Samostatné úpravy. Ceny jsou uložené v haléřích a nabídka platí pro opakované měsíční platby. Dokud je pozvánka nepřijatá, nová pozvánka může nahradit její cenu. Zapojená platba ověřuje skutečný Stripe tarif a odmítne neaktuální částku. Portfolio má jedno předplatné. Po zaplacení přidává další weby superadmin v přehledu hlavního webu, který je nositelem předplatného.
+
+Před vydáním použijte na botovi migraci `0025_mobilut_client_checkout.sql` a ve Pages CMS migraci `0017_client_invitation_price.sql`. Nejdřív vydejte kompatibilní verzi bota, pak CMS. Volitelné ceny `MOBILUT_STRIPE_PORTFOLIO_PRICE` (599 Kč) a `MOBILUT_STRIPE_MANAGED_PRICE` (999 Kč) musejí patřit stejnému Stripe účtu a režimu jako stávající ceny. Klíč pro vlastní ceny potřebuje zápis do Prices. Při ostrém vydání ověřte Checkout, znění ceny včetně režimu DPH, webhook a obnovu předplatného. DNS porovnání a návod přijímá stávající ověřené operátorské rozhraní `POST /api/mobilut/orders/{id}/dns` v poli `details` jako `registrar`, `steps`, `records` a `comparison`. Bez strukturovaných údajů zobrazí CMS autoritativní text z pole `instructions`.
 
 ## Čekáme na DNS
 

@@ -913,12 +913,16 @@ test('client invitation requires verified email and explicit consent and payment
     for (const [name, value] of Object.entries({ email, company: 'Test Company', registration: '12345678', address: 'Praha CZ' })) {
       await admin.locator('input[name=' + name + ']').fill(value);
     }
+    await admin.locator('input[name=priceOption][value=custom]').check();
+    await admin.locator('input[name=customPrice]').fill('319,20');
     await fits(admin);
     await admin.setViewportSize({ width: 390, height: 860 });
     await fits(admin);
     await admin.locator('[role=dialog] button[type=submit]').click();
     await admin.locator('[role=dialog]').waitFor({ state: 'hidden' });
-    const id = (await db.query('select id from client_invitation')).rows[0].id;
+    const invitation = (await db.query('select id, monthly_price from client_invitation')).rows[0];
+    assert.equal(invitation.monthly_price, 31920);
+    const id = invitation.id;
     const url = origin + '/client-onboarding/' + id;
     assert.ok((await mail()).html.includes(url));
     await admin.goto(url);
@@ -932,7 +936,7 @@ test('client invitation requires verified email and explicit consent and payment
     await client.goto(url);
     await client.getByText('Test Company', { exact: false }).waitFor();
     await client.getByRole('heading', { name: 'Potvrďte nasazení webu' }).waitFor();
-    await client.getByText(/1\s?490\sKč/).waitFor();
+    await client.getByText(/319,20\sKč/).waitFor();
     await fits(client);
     const consent = client.locator('[name=terms]');
     assert.equal(await consent.isChecked(), false);

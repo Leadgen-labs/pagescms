@@ -13,6 +13,7 @@ export function ClientInvitation({ owner, repo }: { owner: string; repo: string 
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [invite, setInvite] = useState<Awaited<ReturnType<typeof getClientInvitation>>>();
+  const [priceOption, setPriceOption] = useState("standard");
   const [error, setError] = useState("");
 
   async function change(next: boolean) {
@@ -20,7 +21,11 @@ export function ClientInvitation({ owner, repo }: { owner: string; repo: string 
     if (!next) return;
     setError("");
     setInvite(undefined);
-    try { setInvite(await getClientInvitation(owner, repo)); }
+    try {
+      const current = await getClientInvitation(owner, repo);
+      setInvite(current);
+      setPriceOption(current?.monthlyPrice === 29900 ? "discount" : (current?.monthlyPrice == null || current.monthlyPrice === 39900) ? "standard" : "custom");
+    }
     catch { setError(t("Pozvánku se nepodařilo načíst.", "Could not load invitation.")); }
   }
 
@@ -52,7 +57,7 @@ export function ClientInvitation({ owner, repo }: { owner: string; repo: string 
         <DialogTitle>{t("Pozvat klienta", "Invite client")}</DialogTitle>
         <DialogDescription>{invite?.acceptedAt
           ? t("Klient již přijal obchodní podmínky.", "The client has accepted the terms.")
-          : t("Klient ověří e-mail, zkontroluje údaje a potvrdí obchodní podmínky. Poté získá přístup správce webu.", "The client verifies their email, reviews the details and accepts the terms to gain manager access.")}</DialogDescription>
+          : t("Klient ověří e-mail, zkontroluje údaje a potvrdí obchodní podmínky. Přístup správce získá po potvrzení platby.", "The client verifies their email, reviews the details and accepts the terms. Manager access unlocks after payment.")}</DialogDescription>
       </DialogHeader>
       {invite === undefined ? !error && t("Načítání…", "Loading…") :
         <form className="grid gap-3" onSubmit={event => { event.preventDefault(); void submit(new FormData(event.currentTarget)); }}>
@@ -64,6 +69,21 @@ export function ClientInvitation({ owner, repo }: { owner: string; repo: string 
               <option value="cs">Čeština</option><option value="en">English</option>
             </select>
           </label>
+          <fieldset className="grid gap-2 rounded-lg border p-3 text-sm" disabled={Boolean(invite?.acceptedAt)}>
+            <legend className="px-1 font-medium">{t("Měsíční cena · Samostatné úpravy", "Monthly price · Self-managed")}</legend>
+            {[
+              ["standard", t("Běžná cena · 399 Kč", "Standard price · CZK 399")],
+              ["discount", t("Zvýhodněná cena · 299 Kč", "Special price · CZK 299")],
+              ["custom", t("Vlastní cena", "Custom price")],
+            ].map(([value, label]) => <label key={value} className="flex items-center gap-2">
+              <input type="radio" name="priceOption" value={value} checked={priceOption === value} onChange={() => setPriceOption(value)} />
+              {label}
+            </label>)}
+            {priceOption === "custom" && <label className="grid gap-1">
+              {t("Cena v Kč za měsíc", "Monthly price in CZK")}
+              <Input name="customPrice" required inputMode="decimal" placeholder="319,20" defaultValue={invite?.monthlyPrice ? String(invite.monthlyPrice / 100) : ""} />
+            </label>}
+          </fieldset>
           {invite?.acceptedAt ? <p>{invite.acceptedAt.toLocaleString(language)} · {invite.termsVersion}</p> : <>
             {invite && <p className="text-sm">{t("Platnost do", "Valid until")} {invite.expiresAt.toLocaleString(language)}. {t("Nová pozvánka zneplatní původní odkaz.", "Resending invalidates the old link.")}</p>}
             <DialogFooter>

@@ -284,7 +284,7 @@ export function installProviderFixture({ origin, trace, legacy, pilot }) {
       if (input.email !== 'client@example.test' || input.admin || input.repo !== owner + '/' + repo) return error(404, 'No fixture order');
       if (input.op !== 'status') return error(400, 'Fixture accepts status only');
       const paid = existsSync(trace + '.paid');
-      return Response.json({ launch: { state: paid ? 'dns' : 'checkout', amount: 1490, plan: 'standard', canCheckout: !paid, test: false, adminPilot: false, domain: 'quality.example.test', dns: paid ? 'CNAME www launch.example.test' : null } });
+      return Response.json({ launch: { state: paid ? 'dns' : 'checkout', amount: 319.2, offers: [{ tier: 'self', amount: 31920, baseAmount: 39900 }], plan: 'standard', canCheckout: !paid, test: false, adminPilot: false, domain: 'quality.example.test', dns: paid ? 'CNAME www launch.example.test' : null } });
     }
 
     if (url.origin === botOrigin && path === '/cms/article' && method === 'POST') {
