@@ -892,6 +892,18 @@ test('client invitation requires verified email and explicit consent before webs
   const mail = async () => (await events()).filter(event => event.type === 'mail').at(-1);
   try {
     await admin.goto(origin + '/quality-fixture/pristupy', { timeout: 90000 });
+    const permissions = admin.getByRole('table', { name: 'Oprávnění podle role' });
+    const checkPermissions = async () => {
+      await permissions.waitFor();
+      assert.deepEqual(await permissions.locator('thead th').allTextContents(), ['Oprávnění', 'Správce', 'Editor', 'Čtenář']);
+      const matrix = await permissions.locator('tbody tr').evaluateAll(rows =>
+        rows.map(row => [...row.querySelectorAll('td')].map(cell => cell.textContent === 'Ano' ? 1 : 0).join('')));
+      assert.deepEqual(matrix, ['111', '110', '110', '100', '100', '100', '111']);
+      assert.equal(await permissions.getByText('Přístup přes MCP').count(), 1);
+      assert.ok(await permissions.locator('th').evaluateAll(cells => cells.every(cell => cell.scrollWidth <= cell.clientWidth + 1)));
+      await fits(admin);
+    };
+    await checkPermissions();
     await admin.getByRole('button', { name: 'Pozvat klienta' }).click();
     const email = 'client@example.test';
     for (const [name, value] of Object.entries({ email, company: 'Test Company', registration: '12345678', address: 'Praha CZ' })) {
@@ -937,6 +949,7 @@ test('client invitation requires verified email and explicit consent before webs
     await admin.goto(origin + '/quality-fixture/pristupy');
     const selectRole = admin.getByLabel('Role pro ' + email);
     await selectRole.waitFor();
+    await checkPermissions();
     await fits(admin);
     const api = origin + '/api/' + owner + '/' + repo + '/main';
     const file = api + '/files/' + encodeURIComponent(localizedPaths.en);

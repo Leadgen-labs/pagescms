@@ -66,7 +66,7 @@ import {
 } from "@/components/ui/tooltip";
 import { requireApiSuccess } from "@/lib/api-client";
 import { toast } from "@/components/localized-toast";
-import { BookText, EllipsisVertical, Loader } from "lucide-react";
+import { BookText, Check, EllipsisVertical, Loader, X } from "lucide-react";
 
 type Collaborator = {
   id: number;
@@ -82,13 +82,57 @@ type AddCollaboratorState = {
   data?: Collaborator[];
 };
 
-function RoleOptions() {
+function useWebsiteRoles() {
   const { t } = useLanguage();
-  return <>
-    <option value="manager">{t("Správce", "Manager")}</option>
-    <option value="editor">{t("Editor", "Editor")}</option>
-    <option value="reader">{t("Čtenář", "Reader")}</option>
-  </>;
+  return [
+    { id: "manager", label: t("Správce", "Manager") },
+    { id: "editor", label: t("Editor", "Editor") },
+    { id: "reader", label: t("Čtenář", "Reader") },
+  ] as const;
+}
+
+function RoleOptions() {
+  return useWebsiteRoles().map(({ id, label }) => <option key={id} value={id}>{label}</option>);
+}
+
+function WebsitePermissions() {
+  const { t } = useLanguage();
+  const roles = useWebsiteRoles();
+  const permissions = [
+    [t("Prohlížení obsahu", "View content"), "reader"],
+    [t("Úprava stránek, článků a médií", "Edit pages, articles and media"), "editor"],
+    [t("Zveřejňování", "Publish content"), "editor"],
+    [t("Mazání", "Delete content"), "manager"],
+    [t("Poptávky, nastavení a platby", "Enquiries, settings and payments"), "manager"],
+    [t("Správa uživatelů", "Manage users"), "manager"],
+    [t("Přístup přes MCP", "MCP access"), "reader"],
+  ] as const;
+
+  return <section className="shrink-0 space-y-2 pb-6" aria-labelledby="role-permissions">
+    <h2 id="role-permissions" className="font-semibold">{t("Oprávnění podle role", "Permissions by role")}</h2>
+    <div className="cms-table">
+      <table className="w-full table-fixed text-center text-xs sm:text-sm" aria-labelledby="role-permissions" aria-describedby="mcp-permissions">
+        <thead><tr>
+          <th scope="col" className="w-[40%] px-2 text-left sm:w-[46%] sm:px-3">{t("Oprávnění", "Permission")}</th>
+          {roles.map(role => <th key={role.id} scope="col">{role.label}</th>)}
+        </tr></thead>
+        <tbody className="divide-y">
+          {permissions.map(([label, minimum]) => <tr key={label} className="hover:bg-muted/40">
+            <th scope="row" className="px-2 py-2 text-left font-medium! wrap-anywhere sm:px-3">{label}</th>
+            {roles.map(({ id }) => {
+              const allowed = id === "manager" || minimum === "reader" || id === minimum;
+              return <td key={id}>
+                {allowed ? <Check aria-hidden className="mx-auto size-4 text-emerald-700 dark:text-emerald-400" />
+                  : <X aria-hidden className="mx-auto size-4 text-muted-foreground" />}
+                <span className="sr-only">{allowed ? t("Ano", "Yes") : t("Ne", "No")}</span>
+              </td>;
+            })}
+          </tr>)}
+        </tbody>
+      </table>
+    </div>
+    <p id="mcp-permissions" className="text-sm text-muted-foreground">{t("Přes MCP má každý uživatel stejná oprávnění jako v administraci webu.", "Everyone has the same permissions through MCP as in the website admin.")}</p>
+  </section>;
 }
 
 function InviteCollaboratorsDialog({
@@ -564,7 +608,7 @@ export function Collaborators({
           </AlertDialog>
         </>
       ) : (
-        <div className="flex-1 flex items-center">
+        <div className="flex items-center">
           <Empty>
             <EmptyHeader>
               <EmptyTitle><UiText text={"Zatím žádní uživatelé"}/></EmptyTitle>
@@ -590,6 +634,7 @@ export function Collaborators({
           </Empty>
         </div>
       )}
+      {isManagedWebsite(owner, repo) && <WebsitePermissions />}
     </div>
   );
 }
