@@ -9,16 +9,20 @@ const company = z.object({
   city: z.string().nullable().optional(),
 });
 const suggestions = z.object({ companies: z.array(company).max(8) });
-const aresResult = z.object({
-  ico: z.string().regex(/^\d{8}$/),
-  obchodniJmeno: z.string().trim().min(1).max(200),
-  dic: z.string().trim().max(40).optional().nullable(),
-  sidlo: z.object({ textovaAdresa: z.string().optional(), nazevStatu: z.string().optional() }).optional(),
-});
+const registrySuggestions = z.object({ companies: z.array(z.object({
+  id: z.string().regex(/^\d{8}$/),
+  name: z.string().min(1).max(200),
+  note: z.string().optional().nullable(),
+})) });
+const registryOrigin = "https://virtalist.com";
 const registerUrl = "https://adisrws.mfcr.cz/dpr/axis2/services/rozhraniCRPDPH.rozhraniCRPDPHSOAP";
 const registerNs = "http://adis.mfcr.cz/rozhraniCRPDPH/";
 
-async function vatStatus(vat: string) {
+function normalizeCompanyName(value: string) {
+  return value.toLocaleLowerCase("cs").normalize("NFD").replace(/\p{M}/gu, "").replace(/[^\p{L}\p{N}]+/gu, "");
+}
+
+async function vatStatus(vat: string, expectedCompany?: string) {
   const match = /^CZ(\d{1,10})$/i.exec(vat.trim());
   if (!match) return "unknown";
   const dic = match[1];
@@ -35,6 +39,12 @@ async function vatStatus(vat: string) {
     const subject = xml.match(/<(?:[\w.-]+:)?statusSubjektu\b[^>]*>/)?.[0];
     if (!status || !subject || !/\bstatusCode="0"/.test(status) ||
       !new RegExp(`\\bdic="${dic}"`).test(subject)) return "unknown";
+    if (expectedCompany) {
+      // The IČO is only a candidate lookup key. Autofill requires a matching registered name.
+      const companyName = xml.match(/<(?:[\w.-]+:)?nazevSubjektu\b[^>]*>([^<]*)<\/(?:[\w.-]+:)?nazevSubjektu>/)?.[1];
+      if (!companyName || normalizeCompanyName(companyName.replaceAll("&amp;", "&").replaceAll("&quot;", '"').replaceAll("&apos;", "'"))
+        !== normalizeCompanyName(expectedCompany)) return "unknown";
+    }
     if (/\btypSubjektu="PLATCE_DPH"/.test(subject)) return "payer";
     if (/\btypSubjektu="IDENTIFIKOVANA_OSOBA"/.test(subject)) return "identified";
     if (/\btypSubjektu="SKUPINA_DPH"/.test(subject)) return "vat_group";
@@ -52,22 +62,27 @@ export async function GET(request: Request) {
     const ico = params.get("ico");
     if (ico !== null) {
       if (!/^\d{8}$/.test(ico)) return Response.json({ error: "invalid_ico" }, { status: 400 });
-      const response = await fetch(`https://ares.gov.cz/ekonomicke-subjekty-v-be/rest/ekonomicke-subjekty/${ico}`, {
-        headers: { accept: "application/json" }, signal: AbortSignal.timeout(4500), cache: "no-store",
-      });
-      if (!response.ok) return Response.json({ error: "company_unavailable" }, { status: response.status === 404 ? 404 : 502 });
-      const data = aresResult.parse(await response.json());
-      if (data.ico !== ico) return Response.json({ error: "company_unavailable" }, { status: 502 });
-      const address = data.sidlo?.textovaAdresa?.trim() ?? "";
-      const country = data.sidlo?.nazevStatu?.trim();
-      const fullAddress = address && country && !address.endsWith(country) ? `${address}, ${country}` : address;
-      return Response.json({ name: data.obchodniJmeno, ico, address: fullAddress, vat: data.dic ?? "" });
+      const url = new URL("/api/register/suggest", registryOrigin);
+      url.search = new URLSearchParams({ q: ico, locale: "cs-CZ" }).toString();
+      const response = await fetch(url, { signal: AbortSignal.timeout(4500), cache: "no-store" });
+      if (!response.ok) return Response.json({ error: "company_unavailable" }, { status: 502 });
+      const { companies } = registrySuggestions.parse(await response.json());
+      const company = companies.find(item => item.id === ico);
+      if (!company) return Response.json({ error: "company_unavailable" }, { status: 404 });
+
+      const prefix = "IČO " + ico + " · ";
+      const address = company.note?.startsWith(prefix) ? company.note.slice(prefix.length).trim() : "";
+      const candidate = "CZ" + ico;
+      const status = await vatStatus(candidate, company.name);
+      const vat = status === "payer" || status === "identified" || status === "vat_group" ? candidate : "";
+      return Response.json({ name: company.name, ico, address, vat, status });
     }
 
     const q = (params.get("q") ?? "").trim().replace(/\s+/g, " ").slice(0, 80);
-    if (q.length < 3) return Response.json({ companies: [] });
-    const url = new URL("https://mobilut.com/api/company-suggest");
-    url.searchParams.set("q", q);
+    const query = /^\d[\d ]*$/.test(q) ? q.replace(/\s/g, "") : q;
+    if (query.length < 3 && !/^\d{2}$/.test(query)) return Response.json({ companies: [] });
+    const url = new URL("/api/company-suggest", registryOrigin);
+    url.search = new URLSearchParams({ q: query, locale: "cs-CZ" }).toString();
     const response = await fetch(url, { signal: AbortSignal.timeout(4500), cache: "no-store" });
     if (!response.ok) return Response.json({ error: "lookup_unavailable" }, { status: 502 });
     return Response.json(suggestions.parse(await response.json()));

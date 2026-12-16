@@ -16,18 +16,17 @@ export function InvitationCompanyFields({ initial, readOnly }: {
   const { t } = useLanguage();
   const searchId = useId();
   const [values, setValues] = useState(initial ?? { company: "", registration: "", address: "", vat: "" });
-  const [query, setQuery] = useState("");
   const [matches, setMatches] = useState<Suggestion[]>([]);
   const [search, setSearch] = useState<"idle" | "loading" | "ready" | "failed">("idle");
-  const [selected, setSelected] = useState(false);
+  const [selected, setSelected] = useState(Boolean(initial?.company));
   const [vatResult, setVatResult] = useState<{ value: string; status: VatStatus }>();
   const [filling, setFilling] = useState(false);
   const detailRequest = useRef<AbortController | null>(null);
 
   useEffect(() => () => detailRequest.current?.abort(), []);
   useEffect(() => {
-    const value = query.trim();
-    if (selected || value.length < 3 || readOnly) return;
+    const value = values.company.trim();
+    if (selected || readOnly || (value.length < 3 && !/^\d{2}$/.test(value))) return;
     const controller = new AbortController();
     const timer = setTimeout(async () => {
       setSearch("loading");
@@ -42,13 +41,13 @@ export function InvitationCompanyFields({ initial, readOnly }: {
       } catch {
         if (!controller.signal.aborted) setSearch("failed");
       }
-    }, 250);
+    }, 130);
     return () => { clearTimeout(timer); controller.abort(); };
-  }, [query, readOnly, selected]);
+  }, [values.company, readOnly, selected]);
 
   useEffect(() => {
     const value = values.vat.trim().toUpperCase();
-    if (!/^CZ\d{1,10}$/.test(value)) return;
+    if (!/^CZ\d{1,10}$/.test(value) || vatResult?.value === value) return;
     const controller = new AbortController();
     const timer = setTimeout(async () => {
       try {
@@ -62,7 +61,7 @@ export function InvitationCompanyFields({ initial, readOnly }: {
       }
     }, 450);
     return () => { clearTimeout(timer); controller.abort(); };
-  }, [values.vat]);
+  }, [values.vat, vatResult]);
 
   async function fill(suggestion: Suggestion) {
     detailRequest.current?.abort();
@@ -70,7 +69,6 @@ export function InvitationCompanyFields({ initial, readOnly }: {
     detailRequest.current = controller;
     setSelected(true);
     setMatches([]);
-    setQuery(suggestion.name);
     setFilling(true);
     setSearch("idle");
     setValues({ company: suggestion.name, registration: suggestion.ico, address: "", vat: "" });
@@ -79,7 +77,10 @@ export function InvitationCompanyFields({ initial, readOnly }: {
         { signal: controller.signal });
       if (!response.ok) throw new Error("Company details unavailable");
       const data = await response.json();
-      if (!controller.signal.aborted) setValues({ company: data.name, registration: data.ico, address: data.address, vat: data.vat });
+      if (!controller.signal.aborted) {
+        setValues({ company: data.name, registration: data.ico, address: data.address, vat: data.vat });
+        if (data.vat && data.status) setVatResult({ value: data.vat, status: data.status });
+      }
     } catch {
       if (!controller.signal.aborted) setSearch("failed");
     } finally {
@@ -88,7 +89,6 @@ export function InvitationCompanyFields({ initial, readOnly }: {
   }
 
   const fields = [
-    ["company", "Název firmy", "Company name", 200],
     ["registration", "IČO", "Company ID", 40],
     ["vat", "DIČ (nepovinné)", "VAT ID (optional)", 40],
     ["address", "Sídlo včetně PSČ a země", "Registered address with postcode and country", 300],
@@ -103,12 +103,12 @@ export function InvitationCompanyFields({ initial, readOnly }: {
     unknown: t("Stav se nepodařilo ověřit", "Status could not be verified"),
   };
   return <>
-    {!readOnly && <div className="grid gap-1">
-      <label htmlFor={searchId} className="text-sm font-medium">{t("Vyhledat firmu podle názvu nebo IČO", "Find a company by name or company ID")}</label>
-      <Input id={searchId} type="search" value={query} maxLength={80} onChange={event => {
+    <div className="grid gap-1">
+      <label htmlFor={searchId} className="text-sm font-medium">{t("Název firmy nebo IČO", "Company name or company ID")}</label>
+      <Input id={searchId} name="company" required type="search" value={values.company} maxLength={200} readOnly={readOnly} autoComplete="off" onChange={event => {
         detailRequest.current?.abort();
         setFilling(false);
-        setQuery(event.target.value);
+        setValues(previous => ({ ...previous, company: event.target.value }));
         setSelected(false);
         setMatches([]);
         setSearch("idle");
@@ -121,12 +121,12 @@ export function InvitationCompanyFields({ initial, readOnly }: {
         </li>)}
       </ul>}
       <p role="status" className="text-xs text-muted-foreground">
-        {filling || search === "loading" ? t("Hledáme údaje v ARES…", "Looking up details in ARES…")
-          : search === "failed" ? t("Údaje z ARES se nepodařilo načíst. Můžete je doplnit ručně.", "ARES details could not be loaded. You can fill them in manually.")
+        {filling || search === "loading" ? t("Hledáme firmu v rejstříku…", "Looking up the company…")
+          : search === "failed" ? t("Údaje se nepodařilo načíst. Můžete je doplnit ručně.", "Company details could not be loaded. You can fill them in manually.")
           : search === "ready" && matches.length === 0 ? t("Žádná firma nenalezena. Údaje můžete zadat ručně.", "No company found. You can enter the details manually.")
           : t("Výběr doplní název, IČO, sídlo a dostupné DIČ.", "Selecting a result fills the name, company ID, address and available VAT ID.")}
       </p>
-    </div>}
+    </div>
     {fields.map(([name, cs, en, max]) => <label key={name} className="grid gap-1 text-sm">
       {t(cs, en)}
       <Input name={name} required={name !== "vat"} maxLength={max} value={values[name]} readOnly={readOnly || filling}
