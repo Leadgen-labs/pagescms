@@ -912,6 +912,9 @@ test('client invitation requires verified email and explicit consent and payment
     await overview.goto(origin + '/quality-fixture');
     await overview.getByRole('heading', { name: 'Kavárna U Mlýna' }).waitFor();
     assert.equal(await overview.getByRole('button', { name: 'Pozvat klienta' }).count(), 0);
+    await overview.goto(origin + '/quality-fixture/stav-webu');
+    await overview.getByRole('heading', { name: 'Web běží', exact: true }).waitFor();
+    await overview.getByText('Hotové kontroly (1)', { exact: true }).waitFor();
     await overview.close();
     await admin.getByRole('button', { name: 'Pozvat klienta' }).click();
     const email = 'client@example.test';

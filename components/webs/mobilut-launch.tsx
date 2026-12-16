@@ -34,12 +34,13 @@ async function request(endpoint: string, input: { op: string; domain?: string; p
   return data as { launch?: Launch; url?: string; adminUrl?: string; domain?: string; mode?: "zone" | "cname" };
 }
 
-export function MobilutLaunch({ base, invitationId, termsAccepted = false, initialPaymentReturn = false, statusOnly = false }: {
+export function MobilutLaunch({ base, invitationId, termsAccepted = false, initialPaymentReturn = false, statusOnly = false, websiteLive = false }: {
   base: string;
   invitationId?: string;
   termsAccepted?: boolean;
   initialPaymentReturn?: boolean;
   statusOnly?: boolean;
+  websiteLive?: boolean;
 }) {
   const endpoint = invitationId ? `/api/client-onboarding/${invitationId}` : `/api${base}/mobilut-launch`;
   const checkoutEnabled = !invitationId || termsAccepted;
@@ -174,7 +175,17 @@ export function MobilutLaunch({ base, invitationId, termsAccepted = false, initi
       </p>
     </div>
   </section>;
-  if (statusOnly && (!launch || !["paid", "dns", "active"].includes(launch.state))) return null;
+  const launchInProgress = launch?.state === "paid" || launch?.state === "dns";
+  if (statusOnly && (launch?.state === "active" || (websiteLive && !launchInProgress))) {
+    return <section className="cms-panel space-y-1 p-5 sm:p-6" aria-labelledby="website-live-title">
+      <h2 id="website-live-title" className="text-lg font-semibold">{t("Web běží", "Website is live")}</h2>
+      <p className="text-sm text-muted-foreground">{t(
+        "DNS je nastavené a web odpovídá přes HTTPS. Administrace je k dispozici.",
+        "DNS is configured and the website responds over HTTPS. The admin is available.",
+      )}</p>
+    </section>;
+  }
+  if (statusOnly && !launchInProgress) return null;
   if (invitationId && unavailable) return <p role="status" className="cms-panel p-5 text-sm">{t("Platba kartou pro tento web zatím není dostupná.", "Card payment is not available for this website yet.")}</p>;
   if (!launch) return error ? <p role="status" className="text-sm text-muted-foreground">{errorMessage}</p>
     : invitationId ? <p role="status" className="cms-panel p-5 text-sm text-muted-foreground">{t("Načítáme údaje ke spuštění webu…", "Loading website launch details…")}</p> : null;
@@ -199,10 +210,6 @@ export function MobilutLaunch({ base, invitationId, termsAccepted = false, initi
         <h2 id="mobilut-launch-title" className="text-lg font-semibold">{labels[launch.state] ?? t("Připraveno ke spuštění?", "Ready to launch?")}</h2>
         {launch.state === "dns" && <h3 className="text-sm font-semibold">{t("Čekáme na DNS", "Waiting for DNS")}</h3>}
         {launch.state === "paid" && <p className="text-sm text-muted-foreground">{t("Připravujeme spuštění webu.", "We’re preparing your website for launch.")}</p>}
-        {launch.state === "active" && statusOnly && <p className="text-sm text-muted-foreground">{t(
-          "DNS je nastavené a web odpovídá přes HTTPS. Administrace je k dispozici.",
-          "DNS is configured and the website responds over HTTPS. The admin is available.",
-        )}</p>}
         <p className="text-sm text-muted-foreground">
           {launch.canCheckout || launch.canSetPrice
             ? t(`${launch.amount} Kč měsíčně · První platbu uhradíte při objednání.`, `CZK ${launch.amount} per month · First payment at checkout.`)

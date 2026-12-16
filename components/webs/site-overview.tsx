@@ -60,7 +60,9 @@ export function SiteOverview({ checksOnly = false }: { checksOnly?: boolean } = 
   const pagesPath = pageLocale && publicProjectPath(`${base}/pages/${pageLocale}`);
   const openChecks = site?.checks.filter(check => check.state !== "done") ?? [];
   const doneChecks = site?.checks.filter(check => check.state === "done") ?? [];
-  const liveHref = websiteUrl(site?.links.site)?.href;
+  const liveUrl = websiteUrl(site?.links.site);
+  const liveHref = liveUrl?.href;
+  const websiteLive = site?.status === "live" && site.domainActive && site.reachable === true && liveUrl?.protocol === "https:";
   const previewHref = websiteUrl(site?.links.preview)?.href;
   const links = site ? [
     {label:t("Otevřít web","Open website"),href:liveHref,tip:t("Veřejná verze webu","Public website"),icon:ArrowUpRight},
@@ -86,7 +88,7 @@ export function SiteOverview({ checksOnly = false }: { checksOnly?: boolean } = 
     </SiteOverviewHeader>
     {error && <div role="alert" className="rounded-xl border border-destructive/40 bg-destructive/5 p-4 text-sm"><p className="font-medium">{t("Přehled se nepodařilo načíst.", "Could not load the overview.")}</p><p className="mt-1 text-muted-foreground">{t(error, "Please refresh and try again. If the problem continues, contact your administrator.")}</p><p className="mt-2 text-muted-foreground">{t("Návod níže i úpravy obsahu v menu můžete používat dál.", "You can still use the guide below and edit content from the menu.")}</p></div>}
     {busy && !site && <p role="status" className="rounded-xl border p-5 text-sm text-muted-foreground">{t("Načítáme stav webu a poptávky…", "Loading website status and enquiries…")}</p>}
-    {checksOnly && !role && base && <MobilutLaunch key={base} base={base} statusOnly />}
+    {checksOnly && !role && base && <MobilutLaunch key={base} base={base} statusOnly websiteLive={websiteLive} />}
     {site && checksOnly && <div className="cms-well"><section className="cms-panel space-y-4 p-5">
       {openChecks.length > 0 && <SiteChecklist language={language} checks={openChecks} />}
       {doneChecks.length > 0 && <details>
