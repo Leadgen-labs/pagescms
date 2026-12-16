@@ -88,7 +88,9 @@ export default async function Layout({
             </EmptyContent>
           </Empty>
         );
-      case 403:
+      case 403: {
+        const pending = await pendingClientInvitation(user, owner, repo);
+        if (pending) redirect("/client-onboarding/" + pending.id);
         return(
           <Empty className="absolute inset-0 border-0 rounded-none">
             <EmptyHeader>
@@ -101,6 +103,7 @@ export default async function Layout({
             </EmptyContent>
           </Empty>
         );
+      }
       default:
         throw error;
     }
