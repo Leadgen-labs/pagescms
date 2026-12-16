@@ -1,9 +1,6 @@
 "use client";
 
-// Chat s botem agentury webs v administraci (úprava instance). Stejný bot jako
-// ve WhatsAppu nebo Slacku: úpravy vzhledu, nové stránky, dotazy. Zprávy jdou
-// přes /api/[owner]/[repo]/[branch]/webs-bot, historie zůstává v prohlížeči.
-
+import { botRequest } from "./bot-settings";
 import { ErrorText } from "@/components/error-text";
 import { UiText } from "@/components/ui-text";
 import { useLanguage } from "@/contexts/language-context";
@@ -35,24 +32,14 @@ type Item =
   | ({ kind: "bot"; key: string; used?: boolean } & BotMessage)
   | { kind: "note"; key: string; text: string; at: string };
 type OpenRequest = { id: string; kind: string; state_label: string; channel: string; preview_url?: string; annotation_url?: string; annotation_path?: string };
-type ChatResponse = { site: { slug: string; name: string }; messages: BotMessage[]; requests: OpenRequest[]; can_approve?: boolean; note?: string };
+type ChatResponse = {
+  history?: Item[];
+  active?: { page?:string; state:string; cancel:string } | null;
+  closed?: { id:string; updated_at:string }[];
+  templates?: { name:string; text:string }[];
+  site: { slug: string; name: string }; messages: BotMessage[]; requests: OpenRequest[]; can_approve?: boolean; note?: string };
 
 const now = () => new Date().toISOString();
-
-function loadHistory(key: string): Item[] {
-  try {
-    const raw = window.localStorage.getItem(key);
-    return raw ? (JSON.parse(raw) as Item[]) : [];
-  } catch {
-    return [];
-  }
-}
-
-function saveHistory(key: string, items: Item[]) {
-  try {
-    window.localStorage.setItem(key, JSON.stringify(items.slice(-HISTORY_LIMIT)));
-  } catch {}
-}
 
 export function BotChat({ inline = false }: { inline?: boolean }) {
   const { t } = useLanguage();
@@ -69,6 +56,13 @@ export function BotChat({ inline = false }: { inline?: boolean }) {
   const [canApprove, setCanApprove] = useState<boolean>();
   const [items, setItems] = useState<Item[]>([]);
   const [requests, setRequests] = useState<OpenRequest[]>([]);
+  const [secure,setSecure]=useState(false);
+  const [active,setActive]=useState<ChatResponse["active"]>();
+  const [closed,setClosed]=useState<NonNullable<ChatResponse["closed"]>>([]);
+  const [templates,setTemplates]=useState<NonNullable<ChatResponse["templates"]>>([]);
+  const [pages,setPages]=useState<string[]>();
+  const [page,setPage]=useState("");
+  const sequence=useRef(0);
   const [unread, setUnread] = useState(0);
   const [text, setText] = useState("");
   const [sending, setSending] = useState(false);
@@ -78,7 +72,7 @@ export function BotChat({ inline = false }: { inline?: boolean }) {
   openRef.current = open;
 
   useEffect(() => {
-    if (storageKey) setItems(loadHistory(storageKey));
+    try { if (storageKey) window.localStorage.removeItem(storageKey); } catch {}
   }, [storageKey]);
 
   const append = useCallback(
@@ -87,16 +81,18 @@ export function BotChat({ inline = false }: { inline?: boolean }) {
       setItems((prev) => {
         const seen = new Set(prev.map((i) => i.key));
         const merged = [...prev, ...next.filter((i) => !seen.has(i.key))];
-        saveHistory(storageKey, merged);
-        return merged;
+        return merged.slice(-HISTORY_LIMIT);
       });
     },
-    [storageKey],
+    [],
   );
 
   const call = useCallback(
     async (payload: Record<string, string>): Promise<ChatResponse | null> => {
-      const res = await fetch(apiUrl, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(payload) });
+      const seq = ++sequence.current;
+      const body = payload.op==="send" && secure ? {...payload,page:active?.page || page} : payload;
+      if (payload.op==="send" && secure && (!body.page || (active?.state && !["preview","collecting"].includes(active.state)))) throw new Error(t("Vyberte stránku nebo počkejte na dokončení úpravy.","Choose a page or wait for the current edit."));
+      const res = await fetch(apiUrl, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
       const json: any = await res.json().catch(() => null);
       if (res.status === 404) {
         setAvailable(false);
@@ -105,25 +101,43 @@ export function BotChat({ inline = false }: { inline?: boolean }) {
       if (!res.ok || json?.status !== "success") throw new Error(json?.message || "Bot teď neodpovídá, zkuste to prosím za chvíli.");
       setAvailable(true);
       const data = json.data as ChatResponse;
+      if (seq!==sequence.current && payload.op==="poll") return data;
+      if (data.history) {
+        setSecure(true);
+        setActive(data.active);
+        setClosed(data.closed ?? []);
+        setTemplates(data.templates ?? []);
+        setItems(prev=>JSON.stringify(prev)===JSON.stringify(data.history)?prev:data.history!);
+      }
       const fromBot: Item[] = data.messages.map((m) => ({ kind: "bot", key: `bot-${m.id}`, ...m }));
-      append([...fromBot, ...(data.note ? [{ kind: "note" as const, key: `note-${Date.now()}`, text: data.note, at: now() }] : [])]);
+      append([...(data.history ? [] : fromBot), ...(data.note ? [{ kind: "note" as const, key: `note-${Date.now()}`, text: data.note, at: now() }] : [])]);
       if (fromBot.length && !openRef.current) setUnread((n) => n + fromBot.length);
       setRequests(data.requests ?? []);
       setCanApprove(data.can_approve);
       return data;
     },
-    [apiUrl, append],
+    [apiUrl, append, secure, active?.page, active?.state, page, t],
   );
+
+  useEffect(()=>{
+    if (!secure || !open || pages) return;
+    let alive=true;
+    botRequest<{pages:string[]}>(apiUrl,{op:"pages"}).then(data=>{
+      if(!alive)return;
+      setPages(data.pages);
+      if(data.pages.length===1)setPage(data.pages[0]);
+    }).catch(()=>{if(alive)setPages([])});
+    return ()=>{alive=false};
+  },[apiUrl,open,secure,pages]);
 
   // Dotazování na nové zprávy: často při otevřeném panelu, jinak jen občas.
   useEffect(() => {
-    if (!enabledRepo || !apiUrl || available === false) return;
+    if (!enabledRepo || !apiUrl || available === false || sending) return;
     let alive = true;
     let timer: ReturnType<typeof setTimeout>;
     const tick = async () => {
       try {
         await call({ op: "poll" });
-        if (alive) setError(null);
       } catch (err: any) {
         if (alive && openRef.current) setError(err?.message ?? String(err));
       }
@@ -134,7 +148,7 @@ export function BotChat({ inline = false }: { inline?: boolean }) {
       alive = false;
       clearTimeout(timer);
     };
-  }, [apiUrl, available, call, enabledRepo, open]);
+  }, [apiUrl, available, call, enabledRepo, open, sending]);
 
   useEffect(() => {
     if (open) setUnread(0);
@@ -165,7 +179,7 @@ export function BotChat({ inline = false }: { inline?: boolean }) {
     setError(null);
     setItems((prev) => {
       const next = prev.map((i) => (i.key === item.key ? { ...i, used: true } : i));
-      saveHistory(storageKey, next);
+
       return next;
     });
     append([{ kind: "client", key: `client-${Date.now()}`, text: action.label, at: now() }]);
@@ -204,7 +218,7 @@ export function BotChat({ inline = false }: { inline?: boolean }) {
     <>
       <Button
         type="button"
-        onClick={() => { setAnnotations(false); setOpen(true); }}
+        onClick={() => { setAnnotations(false); if (secure) setPages(undefined); setOpen(true); }}
         variant={inline ? "outline" : "default"}
         className={inline ? "m-3 h-11 self-end sm:m-6" : "fixed bottom-4 right-4 z-40 h-11 rounded-full px-4 shadow-lg"}
         aria-label={unread ? t(`Chat s botem, ${unread} nových zpráv`, `Chat with the bot, ${unread} new messages`) : t("Chat s botem", "Chat with the bot")}
@@ -253,12 +267,12 @@ export function BotChat({ inline = false }: { inline?: boolean }) {
           <SheetHeader className="border-b p-4">
             <SheetTitle><UiText text={"Chat s botem"} /></SheetTitle>
             <SheetDescription>
-              {t("Úpravy vzhledu, nové stránky, dotazy. Napište vše najednou jako zadání, bot připraví náhled ke schválení a pošle ho i e-mailem.", "Design changes, new pages and questions. Describe the request in one message. The bot prepares a preview for approval and emails it to you.")}
+              {secure ? t("Vyberte stránku a popište změnu textu. Před nasazením schválíte náhled.","Choose a page and describe the copy change. Approve the preview before publishing.") : t("Úpravy vzhledu, nové stránky, dotazy. Napište vše najednou jako zadání, bot připraví náhled ke schválení a pošle ho i e-mailem.", "Design changes, new pages and questions. Describe the request in one message. The bot prepares a preview for approval and emails it to you.")}
             </SheetDescription>
           </SheetHeader>
 
           {available === false && <p role="alert" className="border-b p-4 text-sm text-destructive"><UiText text={"Chat pro tento web momentálně není dostupný. Zadání níže zůstává zachované; zkuste ho prosím odeslat později."}/></p>}
-          {requests.length > 0 && (
+          {!secure && requests.length > 0 && (
             <div className="space-y-1 border-b bg-muted/50 px-4 py-2 text-xs">
               {requests.map((r) => (
                 <div key={r.id} className="flex flex-wrap items-center gap-x-2">
@@ -275,7 +289,7 @@ export function BotChat({ inline = false }: { inline?: boolean }) {
             </div>
           )}
 
-          <div ref={listRef} className="flex-1 space-y-3 overflow-y-auto p-4" aria-live="polite">
+          <div ref={listRef} className="min-h-24 flex-1 space-y-3 overflow-y-auto p-4" aria-live="polite">
             {items.length === 0 && <p className="text-sm text-muted-foreground"><UiText text={"Zatím žádné zprávy. Napište, co chcete na webu změnit."} /></p>}
             {items.map((item) =>
               item.kind === "client" ? (
@@ -322,7 +336,7 @@ export function BotChat({ inline = false }: { inline?: boolean }) {
           </div>
 
           <form
-            className="space-y-2 border-t p-4"
+            className="max-h-[55dvh] space-y-2 overflow-y-auto border-t p-4"
             onSubmit={(e) => {
               e.preventDefault();
               send();
@@ -333,6 +347,39 @@ export function BotChat({ inline = false }: { inline?: boolean }) {
                 <ErrorText text={String(error)}/>
               </p>
             )}
+            {secure && <>
+              <div className="flex flex-wrap gap-2">
+                <select className="h-10 min-w-0 flex-1 rounded-md border bg-background px-2 text-sm" required aria-label={t("Stránka","Page")} disabled={!!active || sending} value={active?.page || page} onChange={event=>setPage(event.target.value)}>
+                  <option value="">{!pages ? t("Načítám stránky…","Loading…") : pages.length ? t("Vyberte stránku","Choose page") : t("Žádné dostupné stránky","No available pages")}</option>
+                  {(pages ?? []).map(path=><option key={path} value={path}>{path.replace("src/content/stranky/","").replace(".json","")}</option>)}
+                </select>
+                {!!templates.length && <select className="h-10 min-w-0 max-w-[48%] rounded-md border bg-background px-2 text-sm" value="" aria-label={t("Vložit šablonu","Insert template")} onChange={event=>{
+                  if(!event.target.value)return;
+                  const template=templates[Number(event.target.value)];
+                  setText(previous=>[previous,template.text].filter(Boolean).join("\n"));
+                }}>
+                  <option value="">{t("Vložit šablonu","Insert template")}</option>
+                  {templates.map((item,i)=><option disabled={text.length+item.text.length+1>8000} key={i} value={i}>{item.name}</option>)}
+                </select>}
+              </div>
+              {active && <Button variant="outline" type="button" size="sm" disabled={sending} onClick={async()=>{
+                if(!window.confirm(t("Zrušit rozpracovanou úpravu?","Cancel this edit?")))return;
+                setSending(true);
+                try {await call({op:"action",action:"cancel_request",value:active.cancel})}
+                catch(error){setError((error as Error).message)} finally{setSending(false)}
+              }}>{t("Zrušit úpravu","Cancel edit")}</Button>}
+              {!!closed.length && <details className="text-xs"><summary className="cursor-pointer py-1">{t("Smazat ukončený chat","Delete closed chat")}</summary>
+                {closed.map(chat=><div key={chat.id} className="flex flex-wrap items-center justify-between gap-1">
+                  <span>{chat.updated_at} · {chat.id}</span>
+                  <Button size="sm" type="button" variant="ghost" disabled={sending} onClick={async()=>{
+                    if(!window.confirm(t("Smazat zprávy a přílohy tohoto chatu? Uložené pokyny zůstanou.","Delete messages and attachments? Saved instructions will remain.")))return;
+                    setSending(true);
+                    try {await call({op:"forget",conversation:chat.id})}
+                    catch(error){setError((error as Error).message)} finally{setSending(false)}
+                  }}>{t("Smazat","Delete")}</Button>
+                </div>)}
+              </details>}
+            </>}
             <label htmlFor="webs-bot-message" className="sr-only">
               <UiText text={"Zpráva pro bota"} /> </label>
             <Textarea
@@ -345,13 +392,13 @@ export function BotChat({ inline = false }: { inline?: boolean }) {
                   send();
                 }
               }}
-              placeholder={t("Např. Na úvodní stránku přidejte sekci s referencemi…", "For example: Add a testimonials section to the homepage…")}
+              placeholder={secure ? t("Např. Zkraťte úvodní text na dvě věty.","For example, shorten the introduction to two sentences.") : t("Např. Na úvodní stránku přidejte sekci s referencemi…", "For example: Add a testimonials section to the homepage…")}
               className="max-h-48 min-h-20"
               maxLength={8000}
             />
             <div className="flex items-center justify-between gap-2">
               <span className="text-xs text-muted-foreground"><UiText text={"Ctrl + Enter odešle"} /></span>
-              <Button type="submit" size="sm" disabled={sending || !text.trim()}>
+              <Button type="submit" size="sm" disabled={sending || !text.trim() || (secure && (active ? !active.page || !["preview","collecting"].includes(active.state) : !page))}>
                 {sending ? <Loader2 className="size-4 animate-spin" /> : <Send className="size-4" />}
                 <UiText text={"Odeslat"} /> </Button>
             </div>

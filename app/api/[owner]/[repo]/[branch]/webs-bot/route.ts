@@ -28,14 +28,18 @@ export async function POST(
     if ("response" in sessionResult) return sessionResult.response;
     const user = sessionResult.user;
 
-    const { token } = await getToken(user, params.owner, params.repo, "manage");
+    const data = await request.json().catch(() => null);
+    if (!["poll", "send", "action", "available", "pages", "settings", "save", "suggest", "forget"].includes(data?.op)) throw createHttpError("Neplatná operace.", 400);
+    const permission = data.op === "suggest" || data.op === "available" ? "edit" : "manage";
+    const { token } = await getToken(user, params.owner, params.repo, permission);
     if (!token) throw createHttpError("Token not found", 401);
     if (!user.email) throw createHttpError("Účet nemá e-mail.", 403);
 
-    const data: any = await request.json().catch(() => ({}));
-    if (!["poll", "send", "action"].includes(data?.op)) throw createHttpError(`"op" must be "poll", "send" or "action".`, 400);
-
     const body = JSON.stringify({
+      ...(data.op === "save" ? { settings: data.settings } : {}),
+      ...(data.op === "suggest" ? { suggestion: data.suggestion } : {}),
+      ...(data.op === "forget" ? { conversation: data.conversation } : {}),
+      ...(data.op === "send" && data.page ? { page: data.page } : {}),
       repo: `${params.owner}/${params.repo}`,
       email: user.email,
       op: data.op,
@@ -55,7 +59,7 @@ export async function POST(
     const json: any = await res.json().catch(() => null);
     if (!res.ok) throw createHttpError(json?.error || "Bot teď neodpovídá, zkuste to prosím za chvíli.", res.status === 401 ? 502 : res.status);
 
-    return Response.json({ status: "success", data: json });
+    return Response.json({ status: "success", data: json }, { headers: { "cache-control": "no-store" } });
   } catch (error: any) {
     console.error(error);
     return toErrorResponse(error);
