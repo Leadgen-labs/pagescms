@@ -889,6 +889,68 @@ test('company lookup finds a sole trader and fills the registered address', { ti
   assert.equal(details.country, 'CZ');
 });
 
+test('superadmin can simulate client onboarding without contacting billing or writing invitations', {
+  timeout: 180000, skip: process.env.CMS_TEST_ONBOARDING_DEMO !== '1',
+}, async t => {
+  const { db, request, origin, logs, events } = await startCms(t, { admin: true, client: true });
+  const path = '/client-onboarding/ukazka';
+  const demo = path + '?demo=1';
+  const admin = await signIn(request, 'reader');
+  const user = await signIn(request, 'editor');
+  const anonymous = await request(demo);
+  assert.match(anonymous.headers.get('location') ?? await anonymous.text(), /\/sign-in\?redirect=/);
+  for (const [url, cookies] of [[demo, user], [path, admin]]) {
+    const denied = await request(url, { cookies });
+    if (denied.status !== 404) assert.match(await denied.text(), /NEXT_HTTP_ERROR_FALLBACK;404/);
+  }
+
+  const { chromium } = createRequire(import.meta.url)(process.env.CMS_VISUAL_PLAYWRIGHT || 'playwright');
+  const browser = await chromium.launch({ executablePath: process.env.CMS_VISUAL_BROWSER, headless: true });
+  t.after(() => browser.close());
+  const page = await browser.newPage({ viewport: { width: 390, height: 860 } });
+  const unexpected = [];
+  await page.route('**/*', route => {
+    const url = new URL(route.request().url());
+    if (url.origin !== origin || url.pathname.startsWith('/api/client-onboarding/') || route.request().method() !== 'GET') {
+      unexpected.push(url.pathname);
+      return route.abort();
+    }
+    return route.continue();
+  });
+  await page.context().addCookies(admin.split('; ').map(pair => ({
+    name: pair.split('=')[0], value: pair.slice(pair.indexOf('=') + 1), url: origin,
+  })));
+  try {
+    await page.goto(origin + demo);
+    await page.getByRole('button', { name: 'Vytvořit ukázkovou pozvánku' }).click();
+    await page.frameLocator('iframe[title="E-mailová pozvánka"]').getByRole('link',
+      { name: 'Zkontrolovat údaje a přijmout pozvánku' }).click();
+    await page.locator('input[data-input-otp]').fill('123456');
+    await page.getByRole('button', { name: 'Ověřit kód' }).click();
+    await page.getByRole('heading', { name: 'Mobilut ve zkratce' }).waitFor();
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+    await page.getByRole('radio', { name: 'Portfolio', exact: true }).check();
+    await page.getByRole('button', { name: 'Pokračovat k platbě' }).click();
+    await page.getByText(/724,79\sKč/).waitFor();
+    await page.getByRole('checkbox').check();
+    await page.getByRole('button', { name: 'Nasimulovat úspěšnou platbu' }).click();
+    await page.getByRole('heading', { name: 'Ověřujeme platbu' }).waitFor();
+    await page.getByRole('heading', { name: 'Nastavení DNS' }).waitFor();
+    await page.getByRole('button', { name: 'Nasimulovat ověření DNS a HTTPS' }).click();
+    await page.getByRole('heading', { name: 'Web běží' }).waitFor();
+    await page.getByRole('button', { name: 'Přejít na příští měsíc' }).click();
+    await page.getByRole('button', { name: 'Nasimulovat automatickou platbu' }).click();
+    await page.getByText('Další faktura byla v simulaci automaticky uhrazena.').waitFor();
+    assert.deepEqual(unexpected, []);
+    assert.equal((await db.query('select * from client_invitation')).rows.length, 0);
+    assert.equal((await db.query('select * from collaborator')).rows.length, 0);
+    assert.ok(!(await events()).some(event => event.type === 'mail' || event.type === 'payment-return-probe'));
+  } catch (error) {
+    t.diagnostic(logs());
+    throw error;
+  }
+});
+
 test('client invitation requires verified email and explicit consent and payment before website access', {
   timeout: 180000, skip: process.env.CMS_TEST_ONBOARDING !== '1',
 }, async t => {

@@ -8,7 +8,7 @@ import { PortfolioMembers } from "@/components/webs/portfolio-members";
 import { Input } from "@/components/ui/input";
 import { useLanguage } from "@/contexts/language-context";
 
-type Launch = {
+export type Launch = {
   offers?: LaunchOffer[];
   state: string;
   amount: number;
@@ -43,13 +43,14 @@ async function request(endpoint: string, input: LaunchRequest, signal?: AbortSig
   return data as { launch?: Launch; url?: string; adminUrl?: string; domain?: string; mode?: "zone" | "cname"; accessPending?: boolean };
 }
 
-export function MobilutLaunch({ base, invitationId, termsAccepted = false, initialPaymentReturn = false, statusOnly = false, websiteLive = false }: {
+export function MobilutLaunch({ base, invitationId, termsAccepted = false, initialPaymentReturn = false, statusOnly = false, websiteLive = false, simulation }: {
   base: string;
   invitationId?: string;
   termsAccepted?: boolean;
   initialPaymentReturn?: boolean;
   statusOnly?: boolean;
   websiteLive?: boolean;
+  simulation?: { launch: Launch; onCheckout: (tier: LaunchTier) => void };
 }) {
   const endpoint = invitationId ? `/api/client-onboarding/${invitationId}` : `/api${base}/mobilut-launch`;
   const checkoutEnabled = !invitationId || termsAccepted;
@@ -57,7 +58,7 @@ export function MobilutLaunch({ base, invitationId, termsAccepted = false, initi
   const [accessPending, setAccessPending] = useState(false);
   const { language, t } = useLanguage();
   const [unavailable, setUnavailable] = useState(false);
-  const [launch, setLaunch] = useState<Launch>();
+  const [loadedLaunch, setLaunch] = useState<Launch>();
   const [tier, setTier] = useState<LaunchTier>("self");
   const [domain, setDomain] = useState("");
   const [open, setOpen] = useState(false);
@@ -66,8 +67,11 @@ export function MobilutLaunch({ base, invitationId, termsAccepted = false, initi
   const [error, setError] = useState("");
   const [paymentReturn, setPaymentReturn] = useState(initialPaymentReturn);
   const [paymentWaitElapsed, setPaymentWaitElapsed] = useState(false);
+  const launch = simulation?.launch ?? loadedLaunch;
+  const simulated = Boolean(simulation);
 
   useEffect(() => {
+    if (simulated) return;
     const controller = new AbortController();
     setUnavailable(false);
     setAdminUrl(undefined);
@@ -92,7 +96,7 @@ export function MobilutLaunch({ base, invitationId, termsAccepted = false, initi
       else setError("load_failed");
     });
     return () => controller.abort();
-  }, [endpoint, invitationId, termsAccepted, initialPaymentReturn]);
+  }, [endpoint, invitationId, termsAccepted, initialPaymentReturn, simulated]);
 
   const verifyingPayment = !adminUrl && checkoutEnabled && paymentReturn && (!launch || launch.state === "checkout");
   const pending = !adminUrl && (accessPending || Boolean(invitationId && unavailable) ||
@@ -108,7 +112,7 @@ export function MobilutLaunch({ base, invitationId, termsAccepted = false, initi
     return () => window.clearTimeout(timeout);
   }, [verifyingPayment]);
   useEffect(() => {
-    if (!pending) return;
+    if (simulated || !pending) return;
     const controller = new AbortController();
     let checking = false;
 
@@ -142,9 +146,13 @@ export function MobilutLaunch({ base, invitationId, termsAccepted = false, initi
       window.clearInterval(interval);
       document.removeEventListener("visibilitychange", onVisibilityChange);
     };
-  }, [endpoint, pending, unavailable, paymentReturn, verifyingPayment]);
+  }, [endpoint, pending, unavailable, paymentReturn, verifyingPayment, simulated]);
 
   async function submit(input: LaunchRequest) {
+    if (simulation) {
+      if (input.op === "checkout" && input.tier) simulation.onCheckout(input.tier);
+      return;
+    }
     setBusy(true);
     setError("");
     try {
