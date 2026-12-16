@@ -15,6 +15,7 @@ const requestSchema = z.object({
   op: z.enum(["status", "domain", "checkout"]),
   domain: z.string().max(253).optional(),
   plan: z.enum(["standard", "recovery"]).optional(),
+  paymentReturn: z.boolean().optional(),
 });
 
 export async function POST(request: Request, { params }: { params: Promise<{ id: string }> }) {
@@ -22,7 +23,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   const session = await requireApiUserSession();
   if ("response" in session) return session.response;
   const { id } = await params;
-  const { invite, user } = await clientSession(id);
+  const { invite, user } = await clientSession(id, session.user);
   if (!invite) return Response.json({ error: "not_found" }, { status: 404 });
 
   const base = `/${invite.owner}/${invite.repo}/main`;
@@ -37,10 +38,15 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   if (input.op !== "status" && !invite.acceptedAt) {
     return Response.json({ error: "terms_required" }, { status: 403 });
   }
+  if (input.op === "checkout" && (!invite.domain || !invite.billingCountry)) {
+    return Response.json({ error: "invalid_billing_details" }, { status: 409 });
+  }
 
   try {
     const { status, data } = await callWebsBot("/api/mobilut/orders/cms", {
       ...input, repo: `${invite.owner}/${invite.repo}`, branch: "main", email: invite.email, admin: false,
+      ...(input.op === "checkout" ? { domain: invite.domain, billingCountry: invite.billingCountry } : {}),
+      paymentReturn: input.op === "status" && Boolean(invite.acceptedAt && input.paymentReturn),
     });
     if (input.op === "status" && status === 200 && invite.acceptedAt && isPaidClientLaunch(data.launch)) {
       const project = await verifyWebsiteInstallation(invite.owner, invite.repo, true).catch(() => null);

@@ -32,7 +32,9 @@ export function ClientInvitation({ owner, repo }: { owner: string; repo: string 
       if (data) {
         const result = await inviteClient(owner, repo, invite?.id ?? null, data);
         if (result?.checkoutNotReady) {
-          setError(t("Pro tento web a e-mail klienta zatím není připravená platba. Pozvánka nebyla odeslána.", "Payment is not ready for this website and client email. The invitation was not sent."));
+          setError(result.domainUnavailable
+            ? t("Doménu už používá jiný web nebo je přiřazená k rozpracované platbě.", "The domain is already used by another website or assigned to an open checkout.")
+            : t("Pro tento web a e-mail klienta zatím není připravená platba. Pozvánka nebyla odeslána.", "Payment is not ready for this website and client email. The invitation was not sent."));
           return;
         }
       } else if (!invite || !await cancelClientInvitation(owner, repo, invite.id)) throw new Error();
@@ -58,6 +60,10 @@ export function ClientInvitation({ owner, repo }: { owner: string; repo: string 
             <Input required type="email" name="email" maxLength={254} defaultValue={invite?.email} readOnly={Boolean(invite?.acceptedAt)} />
           </label>
           <InvitationCompanyFields initial={invite} readOnly={Boolean(invite?.acceptedAt)} />
+          <label className="grid gap-1 text-sm">{t("Doména webu", "Website domain")}
+            <Input required name="domain" inputMode="url" maxLength={253} placeholder="firma.cz" autoCapitalize="none"
+              spellCheck={false} defaultValue={invite?.domain ?? ""} readOnly={Boolean(invite?.acceptedAt)} />
+          </label>
           <label className="grid gap-1 text-sm">{t("Jazyk pozvánky", "Invitation language")}
             <select className="h-9 rounded-md border bg-background px-2" name="language" disabled={!!invite?.acceptedAt} defaultValue={invite?.language ?? language}>
               <option value="cs">Čeština</option><option value="en">English</option>

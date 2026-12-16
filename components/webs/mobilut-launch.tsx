@@ -13,18 +13,18 @@ type Launch = {
   canSetPrice: boolean;
   canCheckout: boolean;
   canManage: boolean;
-  canSetDomain?: boolean;
-  domainAfterPayment?: boolean;
   taxExclusive?: boolean;
+  totalWithVat?: number;
   test: boolean;
   adminPilot?: boolean;
   domain: string | null;
   dns: string | null;
+  dnsSetup?: { type: "NS" | "CNAME"; host: string; values: string[] } | null;
   deadline: string | null;
   trialUntil: string | null;
 };
 
-async function request(endpoint: string, input: { op: string; domain?: string; plan?: string }, signal?: AbortSignal) {
+async function request(endpoint: string, input: { op: string; domain?: string; plan?: string; paymentReturn?: boolean }, signal?: AbortSignal) {
   const res = await fetch(endpoint, {
     method: "POST",
     headers: { "content-type": "application/json" },
@@ -69,8 +69,9 @@ export function MobilutLaunch({ base, invitationId, termsAccepted = false, initi
     setOpen(false);
     setChecked(undefined);
     setError("");
-    setPaymentReturn(initialPaymentReturn || new URLSearchParams(window.location.search).get("payment") === "return");
-    void request(endpoint, { op: "status" }, controller.signal).then(result => {
+    const returned = initialPaymentReturn || new URLSearchParams(window.location.search).get("payment") === "return";
+    setPaymentReturn(returned);
+    void request(endpoint, { op: "status", paymentReturn: returned }, controller.signal).then(result => {
       if (!controller.signal.aborted) {
         setAdminUrl(result?.adminUrl);
         setAccessPending(Boolean(result?.accessPending));
@@ -96,7 +97,7 @@ export function MobilutLaunch({ base, invitationId, termsAccepted = false, initi
   useEffect(() => {
     if (!verifyingPayment) return;
     setPaymentWaitElapsed(false);
-    const timeout = window.setTimeout(() => setPaymentWaitElapsed(true), 60_000);
+    const timeout = window.setTimeout(() => setPaymentWaitElapsed(true), 10_000);
     return () => window.clearTimeout(timeout);
   }, [verifyingPayment]);
   useEffect(() => {
@@ -108,7 +109,7 @@ export function MobilutLaunch({ base, invitationId, termsAccepted = false, initi
       if (checking || document.hidden || controller.signal.aborted) return;
       checking = true;
       try {
-        const result = await request(endpoint, { op: "status" }, controller.signal);
+        const result = await request(endpoint, { op: "status", paymentReturn }, controller.signal);
         if (controller.signal.aborted) return;
         if (result?.adminUrl) setAdminUrl(result.adminUrl);
         setAccessPending(Boolean(result?.accessPending));
@@ -126,7 +127,7 @@ export function MobilutLaunch({ base, invitationId, termsAccepted = false, initi
       }
     }
 
-    const interval = window.setInterval(() => void refreshStatus(), 5000);
+    const interval = window.setInterval(() => void refreshStatus(), verifyingPayment ? 2000 : 5000);
     const onVisibilityChange = () => void refreshStatus();
     document.addEventListener("visibilitychange", onVisibilityChange);
     return () => {
@@ -134,7 +135,7 @@ export function MobilutLaunch({ base, invitationId, termsAccepted = false, initi
       window.clearInterval(interval);
       document.removeEventListener("visibilitychange", onVisibilityChange);
     };
-  }, [endpoint, pending, unavailable]);
+  }, [endpoint, pending, unavailable, paymentReturn, verifyingPayment]);
 
   async function submit(input: { op: string; domain?: string; plan?: string }) {
     setBusy(true);
@@ -170,13 +171,15 @@ export function MobilutLaunch({ base, invitationId, termsAccepted = false, initi
   const errors: Record<string, string> = {
     domain_unavailable: t("Tato doména už je přiřazená jinému webu.", "That domain is assigned to another website."),
     invalid_domain: t("Zadejte doménu ve tvaru firma.cz.", "Enter a domain such as example.com."),
+    invalid_billing_details: t("V pozvánce chybí doména nebo fakturační země. Požádejte o doplnění pozvánky.", "The invitation is missing a domain or billing country. Ask for the invitation to be updated."),
+    billing_tax_unavailable: t("Platba pro tuto fakturační zemi zatím není k dispozici.", "Payments are currently unavailable for this billing country."),
     price_changed: t("Cena se změnila. Zkontrolujte aktuální cenu před platbou.", "The price changed. Review the current price before paying."),
     domain_changed: t("U rozpracované platby už je jiná doména. Zkontrolujte ji v přehledu.", "An existing checkout uses a different domain. Review it in the overview."),
     payment_processing: t("Stripe platbu ještě vyřizuje. Stránka stav průběžně ověřuje.", "Stripe is processing the payment. This page checks its status automatically."),
     checkout_needs_review: t("Předchozí pokus o platbu musí ověřit správce Mobilutu.", "Mobilut needs to verify the previous payment attempt."),
   };
   const errorMessage = errors[error] ?? t("Akci se nepodařilo dokončit. Zkuste obnovit přehled.", "The action failed. Refresh the overview and try again.");
-  if (adminUrl) return <Button asChild><a href={adminUrl}>{t("Otevřít stav webu", "Open website status")}</a></Button>;
+  if (adminUrl) return <p role="status" className="text-sm">{t("Otevíráme administraci webu…", "Opening the website admin…")}</p>;
   if (accessPending) return <section className="cms-panel space-y-2 p-5" role="status">
     <h2 className="text-lg font-semibold">{t("Platba potvrzena", "Payment confirmed")}</h2>
     <p className="text-sm text-muted-foreground">{t("Připravujeme přístup do administrace.", "We’re preparing access to the admin.")}</p>
@@ -189,8 +192,8 @@ export function MobilutLaunch({ base, invitationId, termsAccepted = false, initi
       </h2>
       <p className="mx-auto mt-3 max-w-lg text-sm text-muted-foreground">
         {paymentWaitElapsed
-          ? t("Trvá to déle než obvykle. Nechceme vás zdržovat, takže tuto stránku můžete zavřít. Jakmile bude připravený další krok, pošleme vám e-mail s odkazem a dalším postupem.",
-              "This is taking longer than usual. You can close this page. Once the next step is ready, we’ll email you a link and instructions.")
+          ? t("Potvrzení od Stripe se ještě zpracovává. Stav dál kontrolujeme automaticky.",
+              "Stripe is still processing the confirmation. We’ll keep checking automatically.")
           : t("Čekáme na potvrzení platby. Jakmile dorazí, zobrazíme další krok.", "We’re waiting for payment confirmation. The next step will appear here as soon as it arrives.")}
       </p>
     </div>
@@ -205,6 +208,23 @@ export function MobilutLaunch({ base, invitationId, termsAccepted = false, initi
       )}</p>
     </section>;
   }
+  if (statusOnly && launchInProgress) return <section className="cms-panel space-y-4 p-5 sm:p-6" aria-labelledby="launch-dns-title">
+    <div>
+      <h2 id="launch-dns-title" className="text-lg font-semibold">{t("Nastavení DNS", "DNS setup")}</h2>
+      <p className="text-sm text-muted-foreground">{t("Platba potvrzena", "Payment confirmed")}{launch.domain && <> · <strong>{launch.domain}</strong></>}</p>
+    </div>
+    {launch.dns ? <p className="whitespace-pre-wrap break-words text-sm">{launch.dns}</p>
+      : launch.dnsSetup ? <div className="space-y-2 text-sm">
+        <p>{t("Připravené hodnoty pro doménu. S přepnutím vyčkejte, až tu potvrdíme připravené nasazení.", "The DNS values are ready. Wait for us to confirm the deployment here before changing your DNS.")}</p>
+        <dl className="rounded-md border p-3">
+          <dt className="font-medium">{launch.dnsSetup.type} · {launch.dnsSetup.host}</dt>
+          {launch.dnsSetup.values.map(value => <dd className="break-all" key={value}><code>{value}</code></dd>)}
+        </dl>
+      </div>
+      : <p role="status" className="text-sm">{launch.domain
+        ? t("Připravujeme DNS záznamy pro tuto doménu. Jakmile budou připravené, zobrazí se tady.", "We’re preparing the DNS records for this domain. They’ll appear here when ready.")
+        : t("U starší objednávky chybí doména. Doplní ji správce Mobilutu.", "This older order is missing a domain. A Mobilut administrator will add it.")}</p>}
+  </section>;
   if (statusOnly && !launchInProgress) return null;
   if (invitationId && unavailable) return <section className="cms-panel space-y-2 p-5" role="status">
     <h2 className="text-lg font-semibold">{t("Připravujeme spuštění webu", "Preparing your website launch")}</h2>
@@ -227,6 +247,7 @@ export function MobilutLaunch({ base, invitationId, termsAccepted = false, initi
     checkout: paymentReturn ? t("Ověřujeme platbu", "Verifying payment") : t("Čekáme na platbu", "Waiting for payment"),
     preparing: t("Předáváme náhled", "Getting your preview ready"),
     pilot_paid: t("Testovací platba potvrzena", "Test payment confirmed"),
+    tax_review: t("Kontrolujeme fakturační údaje", "Reviewing billing details"),
   };
   const formatInstant = (value: string) => new Date(value).toLocaleString(language === "en" ? "en-GB" : "cs-CZ", { timeZone: "Europe/Prague" });
 
@@ -236,6 +257,7 @@ export function MobilutLaunch({ base, invitationId, termsAccepted = false, initi
         <h2 id="mobilut-launch-title" className="text-lg font-semibold">{labels[launch.state] ?? t("Připraveno ke spuštění?", "Ready to launch?")}</h2>
         {launch.state === "dns" && <h3 className="text-sm font-semibold">{t("Čekáme na DNS", "Waiting for DNS")}</h3>}
         {launch.state === "paid" && <p className="text-sm text-muted-foreground">{t("Připravujeme spuštění webu.", "We’re preparing your website for launch.")}</p>}
+        {launch.state === "tax_review" && <p className="text-sm">{t("Platba dorazila. Před spuštěním ověříme DPH a fakturační údaje.", "Payment was received. We’ll review VAT and the billing details before launch.")}</p>}
         <p className="text-sm text-muted-foreground">
           {launch.canCheckout || launch.canSetPrice
             ? launch.taxExclusive
@@ -243,6 +265,10 @@ export function MobilutLaunch({ base, invitationId, termsAccepted = false, initi
               : t(`${launch.amount} Kč měsíčně · První platbu uhradíte při objednání.`, `CZK ${launch.amount} per month · First payment at checkout.`)
             : launch.domain}
         </p>
+        {launch.canCheckout && launch.totalWithVat != null && <p className="text-sm">
+          {new Intl.NumberFormat(language, { style: "currency", currency: "CZK" }).format(launch.totalWithVat)}{" "}
+          {t("měsíčně včetně DPH", "per month including VAT")}
+        </p>}
         {launch.test && <p className="text-sm text-muted-foreground">{launch.adminPilot
           ? t("Pilot v administraci · Bez skutečné platby a změny domény", "Admin pilot · No real payment or domain changes")
           : t("Testovací platby", "Test payments")}</p>}
@@ -255,23 +281,13 @@ export function MobilutLaunch({ base, invitationId, termsAccepted = false, initi
       </div>
       {!statusOnly && checkoutEnabled && launch.canCheckout && !open &&
         <Button className="w-full sm:w-auto" disabled={busy} onClick={() => {
-          if (launch.domainAfterPayment) void submit({ op: "checkout", plan: launch.plan });
+          if (invitationId && launch.domain) void submit({ op: "checkout", domain: launch.domain, plan: launch.plan });
           else setOpen(true);
-        }}>{launch.domainAfterPayment || launch.state === "checkout"
+        }}>{(invitationId && launch.domain) || launch.state === "checkout"
           ? busy ? t("Otevíráme Stripe…", "Opening Stripe…") : t("Pokračovat k platbě", "Continue to payment")
           : t("Spustit web", "Launch website")}</Button>}
       {!statusOnly && !invitationId && launch.canManage && <Button variant="outline" className="w-full sm:w-auto" disabled={busy} onClick={() => void submit({ op: "portal" })}>{t("Spravovat předplatné", "Manage subscription")}</Button>}
     </div>
-    {statusOnly && launch.canSetDomain && <form className="max-w-xl space-y-3" onSubmit={event => {
-      event.preventDefault();
-      void submit({ op: "domain", domain });
-    }}>
-      <label className="block space-y-1.5 text-sm font-medium">
-        <span>{t("Doména webu", "Website domain")}</span>
-        <Input required value={domain} onChange={event => setDomain(event.target.value)} autoCapitalize="none" spellCheck={false} inputMode="url" maxLength={253} placeholder={t("firma.cz", "example.com")} disabled={busy} />
-      </label>
-      <Button className="w-full sm:w-auto" type="submit" disabled={busy}>{t("Uložit doménu", "Save domain")}</Button>
-    </form>}
     {!statusOnly && checkoutEnabled && launch.canCheckout && open && <form className="max-w-xl space-y-3" onSubmit={checkout}>
       {!launch.adminPilot && <div className="space-y-1.5">
         <label htmlFor="mobilut-domain" className="text-sm font-medium">{t("Doména webu", "Website domain")}</label>

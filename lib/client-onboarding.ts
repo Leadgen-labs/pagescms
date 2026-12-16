@@ -37,10 +37,9 @@ export function canInviteClient(launch?: ClientLaunch) {
   return isPaidClientLaunch(launch) || (isClientBillingMode(launch) && launch?.canCheckout === true);
 }
 
-export async function clientSession(id: string) {
-  const session = await auth.api.getSession({ headers: await headers() });
-  if (!session) redirect("/sign-in?redirect=" + encodeURIComponent("/client-onboarding/" + id));
-  const user = session.user;
+export async function clientSession(id: string, authenticatedUser?: User) {
+  const user = authenticatedUser ?? (await auth.api.getSession({ headers: await headers() }))?.user;
+  if (!user) redirect("/sign-in?redirect=" + encodeURIComponent("/client-onboarding/" + id));
   const invite = user.emailVerified && await db.query.clientInvitationTable.findFirst({
     where: and(eq(invites.id, id), eq(invites.email, user.email.trim().toLowerCase())),
   });

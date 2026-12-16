@@ -16,6 +16,7 @@ import { InviteEmailTemplate } from "@/components/email/invite";
 import { canInviteClient, clientInvitationSandbox, clientSession, TERMS_VERSION } from "@/lib/client-onboarding";
 import { callWebsBot } from "@/lib/webs/bot";
 import { revalidatePath } from "next/cache";
+import { isBillingCountry } from "@/lib/billing-country";
 
 const details = z.object({
   email: z.string().trim().toLowerCase().email().max(254),
@@ -24,6 +25,10 @@ const details = z.object({
   registration: z.string().trim().min(1).max(40),
   vat: z.string().trim().max(40),
   address: z.string().trim().min(1).max(300),
+  billingCountry: z.string().trim().toUpperCase().refine(isBillingCountry),
+  domain: z.string().trim().toLowerCase().max(253)
+    .transform(value => value.replace(/\.$/, ""))
+    .refine(value => /^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z][a-z0-9-]{1,62}$/.test(value)),
 });
 
 async function admin(owner: string, repo: string) {
@@ -49,11 +54,15 @@ export async function cancelClientInvitation(owner: string, repo: string, id: st
 export async function inviteClient(owner: string, repo: string, previous: string | null, form: FormData) {
   const user = await admin(owner, repo);
   const input = details.parse(Object.fromEntries(form));
-  const { repoAccess } = await verifyWebsiteInstallation(owner, repo, false);
+  const { repoAccess } = await verifyWebsiteInstallation(owner, repo, true);
   const billing = await callWebsBot("/api/mobilut/orders/cms", {
     op: "prepare_invite", repo: repoAccess.ownerLogin + "/" + repoAccess.repoName, branch: "main",
     email: input.email, admin: true, locale: input.language, sandbox: clientInvitationSandbox(),
+    domain: input.domain, billingCountry: input.billingCountry,
   }).catch(() => null);
+  if (billing?.data.error === "domain_unavailable" || billing?.data.error === "domain_changed") {
+    return { checkoutNotReady: true, domainUnavailable: true };
+  }
   if (billing?.status !== 200 || !canInviteClient(billing.data.launch)) return { checkoutNotReady: true };
   const site = await invitationSiteName(owner, repo);
   const id = randomUUID();

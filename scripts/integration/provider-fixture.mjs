@@ -295,13 +295,16 @@ export function installProviderFixture({ origin, trace, legacy, pilot }) {
       const input = JSON.parse(await request.text());
       if (input.email !== 'client@example.test' || input.repo !== owner + '/' + repo) return error(404, 'No fixture order');
       if (input.op === 'prepare_invite' && input.admin && input.sandbox === false) {
+        if (input.domain !== 'firma.cz' || input.billingCountry !== 'CZ') return error(400, 'Billing details required');
         return Response.json({ launch: { state: 'ready', canCheckout: true, test: false, adminPilot: false } });
       }
       if (input.admin) return error(404, 'No fixture order');
       if (input.op !== 'status') return error(400, 'Fixture accepts status only');
       const paid = existsSync(trace + '.paid');
-      return Response.json({ launch: { state: paid ? 'paid' : 'checkout', amount: 1490, plan: 'standard',
-        canCheckout: !paid, canSetDomain: paid, domainAfterPayment: true, test: false, adminPilot: false } });
+      if (input.paymentReturn) log({ type: 'payment-return-probe' });
+      return Response.json({ launch: { state: paid ? 'dns' : 'checkout', amount: 399, totalWithVat: 482.79, plan: 'standard',
+        domain: 'firma.cz', dns: paid ? 'CNAME www launch.example.test' : null,
+        canCheckout: !paid, test: false, taxExclusive: true, adminPilot: false } });
     }
 
     if (url.origin === botOrigin && path === '/cms/article' && method === 'POST') {

@@ -929,6 +929,8 @@ test('client invitation requires verified email and explicit consent and payment
     assert.equal(await admin.locator('input[name=vat]').inputValue(), 'CZ00006947');
     assert.equal(await admin.locator('input[name=company]').inputValue(), 'Test Company');
     assert.equal(await admin.locator('input[name=address]').inputValue(), 'Praha, Česká republika');
+    assert.equal(await admin.getByLabel('Fakturační země').inputValue(), 'CZ');
+    await admin.getByLabel('Doména webu').fill('firma.cz');
     await admin.locator('input[name=email]').fill('unprepared@example.test');
     await admin.locator('[role=dialog] button[type=submit]').click();
     await admin.getByText('Pro tento web a e-mail klienta zatím není připravená platba. Pozvánka nebyla odeslána.', { exact: true }).waitFor();
@@ -961,6 +963,7 @@ test('client invitation requires verified email and explicit consent and payment
     await consent.check();
     await client.locator('button[type=submit]').click();
     await client.getByRole('button', { name: 'Pokračovat k platbě' }).waitFor();
+    await client.getByText(/482,79\sKč/).waitFor();
     assert.equal((await db.query('select * from collaborator')).rows.length, 0);
     assert.equal(await client.getByText('Otevřít administraci').count(), 0);
     const privateEntry = origin + '/api/' + owner + '/' + repo + '/main/entries/' + encodeURIComponent(localizedPaths.en) + '?name=blog-en';
@@ -971,8 +974,11 @@ test('client invitation requires verified email and explicit consent and payment
     assert.equal((await db.query('select * from collaborator')).rows.length, 0);
     await confirmPayment();
     await client.waitForURL(origin + '/quality-fixture/stav-webu');
-    await client.getByRole('heading', { name: 'Platba potvrzena' }).waitFor();
-    await client.getByRole('button', { name: 'Uložit doménu', exact: true }).waitFor();
+    await client.getByRole('heading', { name: 'Nastavení DNS' }).waitFor();
+    await client.getByText('CNAME www launch.example.test').waitFor();
+    assert.equal(await client.getByRole('button', { name: 'Uložit doménu', exact: true }).count(), 0);
+    assert.ok((await events()).some(event => event.type === 'payment-return-probe'));
+    await fits(client);
     assert.equal((await db.query('select email from collaborator')).rows[0].email, email);
     assert.ok((await db.query('select terms_version from client_invitation')).rows[0].terms_version);
     await client.goto(origin + '/quality-fixture');
