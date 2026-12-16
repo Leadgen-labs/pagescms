@@ -24,7 +24,9 @@ export async function POST(
     if ("response" in sessionResult) return sessionResult.response;
     const user = sessionResult.user;
 
-    const data = await request.json().catch(() => null);
+    const raw = await request.text();
+    if (raw.length > 840000) throw createHttpError("Příloha je příliš velká.", 413);
+    const data = JSON.parse(raw || "null");
     if (!["poll", "send", "action", "available", "pages", "settings", "save", "suggest", "forget"].includes(data?.op)) throw createHttpError("Neplatná operace.", 400);
     const permission = data.op === "suggest" || data.op === "available" ? "edit" : "manage";
     const { token } = await getToken(user, params.owner, params.repo, permission);
@@ -35,7 +37,9 @@ export async function POST(
       ...(data.op === "save" ? { settings: data.settings } : {}),
       ...(data.op === "suggest" ? { suggestion: data.suggestion } : {}),
       ...(data.op === "forget" ? { conversation: data.conversation } : {}),
+      ...(data.op === "send" && data.image ? { image: data.image } : {}),
       ...(data.op === "send" && data.page ? { page: data.page } : {}),
+      ...(typeof data.thread === "string" ? { thread: data.thread } : {}),
       repo: `${params.owner}/${params.repo}`,
       email: user.email,
       op: data.op,

@@ -1,11 +1,10 @@
 "use client";
 
-import { botRequest } from "./bot-settings";
 import { ErrorText } from "@/components/error-text";
 import { UiText } from "@/components/ui-text";
 import { useLanguage } from "@/contexts/language-context";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ExternalLink, Loader2, MessageCircle, Send } from "lucide-react";
+import { ExternalLink, Loader2, MessageCircle, Paperclip, Plus, Send, Trash2 } from "lucide-react";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
@@ -32,14 +31,36 @@ type Item =
   | ({ kind: "bot"; key: string; used?: boolean } & BotMessage)
   | { kind: "note"; key: string; text: string; at: string };
 type OpenRequest = { id: string; kind: string; state_label: string; channel: string; preview_url?: string; annotation_url?: string; annotation_path?: string };
+type Thread = { id: string; thread_id: string; state: string; title: string | null };
 type ChatResponse = {
+  threads?: Thread[];
   history?: Item[];
-  active?: { page?:string; state:string; cancel:string } | null;
+  active?: { page?:string; state:string; cancel:string; stage?:string } | null;
   closed?: { id:string; updated_at:string }[];
   templates?: { name:string; text:string }[];
   site: { slug: string; name: string }; messages: BotMessage[]; requests: OpenRequest[]; can_approve?: boolean; note?: string };
 
 const now = () => new Date().toISOString();
+
+type ChatImage = { data: string; type: "image/jpeg" };
+async function readChatImage(file: File): Promise<ChatImage> {
+  if (!["image/jpeg","image/png","image/webp"].includes(file.type) || file.size > 12_000_000) throw new Error("Vyberte obrázek JPG, PNG nebo WebP do 12 MB.");
+  const bitmap = await createImageBitmap(file);
+  try {
+    const canvas = document.createElement("canvas");
+    const scale = Math.min(1, 1200 / Math.max(bitmap.width, bitmap.height));
+    canvas.width = Math.max(1, Math.round(bitmap.width * scale));
+    canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+    const context = canvas.getContext("2d", { alpha: false });
+    if (!context) throw new Error("Obrázek se nepodařilo načíst.");
+    context.fillStyle = "#fff";
+    context.fillRect(0, 0, canvas.width, canvas.height);
+    context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+    const data = canvas.toDataURL("image/jpeg", 0.78).split(",")[1];
+    if (!data || data.length > 800000) throw new Error("Obrázek je příliš velký.");
+    return { data, type:"image/jpeg" };
+  } finally { bitmap.close(); }
+}
 
 export function BotChat({ inline = false }: { inline?: boolean }) {
   const { t } = useLanguage();
@@ -58,10 +79,24 @@ export function BotChat({ inline = false }: { inline?: boolean }) {
   const [requests, setRequests] = useState<OpenRequest[]>([]);
   const [secure,setSecure]=useState(false);
   const [active,setActive]=useState<ChatResponse["active"]>();
-  const [closed,setClosed]=useState<NonNullable<ChatResponse["closed"]>>([]);
+  const [threads, setThreads] = useState<Thread[]>([]);
+  const [thread, setThread] = useState(() => crypto.randomUUID());
+  const threadRef = useRef(thread);
+  const drafts = useRef(new Map<string, {text: string; image?: ChatImage}>());
+  const [image, setImage] = useState<ChatImage>();
+  const [readingImage, setReadingImage] = useState(false);
+  const fileInput = useRef<HTMLInputElement>(null);
+
+  async function attach(file?: File) {
+    if (!file || sending || readingImage) return;
+    setReadingImage(true);
+    setError(null);
+    try { setImage(await readChatImage(file)); }
+    catch (error) { setError((error as Error).message); }
+    finally { setReadingImage(false); }
+  }
+  const [note, setNote] = useState<string>();
   const [templates,setTemplates]=useState<NonNullable<ChatResponse["templates"]>>([]);
-  const [pages,setPages]=useState<string[]>();
-  const [page,setPage]=useState("");
   const sequence=useRef(0);
   const [unread, setUnread] = useState(0);
   const [text, setText] = useState("");
@@ -88,10 +123,10 @@ export function BotChat({ inline = false }: { inline?: boolean }) {
   );
 
   const call = useCallback(
-    async (payload: Record<string, string>): Promise<ChatResponse | null> => {
+    async (payload: Record<string, string | ChatImage>): Promise<ChatResponse | null> => {
       const seq = ++sequence.current;
-      const body = payload.op==="send" && secure ? {...payload,page:active?.page || page} : payload;
-      if (payload.op==="send" && secure && (!body.page || (active?.state && !["preview","collecting"].includes(active.state)))) throw new Error(t("Vyberte stránku nebo počkejte na dokončení úpravy.","Choose a page or wait for the current edit."));
+      const requestedThread = threadRef.current;
+      const body = { ...payload, thread: requestedThread };
       const res = await fetch(apiUrl, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
       const json: any = await res.json().catch(() => null);
       if (res.status === 404) {
@@ -101,34 +136,24 @@ export function BotChat({ inline = false }: { inline?: boolean }) {
       if (!res.ok || json?.status !== "success") throw new Error(json?.message || "Bot teď neodpovídá, zkuste to prosím za chvíli.");
       setAvailable(true);
       const data = json.data as ChatResponse;
-      if (seq!==sequence.current && payload.op==="poll") return data;
+      if (requestedThread !== threadRef.current || (seq!==sequence.current && payload.op==="poll")) return data;
       if (data.history) {
         setSecure(true);
         setActive(data.active);
-        setClosed(data.closed ?? []);
+        setThreads(data.threads ?? []);
         setTemplates(data.templates ?? []);
         setItems(prev=>JSON.stringify(prev)===JSON.stringify(data.history)?prev:data.history!);
       }
       const fromBot: Item[] = data.messages.map((m) => ({ kind: "bot", key: `bot-${m.id}`, ...m }));
-      append([...(data.history ? [] : fromBot), ...(data.note ? [{ kind: "note" as const, key: `note-${Date.now()}`, text: data.note, at: now() }] : [])]);
+      if (!data.history) append(fromBot);
+      if (data.note) setNote(data.note);
       if (fromBot.length && !openRef.current) setUnread((n) => n + fromBot.length);
       setRequests(data.requests ?? []);
       setCanApprove(data.can_approve);
       return data;
     },
-    [apiUrl, append, secure, active?.page, active?.state, page, t],
+    [apiUrl, append],
   );
-
-  useEffect(()=>{
-    if (!secure || !open || pages) return;
-    let alive=true;
-    botRequest<{pages:string[]}>(apiUrl,{op:"pages"}).then(data=>{
-      if(!alive)return;
-      setPages(data.pages);
-      if(data.pages.length===1)setPage(data.pages[0]);
-    }).catch(()=>{if(alive)setPages([])});
-    return ()=>{alive=false};
-  },[apiUrl,open,secure,pages]);
 
   // Dotazování na nové zprávy: často při otevřeném panelu, jinak jen občas.
   useEffect(() => {
@@ -148,7 +173,7 @@ export function BotChat({ inline = false }: { inline?: boolean }) {
       alive = false;
       clearTimeout(timer);
     };
-  }, [apiUrl, available, call, enabledRepo, open, sending]);
+  }, [apiUrl, available, call, enabledRepo, open, sending, thread]);
 
   useEffect(() => {
     if (open) setUnread(0);
@@ -158,15 +183,29 @@ export function BotChat({ inline = false }: { inline?: boolean }) {
     if (open) listRef.current?.scrollTo({ top: listRef.current.scrollHeight });
   }, [items, open]);
 
+  function selectThread(next: string) {
+    if (sending || readingImage || next === threadRef.current) return;
+    drafts.current.set(threadRef.current, {text,image});
+    threadRef.current = next;
+    setThread(next);
+    setText(drafts.current.get(next)?.text ?? "");
+    setImage(drafts.current.get(next)?.image);
+    setItems([]);
+    setActive(undefined);
+    setNote(undefined);
+    setError(null);
+  }
   const send = async () => {
     const message = text.trim();
-    if (!message || sending) return;
+    if ((!message && !image) || sending || readingImage) return;
     setSending(true);
     setError(null);
-    append([{ kind: "client", key: `client-${Date.now()}`, text: message, at: now() }]);
+    setNote(undefined);
+    if (!secure) append([{ kind: "client", key: `client-${Date.now()}`, text: message, at: now() }]);
     try {
-      const response = await call({ op: "send", text: message });
+      const response = await call({ op: "send", text: message || t("Vlož přiloženou fotku na stránku.", "Use the attached photo on the page."), ...(image ? {image} : {}) });
       if (!response) throw new Error("Zprávu se nepodařilo odeslat. Chat pro tento web není dostupný; zadání zůstalo zachované.");
+      setImage(undefined);
       setText((current) => current.trim() === message ? "" : current);
     } catch (err: any) {
       setError(err?.message ?? String(err));
@@ -218,7 +257,7 @@ export function BotChat({ inline = false }: { inline?: boolean }) {
     <>
       <Button
         type="button"
-        onClick={() => { setAnnotations(false); if (secure) setPages(undefined); setOpen(true); }}
+        onClick={() => { setAnnotations(false); setOpen(true); }}
         variant={inline ? "outline" : "default"}
         className={inline ? "m-3 h-11 self-end sm:m-6" : "fixed bottom-4 right-4 z-40 h-11 rounded-full px-4 shadow-lg"}
         aria-label={unread ? t(`Chat s botem, ${unread} nových zpráv`, `Chat with the bot, ${unread} new messages`) : t("Chat s botem", "Chat with the bot")}
@@ -228,7 +267,7 @@ export function BotChat({ inline = false }: { inline?: boolean }) {
         {unread > 0 && <span className="ml-1 rounded-full bg-background px-1.5 text-xs font-semibold text-foreground">{unread}</span>}
       </Button>
       <Sheet open={open} onOpenChange={setOpen}>
-        <SheetContent side="right" className="flex w-full flex-col gap-0 p-0 sm:max-w-md">
+        <SheetContent side="right" className="flex w-full flex-col gap-0 p-0 sm:max-w-[min(96vw,68rem)]">
           {annotations ? <>
             <SheetHeader className="border-b p-4">
               <SheetTitle>{t("Anotace k náhledům", "Preview annotations")}</SheetTitle>
@@ -267,10 +306,25 @@ export function BotChat({ inline = false }: { inline?: boolean }) {
           <SheetHeader className="border-b p-4">
             <SheetTitle><UiText text={"Chat s botem"} /></SheetTitle>
             <SheetDescription>
-              {secure ? t("Vyberte stránku a popište změnu textu. Před nasazením schválíte náhled.","Choose a page and describe the copy change. Approve the preview before publishing.") : t("Úpravy vzhledu, nové stránky, dotazy. Napište vše najednou jako zadání, bot připraví náhled ke schválení a pošle ho i e-mailem.", "Design changes, new pages and questions. Describe the request in one message. The bot prepares a preview for approval and emails it to you.")}
+              {secure ? t("Popište, co chcete změnit. Náhled schválíte před nasazením.","Describe what you want to change. You approve the preview before publishing.") : t("Úpravy vzhledu, nové stránky, dotazy. Napište vše najednou jako zadání, bot připraví náhled ke schválení a pošle ho i e-mailem.", "Design changes, new pages and questions. Describe the request in one message. The bot prepares a preview for approval and emails it to you.")}
             </SheetDescription>
           </SheetHeader>
 
+          <div className="flex min-h-0 flex-1 flex-col md:flex-row">
+          {secure && <aside aria-label={t("Konverzace","Conversations")} className="shrink-0 border-b bg-muted/40 p-3 md:w-56 md:overflow-y-auto md:border-b-0 md:border-r">
+            <Button type="button" variant="outline" className="w-full justify-start" disabled={sending} onClick={() => selectThread(crypto.randomUUID())}><Plus aria-hidden />{t("Nový chat","New chat")}</Button>
+            <ul className="mt-2 flex max-h-24 gap-1 overflow-auto md:block md:max-h-none md:space-y-1">
+              {threads.map(chat => <li key={chat.id} className="flex min-w-0 items-center gap-1">
+                <Button type="button" variant={chat.thread_id === thread ? "secondary" : "ghost"} onClick={() => selectThread(chat.thread_id)} disabled={sending} aria-current={chat.thread_id === thread ? "true" : undefined} size="sm" className="min-w-0 flex-1 justify-start px-2" title={chat.title ?? undefined}><span className="truncate">{chat.title || t("Konverzace","Conversation")}</span>{chat.state === "running" && <Loader2 className="ml-auto size-3 animate-spin" aria-label={t("Zpracovává se","Working")} />}</Button>
+                {["closed","done"].includes(chat.state) && <Button variant="ghost" size="icon-sm" className="text-destructive" type="button" disabled={sending} aria-label={t("Smazat chat","Delete chat")} onClick={async()=>{
+                  if (!window.confirm(t("Smazat zprávy a přílohy tohoto chatu?","Delete this chat’s messages and attachments?"))) return;
+                  setSending(true);
+                  try { await call({op:"forget",conversation:chat.id}); } catch (error) { setError((error as Error).message); } finally { setSending(false); }
+                }}><Trash2 aria-hidden /></Button>}
+              </li>)}
+            </ul>
+          </aside>}
+          <div className="flex min-h-0 min-w-0 flex-1 flex-col">
           {available === false && <p role="alert" className="border-b p-4 text-sm text-destructive"><UiText text={"Chat pro tento web momentálně není dostupný. Zadání níže zůstává zachované; zkuste ho prosím odeslat později."}/></p>}
           {!secure && requests.length > 0 && (
             <div className="space-y-1 border-b bg-muted/50 px-4 py-2 text-xs">
@@ -335,6 +389,8 @@ export function BotChat({ inline = false }: { inline?: boolean }) {
             )}
           </div>
 
+          {note && <p role="status" className="border-t px-4 py-2 text-sm">{note}</p>}
+          {active?.state === "running" && <p role="status" className="flex items-center gap-2 border-t px-4 py-2 text-sm"><Loader2 aria-hidden className="size-4 animate-spin" />{active.stage === "preview" ? t("Sestavuje se náhled", "Building the preview") : active.stage === "publishing" ? t("Ukládá se zkontrolovaný návrh","Saving the reviewed draft") : active.stage === "working" ? t("Probíhá bezpečnostní kontrola a úprava","Checking and preparing the change") : t("Čeká ve frontě","Waiting in the queue")}</p>}
           <form
             className="max-h-[55dvh] space-y-2 overflow-y-auto border-t p-4"
             onSubmit={(e) => {
@@ -349,10 +405,6 @@ export function BotChat({ inline = false }: { inline?: boolean }) {
             )}
             {secure && <>
               <div className="flex flex-wrap gap-2">
-                <select className="h-10 min-w-0 flex-1 rounded-md border bg-background px-2 text-sm" required aria-label={t("Stránka","Page")} disabled={!!active || sending} value={active?.page || page} onChange={event=>setPage(event.target.value)}>
-                  <option value="">{!pages ? t("Načítám stránky…","Loading…") : pages.length ? t("Vyberte stránku","Choose page") : t("Žádné dostupné stránky","No available pages")}</option>
-                  {(pages ?? []).map(path=><option key={path} value={path}>{path.replace("src/content/stranky/","").replace(".json","")}</option>)}
-                </select>
                 {!!templates.length && <select className="h-10 min-w-0 max-w-[48%] rounded-md border bg-background px-2 text-sm" value="" aria-label={t("Vložit šablonu","Insert template")} onChange={event=>{
                   if(!event.target.value)return;
                   const template=templates[Number(event.target.value)];
@@ -362,29 +414,24 @@ export function BotChat({ inline = false }: { inline?: boolean }) {
                   {templates.map((item,i)=><option disabled={text.length+item.text.length+1>8000} key={i} value={i}>{item.name}</option>)}
                 </select>}
               </div>
-              {active && <Button variant="outline" type="button" size="sm" disabled={sending} onClick={async()=>{
+              {active && !["closed","done"].includes(active.state) && <Button variant="outline" type="button" size="sm" disabled={sending} onClick={async()=>{
                 if(!window.confirm(t("Zrušit rozpracovanou úpravu?","Cancel this edit?")))return;
                 setSending(true);
                 try {await call({op:"action",action:"cancel_request",value:active.cancel})}
                 catch(error){setError((error as Error).message)} finally{setSending(false)}
               }}>{t("Zrušit úpravu","Cancel edit")}</Button>}
-              {!!closed.length && <details className="text-xs"><summary className="cursor-pointer py-1">{t("Smazat ukončený chat","Delete closed chat")}</summary>
-                {closed.map(chat=><div key={chat.id} className="flex flex-wrap items-center justify-between gap-1">
-                  <span>{chat.updated_at} · {chat.id}</span>
-                  <Button size="sm" type="button" variant="ghost" disabled={sending} onClick={async()=>{
-                    if(!window.confirm(t("Smazat zprávy a přílohy tohoto chatu? Uložené pokyny zůstanou.","Delete messages and attachments? Saved instructions will remain.")))return;
-                    setSending(true);
-                    try {await call({op:"forget",conversation:chat.id})}
-                    catch(error){setError((error as Error).message)} finally{setSending(false)}
-                  }}>{t("Smazat","Delete")}</Button>
-                </div>)}
-              </details>}
             </>}
             <label htmlFor="webs-bot-message" className="sr-only">
               <UiText text={"Zpráva pro bota"} /> </label>
+            {image && <div className="flex items-center gap-2 rounded-md border p-2 text-sm"><img src={`data:image/jpeg;base64,${image.data}`} alt="" className="h-10 w-14 rounded object-cover" /><span>{t("Přiložená fotka", "Attached photo")}</span><Button variant="ghost" type="button" size="sm" onClick={()=>setImage(undefined)} disabled={sending}>{t("Odebrat", "Remove")}</Button></div>}
             <Textarea
               id="webs-bot-message"
               value={text}
+              onPaste={event=>{
+                if (!secure) return;
+                const file = Array.from(event.clipboardData.files).find(file=>file.type.startsWith("image/"));
+                if (file) { event.preventDefault(); void attach(file); }
+              }}
               onChange={(e) => setText(e.target.value)}
               onKeyDown={(e) => {
                 if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) {
@@ -397,12 +444,15 @@ export function BotChat({ inline = false }: { inline?: boolean }) {
               maxLength={8000}
             />
             <div className="flex items-center justify-between gap-2">
-              <span className="text-xs text-muted-foreground"><UiText text={"Ctrl + Enter odešle"} /></span>
-              <Button type="submit" size="sm" disabled={sending || !text.trim() || (secure && (active ? !active.page || !["preview","collecting"].includes(active.state) : !page))}>
+              {secure && <><input ref={fileInput} type="file" accept="image/jpeg,image/png,image/webp" className="hidden" onChange={event=>{void attach(event.target.files?.[0]);event.target.value="";}} /><Button type="button" size="sm" variant="ghost" disabled={sending || readingImage} onClick={()=>fileInput.current?.click()}><Paperclip aria-hidden />{t("Přiložit obrázek","Attach image")}</Button></>}
+              <span className="ml-auto hidden text-xs text-muted-foreground sm:inline"><UiText text={"Ctrl + Enter odešle"} /></span>
+              <Button type="submit" size="sm" disabled={sending || readingImage || (!text.trim() && !image)}>
                 {sending ? <Loader2 className="size-4 animate-spin" /> : <Send className="size-4" />}
                 <UiText text={"Odeslat"} /> </Button>
             </div>
           </form>
+          </div>
+          </div>
           </>}
         </SheetContent>
       </Sheet>
