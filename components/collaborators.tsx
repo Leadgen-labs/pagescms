@@ -65,6 +65,7 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 import { requireApiSuccess } from "@/lib/api-client";
+import { cn } from "@/lib/utils";
 import { toast } from "@/components/localized-toast";
 import { BookText, Check, EllipsisVertical, Loader, X } from "lucide-react";
 
@@ -108,9 +109,9 @@ function WebsitePermissions() {
     [t("Přístup přes MCP", "MCP access"), "reader"],
   ] as const;
 
-  return <section className="min-w-0 space-y-2" aria-labelledby="role-permissions">
+  return <section className="grid min-w-0 gap-2 @min-[55.5rem]/collaborators:row-span-3 @min-[55.5rem]/collaborators:grid-rows-subgrid" aria-labelledby="role-permissions">
     <h2 id="role-permissions" className="flex min-h-9 items-center font-semibold">{t("Oprávnění podle role", "Permissions by role")}</h2>
-    <div className="cms-table">
+    <div className="cms-table self-start">
       <table className="w-full table-fixed text-center text-xs sm:text-sm" aria-labelledby="role-permissions" aria-describedby="mcp-permissions">
         <thead><tr>
           <th scope="col" className="w-[40%] px-2 text-left sm:w-[46%] sm:px-3">{t("Oprávnění", "Permission")}</th>
@@ -243,6 +244,7 @@ export function Collaborators({
   const [savingLanguage, setSavingLanguage] = useState<number | null>(null);
   const { config } = useConfig();
   const { user } = useUser();
+  const managedWebsite = isManagedWebsite(owner, repo);
   const displayName = projectName(repo, config?.object);
   const [collaborators, setCollaborators] = useState<Collaborator[]>([]);
   const [addCollaboratorState, addCollaboratorAction] = useActionState<
@@ -470,13 +472,17 @@ export function Collaborators({
         ) || null;
 
   return (
-    <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,27rem),1fr))] items-start gap-6 pb-6">
-      {isManagedWebsite(owner, repo) && <WebsitePermissions />}
-      <section className="min-w-0 space-y-2" aria-labelledby="website-users">
-      <div className="flex flex-wrap items-center justify-between gap-2">
+    <div className="@container/collaborators pb-6">
+    <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,27rem),1fr))] gap-6 @min-[55.5rem]/collaborators:gap-y-2">
+      {managedWebsite && <WebsitePermissions />}
+      <section className={cn(
+        "grid min-w-0 content-start gap-2",
+        managedWebsite && "@min-[55.5rem]/collaborators:row-span-3 @min-[55.5rem]/collaborators:grid-rows-subgrid",
+      )} aria-labelledby="website-users">
+      <div className="flex min-h-9 flex-wrap items-center justify-between gap-2">
         <h2 id="website-users" className="font-semibold">{t("Uživatelé", "Users")}</h2>
         <div className="flex flex-wrap items-center gap-2">
-        {user?.isAdmin && isManagedWebsite(owner, repo) && <ClientInvitation key={owner + "/" + repo} owner={owner} repo={repo} />}
+        {user?.isAdmin && managedWebsite && <ClientInvitation key={owner + "/" + repo} owner={owner} repo={repo} />}
         {!isLoading && !error ? (
           <InviteCollaboratorsDialog
             owner={owner}
@@ -535,7 +541,7 @@ export function Collaborators({
                   {user?.email?.toLowerCase() === collaborator.email.toLowerCase() && <span className="ml-1 text-muted-foreground">{t("(vy)", "(you)")}</span>}
                 </div>
 
-                {isManagedWebsite(owner, repo) && <select aria-label={t("Role pro ", "Role for ") + collaborator.email}
+                {managedWebsite && <select aria-label={t("Role pro ", "Role for ") + collaborator.email}
                   className="ml-auto h-9 rounded-md border bg-background px-2 text-xs" value={collaborator.role}
                   disabled={savingRole !== null}
                   onChange={event => {
@@ -631,17 +637,16 @@ export function Collaborators({
           </AlertDialog>
         </>
       ) : (
-        <div className="flex items-center">
-          <Empty>
-            <EmptyHeader>
-              <EmptyTitle><UiText text={"Zatím žádní uživatelé"}/></EmptyTitle>
-              <EmptyDescription>
-                <UiText text={"Pozvěte uživatele, kteří mají mít přístup ke správě webu."}/></EmptyDescription>
+        <Empty className="cms-table border-solid">
+          <EmptyHeader>
+            <EmptyTitle><UiText text={"Zatím žádní uživatelé"}/></EmptyTitle>
+            <EmptyDescription>
+              <UiText text={"Pozvěte uživatele, kteří mají mít přístup ke správě webu."}/></EmptyDescription>
             </EmptyHeader>
-          </Empty>
-        </div>
+        </Empty>
       )}
       </section>
+    </div>
     </div>
   );
 }
