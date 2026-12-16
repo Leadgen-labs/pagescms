@@ -28,7 +28,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   if (!invite) return Response.json({ error: "not_found" }, { status: 404 });
 
   const base = `/${invite.owner}/${invite.repo}/main`;
-  const adminUrl = publicProjectPath(base);
+  const adminUrl = publicProjectPath(base + "/stav-webu");
   if (invite.activatedAt) return Response.json({ adminUrl });
   const raw = await request.text();
   if (raw.length > 2000) return Response.json({ error: "size" }, { status: 413 });
