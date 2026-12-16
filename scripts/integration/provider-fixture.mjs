@@ -157,6 +157,9 @@ export function installProviderFixture({ origin, trace, legacy, pilot }) {
         return Response.json({ id: 'test' });
       }
       if (url.hostname === 'api.github.com' && path === repoPath + '/installation') return Response.json({ id: 9 });
+      if (url.hostname === 'api.github.com' && path.toLowerCase() === '/orgs/' + owner.toLowerCase() + '/installation') {
+        return Response.json({ id: 9 });
+      }
       if (url.hostname === 'api.github.com' && path === '/app/installations/9/access_tokens') {
         return Response.json({ token: 'fixture-editor', expires_at: new Date(Date.now() + 3600000).toISOString() });
       }
