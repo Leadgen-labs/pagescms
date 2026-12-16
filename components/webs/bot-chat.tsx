@@ -4,7 +4,8 @@ import { ErrorText } from "@/components/error-text";
 import { UiText } from "@/components/ui-text";
 import { useLanguage } from "@/contexts/language-context";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { BarChart3, Check, MousePointerClick, ExternalLink, Loader2, MessageCircle, Paperclip, Plus, Send, Trash2 } from "lucide-react";
+import { Popover, PopoverTrigger, PopoverContent } from "@/components/ui/popover";
+import { BarChart3, Check, MousePointerClick, ExternalLink, Loader2, MessageCircle, Paperclip, Plus, ArrowUp, Square, Ellipsis, Trash2 } from "lucide-react";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
@@ -230,7 +231,8 @@ export function BotChat({ inline = false }: { inline?: boolean }) {
   const call = useCallback(
     async (payload: Record<string, string | ChatImage>): Promise<ChatResponse | null> => {
       const seq = ++sequence.current;
-      const requestedThread = threadRef.current;
+      const startNew = payload.op==="send" && (active?.state==="closed" || active?.state==="done");
+      const requestedThread = startNew ? crypto.randomUUID() : threadRef.current;
       const research=payload.op==="send" ? researchByThread.current.get(requestedThread)?.trim() : "";
       if(research && !/^[\p{L}\p{M}][\p{L}\p{M} ,'-]{2,84}$/u.test(research)) throw new Error(t("Téma musí mít 3 až 85 znaků bez čísel a odkazů.","Enter a topic of 3–85 characters without numbers or links."));
       const body = { ...payload, thread: requestedThread, ...(research?{research}:{}) };
@@ -244,6 +246,11 @@ export function BotChat({ inline = false }: { inline?: boolean }) {
       setAvailable(true);
       const data = json.data as ChatResponse;
       if(research) {researchByThread.current.delete(requestedThread);setTopics(prev=>({...prev,[requestedThread]:""}));}
+      if(startNew) {
+        drafts.current.delete(threadRef.current);
+        threadRef.current=requestedThread;
+        setThread(requestedThread);
+      }
       if (requestedThread !== threadRef.current || (seq!==sequence.current && payload.op==="poll")) return data;
       if (data.history) {
         setSecure(true);
@@ -265,7 +272,7 @@ export function BotChat({ inline = false }: { inline?: boolean }) {
       setCanApprove(data.can_approve);
       return data;
     },
-    [apiUrl, append, t],
+    [apiUrl, append, t, active?.state],
   );
 
   // Dotazování na nové zprávy: často při otevřeném panelu, jinak jen občas.
@@ -327,6 +334,21 @@ export function BotChat({ inline = false }: { inline?: boolean }) {
     setActive(undefined);
     setNote(undefined);
     setError(null);
+  }
+  const running=active?.state==="running";
+  const canCancel=active && ["collecting","preview","failed"].includes(active.state);
+  async function cancelEdit() {
+    if(!active || sending || (!running && !window.confirm(t("Zrušit rozpracovanou úpravu?","Cancel this edit?")))) return;
+    setSending(true);
+    setError(null);
+    try {
+      if(!await call({op:"action",action:"cancel_request",value:active.cancel})) throw Error(t("Úpravu se nepodařilo zastavit.","Could not stop the edit."));
+    } catch(error) {
+      setError((error as Error).message);
+    } finally {
+      setSending(false);
+      composer.current?.focus();
+    }
   }
   const send = async () => {
     const message = text.trim();
@@ -585,48 +607,20 @@ export function BotChat({ inline = false }: { inline?: boolean }) {
           </div>
 
           {note && <p role="status" className="border-t px-4 py-2 text-sm">{note}</p>}
-          {active?.state === "running" && <p role="status" className="flex items-center gap-2 border-t px-4 py-2 text-sm"><Loader2 aria-hidden className="size-4 animate-spin" />{active.stage === "planning" ? t("Zjišťuji, čeho se zadání týká","Identifying the requested change") : active.stage === "preview" ? t("Sestavuje se náhled", "Building the preview") : active.stage === "publishing" ? t("Ukládá se zkontrolovaný návrh","Saving the reviewed draft") : active.stage === "working" ? t("Probíhá bezpečnostní kontrola a úprava","Checking and preparing the change") : t("Čeká ve frontě","Waiting in the queue")}</p>}
+          {active?.state === "running" && <p role="status" className="mx-auto flex w-[calc(100%_-_2rem)] max-w-[48rem] items-center gap-2 px-1 py-2 text-xs text-muted-foreground"><Loader2 aria-hidden className="size-4 animate-spin" />{active.stage === "planning" ? t("Zjišťuji, čeho se zadání týká","Identifying the requested change") : active.stage === "preview" ? t("Sestavuje se náhled", "Building the preview") : active.stage === "publishing" ? t("Ukládá se zkontrolovaný návrh","Saving the reviewed draft") : active.stage === "working" ? t("Probíhá bezpečnostní kontrola a úprava","Checking and preparing the change") : t("Čeká ve frontě","Waiting in the queue")}</p>}
           <form
-            className="mx-auto mb-4 max-h-[45dvh] w-[calc(100%_-_2rem)] max-w-[48rem] shrink-0 space-y-2 overflow-y-auto rounded-xl border bg-background p-3 sm:mb-6"
+            className="mx-auto mb-4 max-h-[45dvh] w-[calc(100%_-_2rem)] max-w-[48rem] shrink-0 space-y-1 overflow-y-auto rounded-2xl border bg-background p-2 shadow-xs focus-within:border-muted-foreground/40 sm:mb-6"
             onSubmit={(e) => {
               e.preventDefault();
-              send();
+              if(!running) void send();
             }}
           >
+            {(active?.state==="closed" || active?.state==="done") && <p className="px-2 text-xs text-muted-foreground">{t("Další zprávou začnete nový chat.","Your next message starts a new chat.")}</p>}
             {error && (
               <p className="text-sm text-destructive" role="alert">
                 <ErrorText text={String(error)}/>
               </p>
             )}
-            {secure && <>
-              <div className="flex flex-wrap gap-2">
-                {!!templates.length && <select className="h-10 min-w-0 max-w-[48%] rounded-md border bg-background px-2 text-sm" value="" aria-label={t("Vložit šablonu","Insert template")} onChange={event=>{
-                  if(!event.target.value)return;
-                  const template=templates[Number(event.target.value)];
-                  setText(previous=>[previous,template.text].filter(Boolean).join("\n"));
-                }}>
-                  <option value="">{t("Vložit šablonu","Insert template")}</option>
-                  {templates.map((item,i)=><option disabled={text.length+item.text.length+1>8000} key={i} value={i}>{item.name}</option>)}
-                </select>}
-              </div>
-              {month && !active && <details key={thread} className="text-xs text-muted-foreground">
-                <summary className="cursor-pointer py-1">{t("Podklady pro nový článek","Sources for a new article")}{topic && " · "+topic}</summary>
-                <label className="block py-1">{t("Na Wikipedii odešleme jen toto veřejné téma. Zadejte 3 až 85 znaků bez čísel a odkazů.","Only this public topic will be sent to Wikipedia. Enter 3–85 characters without numbers or links.")}
-                  <input value={topic} disabled={sending} onChange={event=>{const value=event.target.value;researchByThread.current.set(thread,value);setTopics(prev=>({...prev,[thread]:value}));}} maxLength={85} className="mt-1 h-10 w-full rounded-md border bg-background px-2 text-base text-foreground" placeholder={t("Např. filtrovaná káva","For example, filter coffee")} />
-                </label>
-              </details>}
-              {sources && <details key={"refs"+thread} className="text-xs">
-                <summary className="cursor-pointer py-1">{sources.length ? t("Podklady z Wikipedie","Wikipedia sources")+" ("+sources.length+")" : t("Podklady se nepodařilo získat","No sources retrieved")}</summary>
-                <p>{t("Údaje v konceptu před zveřejněním ověřte.","Verify the draft before publishing.")}</p>
-                {sources.map(source=><a key={source.url} className="block py-1 underline" target="_blank" rel="noopener noreferrer" href={source.url}>{source.title}</a>)}
-              </details>}
-              {active && !["closed","done"].includes(active.state) && <Button variant="outline" type="button" size="sm" disabled={sending} onClick={async()=>{
-                if(!window.confirm(t("Zrušit rozpracovanou úpravu?","Cancel this edit?")))return;
-                setSending(true);
-                try {await call({op:"action",action:"cancel_request",value:active.cancel})}
-                catch(error){setError((error as Error).message)} finally{setSending(false)}
-              }}>{t("Zrušit úpravu","Cancel edit")}</Button>}
-            </>}
             <label htmlFor="webs-bot-message" className="sr-only">
               <UiText text={"Zpráva pro bota"} /> </label>
             {image && <div className="flex items-center gap-2 rounded-md border p-2 text-sm"><img src={`data:image/jpeg;base64,${image.data}`} alt="" className="h-10 w-14 rounded object-cover" /><span>{t("Přiložená fotka", "Attached photo")}</span><Button variant="ghost" type="button" size="sm" onClick={()=>setImage(undefined)} disabled={sending}>{t("Odebrat", "Remove")}</Button></div>}
@@ -643,25 +637,74 @@ export function BotChat({ inline = false }: { inline?: boolean }) {
               onKeyDown={(e) => {
                 if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) {
                   e.preventDefault();
-                  send();
+                  if(!running) void send();
                 }
               }}
-              placeholder={secure ? t("Např. Zkraťte úvodní text na dvě věty.","For example, shorten the introduction to two sentences.") : t("Např. Na úvodní stránku přidejte sekci s referencemi…", "For example: Add a testimonials section to the homepage…")}
-              className="max-h-48 min-h-20 resize-y border-0 shadow-none focus-visible:ring-0"
+              placeholder={t("Co chcete na webu upravit?", "What would you like to change?")}
+              className="max-h-48 min-h-[3.875rem] resize-none overflow-y-auto border-0 px-2 shadow-none focus-visible:ring-0"
               maxLength={8000}
             />
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              {secure && <><input ref={fileInput} type="file" accept="image/jpeg,image/png,image/webp" className="hidden" onChange={event=>{void attach(event.target.files?.[0]);event.target.value="";}} /><Button type="button" size="sm" variant="ghost" disabled={sending || readingImage} onClick={()=>fileInput.current?.click()}><Paperclip aria-hidden />{t("Přiložit obrázek","Attach image")}</Button></>}
-              {!month && usageLabel && <span className="ml-auto flex items-center gap-1.5 text-xs tabular-nums text-muted-foreground" title={t("Odhad za dokončené běhy v tomto vlákně. Částka se samostatně neúčtuje.","Estimate for completed runs in this thread. This amount is not billed separately.")}><BarChart3 aria-hidden className="size-3.5" /><span>{t("Odhad spotřeby","Estimated usage")} {usageLabel}</span></span>}
-              <Button type="submit" size="sm" className="ml-auto rounded-full" disabled={sending || readingImage || (!text.trim() && !image)}>
-                {sending ? <Loader2 className="size-4 animate-spin" /> : <Send className="size-4" />}
-                <UiText text={"Odeslat"} /> </Button>
+            <div className="flex items-center gap-1 text-muted-foreground">
+              {secure && <>
+                <input ref={fileInput} type="file" accept="image/jpeg,image/png,image/webp" className="hidden" onChange={event=>{void attach(event.target.files?.[0]);event.target.value="";}} />
+                <Button type="button" size="icon-sm" variant="ghost" className="rounded-full max-sm:size-10" aria-label={t("Přiložit obrázek","Attach image")} title={t("Přiložit obrázek","Attach image")} disabled={sending || readingImage} onClick={()=>fileInput.current?.click()}><Paperclip aria-hidden /></Button>
+                {(templates.length>0 || (month && !active) || sources || canCancel) && <Popover key={thread}>
+                  <PopoverTrigger asChild>
+                    <Button type="button" size="icon-sm" variant="ghost" className="relative rounded-full max-sm:size-10" aria-label={t("Další možnosti","More options")} title={t("Další možnosti","More options")}><Ellipsis aria-hidden />{topic && <span className="absolute right-0 top-0 size-2 rounded-full bg-green-600"/>}</Button>
+                  </PopoverTrigger>
+                  <PopoverContent side="top" align="start" className="max-h-[50dvh] max-w-[90vw] space-y-3 overflow-y-auto">
+                    <div className="flex flex-wrap gap-2">
+                      {!!templates.length && <select className="h-10 min-w-0 w-full rounded-md border bg-background px-2 text-sm" value="" aria-label={t("Vložit šablonu","Insert template")} onChange={event=>{
+                        if(!event.target.value)return;
+                        const template=templates[Number(event.target.value)];
+                        setText(previous=>[previous,template.text].filter(Boolean).join("\n"));
+                      }}>
+                        <option value="">{t("Vložit šablonu","Insert template")}</option>
+                        {templates.map((item,i)=><option disabled={text.length+item.text.length+1>8000} key={i} value={i}>{item.name}</option>)}
+                      </select>}
+                    </div>
+                    {month && !active && <details key={thread} className="text-xs text-muted-foreground">
+                      <summary className="cursor-pointer py-1">{t("Podklady pro nový článek","Sources for a new article")}{topic && " · "+topic}</summary>
+                      <label className="block py-1">{t("Na Wikipedii odešleme jen toto veřejné téma. Zadejte 3 až 85 znaků bez čísel a odkazů.","Only this public topic will be sent to Wikipedia. Enter 3–85 characters without numbers or links.")}
+                        <input value={topic} disabled={sending} onChange={event=>{const value=event.target.value;researchByThread.current.set(thread,value);setTopics(prev=>({...prev,[thread]:value}));}} maxLength={85} className="mt-1 h-10 w-full rounded-md border bg-background px-2 text-base text-foreground" placeholder={t("Např. filtrovaná káva","For example, filter coffee")} />
+                      </label>
+                    </details>}
+                    {sources && <details key={"refs"+thread} className="text-xs">
+                      <summary className="cursor-pointer py-1">{sources.length ? t("Podklady z Wikipedie","Wikipedia sources")+" ("+sources.length+")" : t("Podklady se nepodařilo získat","No sources retrieved")}</summary>
+                      <p>{t("Údaje v konceptu před zveřejněním ověřte.","Verify the draft before publishing.")}</p>
+                      {sources.map(source=><a key={source.url} className="block py-1 underline" target="_blank" rel="noopener noreferrer" href={source.url}>{source.title}</a>)}
+                    </details>}
+                    {canCancel && <Button variant="outline" type="button" size="sm" disabled={sending} onClick={()=>void cancelEdit()}>{t("Zrušit úpravu","Cancel edit")}</Button>}
+                  </PopoverContent>
+                </Popover>}
+              </>}
+              <div className="ml-auto min-w-0">
+                {(month || usageLabel) && <Popover>
+                  <PopoverTrigger asChild>
+                    <Button type="button" variant="ghost" size="sm" className="max-w-full gap-1.5 rounded-full text-xs font-medium tabular-nums sm:text-sm" aria-label={t("Odhad spotřeby","Estimated usage")} title={t("Odhad spotřeby","Estimated usage")}><BarChart3 aria-hidden /><span className="truncate">{usageLabel ?? t("Spotřeba","Usage")}</span></Button>
+                  </PopoverTrigger>
+                  <PopoverContent side="top" align="end" className="max-w-[90vw] space-y-2 text-sm tabular-nums">
+                    <p className="font-medium">{t("Odhad spotřeby","Estimated usage")}</p>
+                    {usageLabel && <p>{t("Tento chat","This chat")} · {usageLabel}</p>}
+                    {month && <>
+                      <p>{t("Web tento měsíc","Site this month")} · {month.spent.toFixed(2)} / {month.limit} USD</p>
+                      <p>{t("Rezervováno","Reserved")} · {month.reserved.toFixed(2)} USD</p>
+                      <p>{t("Limit jednoho běhu","Per-run limit")} · {month.runMax} USD</p>
+                    </>}
+                    <p className="text-xs text-muted-foreground">{t("Částka se samostatně neúčtuje.","Not billed separately.")}</p>
+                  </PopoverContent>
+                </Popover>}
+              </div>
+              {running ? (
+                <Button key="stop" type="button" size="icon-sm" className="rounded-full bg-foreground text-background hover:bg-foreground/85 max-sm:size-10" disabled={sending} onClick={()=>void cancelEdit()} aria-label={t("Zastavit","Stop")} title={t("Zastavit","Stop")}>
+                  {sending ? <Loader2 className="animate-spin" /> : <Square aria-hidden className="size-3 fill-current" />}
+                </Button>
+              ) : (
+                <Button key="send" type="submit" size="icon-sm" className="rounded-full shadow-none disabled:bg-foreground/10 disabled:text-muted-foreground disabled:opacity-100 max-sm:size-10" disabled={sending || readingImage || (!text.trim() && !image)} aria-label={t("Odeslat","Send")} title={t("Odeslat","Send")}>
+                  {sending ? <Loader2 className="animate-spin" /> : <ArrowUp aria-hidden strokeWidth={2.5} />}
+                </Button>
+              )}
             </div>
-            {month && <details className="text-xs tabular-nums text-muted-foreground">
-              <summary className="cursor-pointer py-1"><BarChart3 aria-hidden className="mr-1 inline size-3.5" />{t("Odhad spotřeby","Estimated usage")} {usageLabel ?? t("za web","for site")} · {t("Tento měsíc","This month")} {month.spent.toFixed(2)} USD</summary>
-              <p>{t("Měsíční rozpočet webu","Site monthly budget")} {month.limit} USD · {t("Rezervováno","Reserved")} {month.reserved.toFixed(2)} USD</p>
-              <p>{t("Limit jednoho běhu","Per-run limit")} {month.runMax} USD. {t("Jde o odhad využití AI. Částka se samostatně neúčtuje.","Estimated AI usage. Not billed separately.")}</p>
-            </details>}
           </form>
           </div>
           </div>
