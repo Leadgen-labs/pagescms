@@ -31,10 +31,11 @@ type Item =
   | { kind: "client"; key: string; text: string; at: string }
   | ({ kind: "bot"; key: string; used?: boolean } & BotMessage)
   | { kind: "note"; key: string; text: string; at: string };
-function PreviewDecision({ item, onAction, onFeedback }: {
+function PreviewDecision({ item, onAction, onFeedback, onPreview }: {
   item: Extract<Item, { kind: "bot" }>;
   onAction: (action: ChatAction) => void;
   onFeedback: () => void;
+  onPreview?: () => void;
 }) {
   const { t } = useLanguage();
   const summary = item.text.replace(/\n\n(?:Pokud je vše v pořádku, klikněte na Nasadit\. Připomínky napište sem\.|If everything looks right, click Deploy\. Send feedback here\.)\s*$/, "").trim();
@@ -53,7 +54,10 @@ function PreviewDecision({ item, onAction, onFeedback }: {
         <button type="button" className="rounded-sm underline decoration-current/40 underline-offset-4 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring" onClick={onFeedback}>{t("Napište připomínku","Send feedback")}</button>.
       </p>
       <div className="mt-3 flex flex-wrap items-center gap-2">
-        {item.link && <a href={item.link.url} target="_blank" rel="noopener noreferrer"
+        {onPreview ? <Button type="button" size="sm" variant="outline" className={control} onClick={onPreview}
+          title={t("Otevřít náhled s anotacemi","Open preview with annotations")}>
+          {t("Náhled","Preview")} <MousePointerClick aria-hidden className="size-4" />
+        </Button> : item.link && <a href={item.link.url} target="_blank" rel="noopener noreferrer"
           className={cn(buttonVariants({ variant: "outline", size: "sm" }), control)}>
           {t("Náhled","Preview")} <ExternalLink aria-hidden className="size-3.5" />
         </a>}
@@ -81,7 +85,7 @@ type ChatResponse = {
   sources?: {title:string;url:string}[];
   usage?: { runs: number; estimatedUsd: number } | null;
   history?: Item[];
-  active?: { page?:string; state:string; cancel:string; stage?:string } | null;
+  active?: { previewKey?:string; page?:string; state:string; cancel:string; stage?:string } | null;
   closed?: { id:string; updated_at:string }[];
   templates?: { name:string; text:string }[];
   site: { slug: string; name: string }; messages: BotMessage[]; requests: OpenRequest[]; can_approve?: boolean; note?: string };
@@ -116,7 +120,8 @@ async function annotationCall(api:string,body:Record<string,unknown>) {
   return json.data;
 }
 
-function AnnotationCanvas({api,initial,submit,back,busy}:{api:string;initial?:string;submit:(value:AnnotationSend)=>Promise<void>;back:()=>void;busy:boolean}) {
+type PreviewTarget={thread:string;page:string;value:string};
+function AnnotationCanvas({api,initial,preview,submit,back,busy}:{api:string;preview?:PreviewTarget;initial?:string;submit:(value:AnnotationSend)=>Promise<void>;back:()=>void;busy:boolean}) {
   const {t}=useLanguage();
   const [pages,setPages]=useState<string[]>([]);
   const [page,setPage]=useState("");
@@ -129,6 +134,7 @@ function AnnotationCanvas({api,initial,submit,back,busy}:{api:string;initial?:st
   const input=useRef<HTMLTextAreaElement>(null);
   useEffect(()=>{
     let alive=true;
+    if(preview){setPage(preview.page);setPages([preview.page]);return;}
     annotationCall(api,{op:"pages"}).then(data=>{
       if(!alive)return;
       const list:string[]=data.pages;
@@ -137,14 +143,17 @@ function AnnotationCanvas({api,initial,submit,back,busy}:{api:string;initial?:st
       setPage(list.find(p=>p===initial)??list.find(p=>p.endsWith("/cs/index.json"))??list[0]);
     }).catch(err=>{if(alive)setError(err.message);});
     return ()=>{alive=false;};
-  },[api,initial]);
+  },[api,initial,preview]);
   useEffect(()=>{
     if(!page)return;
     let alive=true;
     setHtml("");setError("");setPoint("");
-    annotationCall(api,{op:"annotate",page}).then(data=>{if(alive)setHtml(data.html);}).catch(err=>{if(alive)setError(err.message);});
+    annotationCall(api,{op:"annotate",page,...preview}).then(data=>{
+      if(preview && data.preview!==preview.value) throw Error(t("Náhled už není aktuální.","Preview is no longer current."));
+      if(alive)setHtml(data.html);
+    }).catch(err=>{if(alive)setError(err.message);});
     return ()=>{alive=false;};
-  },[api,page]);
+  },[api,page,preview]);
   async function attach(file?:File) {
     if(!file || loading || busy)return;
     setLoading(true);
@@ -153,9 +162,9 @@ function AnnotationCanvas({api,initial,submit,back,busy}:{api:string;initial?:st
   return <div className="flex min-h-0 flex-1 flex-col gap-2 p-3">
     <div className="flex items-center gap-2">
       <Button type="button" size="sm" variant="outline" disabled={busy} onClick={back}>{t("Zpět do chatu","Back to chat")}</Button>
-      <select aria-label={t("Stránka k anotaci","Page to annotate")} className="min-w-0 flex-1 rounded-md border bg-background p-2 text-sm" disabled={busy} value={page} onChange={event=>{setPage(event.target.value);setImage(undefined);}}>
+      {preview ? <p className="text-sm font-medium">{t("Náhled úpravy","Change preview")}</p> : <select aria-label={t("Stránka k anotaci","Page to annotate")} className="min-w-0 flex-1 rounded-md border bg-background p-2 text-sm" disabled={busy} value={page} onChange={event=>{setPage(event.target.value);setImage(undefined);}}>
         {pages.map(p=><option key={p} value={p}>{p.replace("src/content/stranky/","").replace(".json","").replace("/index"," / "+t("Úvod","Home"))}</option>)}
-      </select>
+      </select>}
     </div>
     {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
     {html ? <iframe key={page} title={t("Označte místo na webu","Mark the spot on your website")} className="min-h-24 w-full flex-1 rounded-lg border" srcDoc={html} sandbox="allow-same-origin" referrerPolicy="no-referrer" onLoad={event=>{
@@ -190,7 +199,7 @@ function AnnotationCanvas({api,initial,submit,back,busy}:{api:string;initial?:st
       <div className="flex flex-wrap items-center justify-between gap-2">
         {image ? <button className="flex items-center gap-2 text-xs" type="button" onClick={()=>setImage(undefined)}><img className="h-10" alt="" src={"data:image/jpeg;base64,"+image.data}/>{t("Odebrat snímek","Remove screenshot")}</button> :
         <label className="cursor-pointer rounded border px-3 py-2 text-xs focus-within:ring-2">{t("Přiložit snímek","Attach screenshot")}<input type="file" className="sr-only" accept="image/png,image/jpeg,image/webp" onChange={event=>void attach(event.target.files?.[0])}/></label>}
-        <Button type="submit" disabled={!point || !message.trim() || busy || loading}>{t("Odeslat do nového chatu","Send to new chat")}</Button>
+        <Button type="submit" disabled={!point || !message.trim() || busy || loading}>{preview ? t("Odeslat do tohoto chatu","Send to this chat") : t("Odeslat do nového chatu","Send to new chat")}</Button>
       </div>
     </form>
   </div>;
@@ -229,6 +238,7 @@ export function BotChat({ inline = false }: { inline?: boolean }) {
   const [seen,setSeen] = useState<Record<string,string>>({});
   const [screenshots,setScreenshots]=useState<string[]>([]);
   const [screen,setScreen]=useState<string>();
+  const [previewTarget,setPreviewTarget]=useState<PreviewTarget>();
   const [canvas,setCanvas]=useState(false);
   const [feedback,setFeedback] = useState<NonNullable<ChatResponse["annotations"]>>([]);
   const fileInput = useRef<HTMLInputElement>(null);
@@ -320,20 +330,32 @@ export function BotChat({ inline = false }: { inline?: boolean }) {
     if (!enabledRepo || !apiUrl || available === false || sending) return;
     let alive = true;
     let timer: ReturnType<typeof setTimeout>;
+    let polling=false;
     const tick = async () => {
+      if(polling)return;
+      polling=true;
       try {
         await call({ op: "poll" });
       } catch (err: any) {
         if (alive && openRef.current) setError(err?.message ?? String(err));
       }
+      polling=false;
       if (alive) timer = setTimeout(tick, openRef.current ? POLL_OPEN_MS : POLL_CLOSED_MS);
     };
+    const refreshPreview = () => {
+      if (openRef.current && active?.state==="preview") {
+        clearTimeout(timer);
+        void tick();
+      }
+    };
+    window.addEventListener("focus",refreshPreview);
     tick();
     return () => {
+      window.removeEventListener("focus",refreshPreview);
       alive = false;
       clearTimeout(timer);
     };
-  }, [apiUrl, available, call, enabledRepo, open, sending, thread]);
+  }, [apiUrl, available, call, enabledRepo, open, sending, thread, active?.state]);
 
   useEffect(() => {
     if (open) setUnread(0);
@@ -341,7 +363,7 @@ export function BotChat({ inline = false }: { inline?: boolean }) {
 
   useEffect(() => {
     if (open) listRef.current?.scrollTo({ top: listRef.current.scrollHeight });
-  }, [items, open]);
+  }, [items, open, feedback.length]);
 
   function focusMessage() {
     composer.current?.focus({preventScroll:true});
@@ -430,7 +452,7 @@ export function BotChat({ inline = false }: { inline?: boolean }) {
     const openDraft = (event: Event) => {
       const detail = (event as CustomEvent<{text?: string; annotations?: boolean; path?: string; reviewUrl?: string}>).detail;
       if (typeof detail?.text === "string") setText(detail.text);
-      setCanvas(false);
+      setCanvas(false);setPreviewTarget(undefined);
       setAnnotations(detail?.annotations === true);
       setAnnotationPath(detail?.annotations ? normalizeAnnotationPath(detail.path) : undefined);
       setAnnotationReview(detail?.annotations ? annotationReviewUrl(detail.reviewUrl) : undefined);
@@ -460,7 +482,12 @@ export function BotChat({ inline = false }: { inline?: boolean }) {
   }
   const sorted = cards.map(chat=>({chat,...cardStatus(chat)})).sort((a,b)=>a.rank-b.rank);
   const review = requests.find(r=>r.id===threads.find(item=>item.thread_id===thread)?.id);
-  const reviewUrl = annotationReviewUrl(review?.annotation_url);
+  const openPreview=active?.state==="preview" && active.previewKey && active.page ? ()=>{
+    if(sending || readingImage)return;
+    setPreviewTarget({thread,page:active.page!,value:active.previewKey!});
+    setCanvas(true);
+  } : undefined;
+  const reviewUrl = openPreview ? undefined : annotationReviewUrl(review?.annotation_url);
   const usageLabel = usage && new Intl.NumberFormat(t("cs-CZ","en-US"), { style: "currency", currency: "USD", minimumFractionDigits: 2, maximumFractionDigits: 4 }).format(usage.estimatedUsd);
   const annotatableRequests = requests.flatMap(request => {
     const url = websiteUrl(request.annotation_url);
@@ -474,7 +501,7 @@ export function BotChat({ inline = false }: { inline?: boolean }) {
     <>
       <Button
         type="button"
-        onClick={() => { setCanvas(false);setAnnotations(false); setOpen(true); }}
+        onClick={() => { setCanvas(false);setPreviewTarget(undefined);setAnnotations(false); setOpen(true); }}
         variant="default"
         className={cn("rounded-full bg-primary px-4 font-semibold text-primary-foreground hover:bg-primary/85", inline ? "m-3 h-11 self-end sm:m-6" : "fixed bottom-4 right-4 z-40 h-11 shadow-lg")}
         aria-label={unread ? t(`Chat s botem, ${unread} nových zpráv`, `Chat with the bot, ${unread} new messages`) : t("Chat s botem", "Chat with the bot")}
@@ -487,13 +514,13 @@ export function BotChat({ inline = false }: { inline?: boolean }) {
         <SheetContent onOpenAutoFocus={event=>{if(composer.current){event.preventDefault();focusMessage();}}} side="right" className={cn("flex w-full flex-col gap-0 overflow-hidden p-0", canvas ? "sm:max-w-none sm:w-[94vw]" : annotations ? "sm:max-w-lg" : "sm:inset-y-4 sm:right-4 sm:h-auto sm:w-[calc(100%_-_2rem)] sm:max-w-none sm:rounded-xl sm:border lg:w-[max(50vw,36rem)]")}>
           {canvas ? <>
             <SheetHeader className="border-b px-4 py-2"><SheetTitle>{t("Anotace na webu","Annotate website")}</SheetTitle><SheetDescription className="sr-only">{t("Vyberte stránku a označte místo.","Select a page and mark a spot.")}</SheetDescription></SheetHeader>
-            <AnnotationCanvas api={apiUrl} initial={active?.page} busy={sending} back={()=>{setCanvas(false);setAnnotations(false);}} submit={async value=>{
-              const next=crypto.randomUUID();
+            <AnnotationCanvas api={apiUrl} preview={previewTarget} initial={active?.page} busy={sending} back={()=>{setCanvas(false);setPreviewTarget(undefined);setAnnotations(false);}} submit={async value=>{
+              const next=previewTarget?.thread ?? crypto.randomUUID();
               setSending(true);
               try{
-                await annotationCall(apiUrl,{op:"send",thread:next,text:value.message,page:value.page,annotation:true,...(value.image?{image:value.image}:{})});
-                selectThread(next);
-                setCanvas(false);setAnnotations(false);
+                await annotationCall(apiUrl,{op:"send",thread:next,text:value.message,page:value.page,annotation:true,...(previewTarget?{value:previewTarget.value}:{}),...(value.image?{image:value.image}:{})});
+                if(!previewTarget) selectThread(next);
+                setCanvas(false);setPreviewTarget(undefined);setAnnotations(false);
               } finally{setSending(false);}
             }}/>
           </> : annotations ? <>
@@ -538,6 +565,7 @@ export function BotChat({ inline = false }: { inline?: boolean }) {
             <SheetTitle className="sr-only">{t("Chat s botem","Website chat")}</SheetTitle>
             <SheetDescription className="text-xs">{t("Popište úpravu nebo zadejte téma článku. Před zveřejněním návrh schválíte.","Describe a change or an article topic. Review the result before publishing.")}</SheetDescription>
             <a className="mt-1 flex items-center gap-3 rounded-lg bg-primary/30 px-3 py-2 text-sm hover:bg-primary/50" href={reviewUrl ?? "#annotations"} target={reviewUrl ? "_blank" : undefined} rel="noreferrer" onClick={event=>{
+              if(openPreview){event.preventDefault();openPreview();return;}
               if (!reviewUrl) {event.preventDefault();if(secure){if(!readingImage && !sending)setCanvas(true);return;}setAnnotationPath(undefined);setAnnotationReview(undefined);setAnnotations(true);}
             }}>
               <MousePointerClick aria-hidden className="size-5 shrink-0"/>
@@ -596,10 +624,6 @@ export function BotChat({ inline = false }: { inline?: boolean }) {
               catch(err){if(threadRef.current===expected)setError((err as Error).message);}
             }}>{t("Zobrazit snímek","Show screenshot")} {i+1}</Button>)}
             {screen && <button type="button" onClick={()=>setScreen(undefined)}><img src={"data:image/jpeg;base64,"+screen} alt={t("Snímek anotace","Annotation screenshot")}/></button>}
-            {feedback.length>0 && <section className="space-y-2 rounded-lg border p-3 text-sm"><h3 className="font-semibold">{t("Anotace k náhledu","Preview annotations")}</h3>
-              {feedback.map(point=><div key={point.id} className="break-words border-t pt-2"><strong>{point.title}</strong> {point.path}<p>{point.description}</p>
-                <Button type="button" size="sm" variant="outline" onClick={()=>{setText(old=>[old,point.title,point.description].filter(Boolean).join("\n").slice(0,8000));focusMessage();}}>{t("Vložit do zadání","Use in message")}</Button></div>)}
-            </section>}
             {items.length === 0 && <p className="text-sm text-muted-foreground"><UiText text={"Zatím žádné zprávy. Napište, co chcete na webu změnit."} /></p>}
             {items.map((item) =>
               item.kind === "client" ? (
@@ -612,7 +636,7 @@ export function BotChat({ inline = false }: { inline?: boolean }) {
                 </p>
               ) : secure && item.link && item.actions?.length === 2 &&
                 item.actions.some(a => a.action === "deploy") && item.actions.some(a => a.action === "reject") ? (
-                <PreviewDecision key={item.key} item={item} onAction={action => void press(item, action)} onFeedback={focusMessage} />
+                <PreviewDecision onPreview={openPreview} key={item.key} item={item} onAction={action => void press(item, action)} onFeedback={focusMessage} />
               ) : (
                 <div key={item.key} className="space-y-2 break-words text-sm leading-relaxed">
                   <div className="whitespace-pre-wrap">{item.text}</div>
@@ -645,6 +669,31 @@ export function BotChat({ inline = false }: { inline?: boolean }) {
                   ) : null}
                 </div>
               ),
+            )}
+            {feedback.length>0 && (
+              <section aria-label={t("Anotace k náhledu","Preview annotations")} className="space-y-2 border-t pt-4 text-sm">
+                <h3 className="font-semibold">{t("Anotace k náhledu","Preview annotations")} · {feedback.length}</h3>
+                <ol className="divide-y">
+                  {feedback.map(point=>{
+                    const prompt=[point.title,point.path,point.description].filter(Boolean).join("\n");
+                    const draft=[text,prompt].filter(Boolean).join("\n\n");
+                    const included=text.includes(prompt);
+                    return (
+                      <li key={point.id} className="flex flex-wrap items-start justify-between gap-x-3 py-2">
+                        <div className="min-w-0 flex-[1_1_14rem] break-words">
+                          <strong className="font-medium">{point.title}</strong>
+                          {point.path && <span className="ml-2 text-xs text-muted-foreground">{point.path}</span>}
+                          <p className="mt-1 whitespace-pre-wrap text-muted-foreground">{point.description}</p>
+                        </div>
+                        <Button type="button" size="sm" variant="outline" className="mt-1 max-sm:min-h-10" disabled={included || draft.length>8000}
+                          onClick={()=>{setText(draft);focusMessage();}}>
+                          {included ? t("V zadání","Added") : t("Vložit do zadání","Use in message")}
+                        </Button>
+                      </li>
+                    );
+                  })}
+                </ol>
+              </section>
             )}
             </div>
           </div>
