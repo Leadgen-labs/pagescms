@@ -106,6 +106,20 @@ dialog::backdrop{background:#19191dc4}
   .name{min-height:0}
   .features{grid-template-columns:1fr 1fr}
 }
+
+.dns{padding:clamp(15px,3vw,30px);max-width:980px;margin:auto}
+.dns h2{margin:0 0 8px;font-size:21px}
+.dns-panel{margin-top:16px;padding:14px;border:1px solid #dcd8cc;border-radius:14px;background:#fff}
+.dns-list{margin:9px 0 0;padding:0;list-style:none}
+.dns-list li{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:8px 0;border-top:1px solid #dcd8cc;flex-wrap:wrap}
+.dns code{overflow-wrap:anywhere}
+.dns a,.dns-copy{color:#0b6b40}
+.dns-copy{background:#e5f1e4;padding:6px 9px}
+.dns-steps{padding-left:20px}
+.dns-steps li+li{margin-top:6px}
+.dns-links{display:flex;flex-wrap:wrap;gap:10px;font-size:12px}
+.dns-image{max-height:300px;object-fit:contain;object-position:left;margin-top:8px;background:#f4f2ea}
+.dns-status{margin-top:9px;font-size:12px}
 </style>
 <section class="cms">
 
@@ -136,7 +150,7 @@ dialog::backdrop{background:#19191dc4}
 </nav>
 <main class="workspace">
 <div class="context-bar">Přehled webu</div>
-<div class="onboarding">
+<div class="onboarding" id="onboarding">
 <figure>
 <figcaption><strong>Náhled úvodní sekce</strong><span class="preview-actions"><span>chataroudny.cz</span><button type="button" class="preview-button" id="open-preview">Zobrazit web ↗</button></span></figcaption>
 <img src="hero.webp" alt="Úvodní sekce webu Chata Roudný s fotografií chaty a titulkem Na chvíli vypnout">
@@ -176,6 +190,27 @@ dialog::backdrop{background:#19191dc4}
 </div>
 </form>
 </div>
+<section class="dns" id="dns" hidden aria-labelledby="dns-title">
+  <h1 id="dns-title">Čekáme na DNS</h1>
+  <p>Platba byla v této ukázce potvrzena. Zbývá připojit doménu <strong id="dns-domain"></strong>.</p>
+  <section class="dns-panel" aria-labelledby="dns-records-title">
+    <h2 id="dns-records-title"></h2>
+    <p id="dns-owner"></p>
+    <ul class="dns-list" id="dns-records"></ul>
+    <p class="dns-status" id="copy-status" role="status"></p>
+  </section>
+  <section class="dns-panel" aria-labelledby="dns-guide-title">
+    <h2 id="dns-guide-title"></h2>
+    <ol class="dns-steps" id="dns-steps"></ol>
+    <p class="dns-links" id="dns-links"></p>
+    <img id="dns-image" class="dns-image" loading="lazy" alt="" hidden>
+  </section>
+  <section class="dns-panel">
+    <h2>Ověření nastavení</h2>
+    <p>Změnu budeme průběžně kontrolovat. Až zaznamenáme správné DNS a ověříme dostupnost webu, zobrazíme výsledek tady v přehledu.</p>
+    <p class="dns-status">Ukázkový stav. Zobrazené hodnoty slouží k revizi návrhu.</p>
+  </section>
+</section>
 </main>
 </div>
 </section>
@@ -187,6 +222,8 @@ dialog::backdrop{background:#19191dc4}
   </header>
   <img loading="lazy" src="full-preview.webp" alt="Celý náhled úvodní stránky webu Chata Roudný">
 </dialog>
+<script src="registrar-guides.js"></script>
+<script src="dns-preview.js"></script>
 <script>
 document.querySelector('#open-preview').addEventListener('click', () => document.querySelector('#full-preview').showModal());
 const discounted = new URLSearchParams(location.search).get('offer') === 'example';
@@ -211,7 +248,10 @@ function updatePlan() {
 form.addEventListener('change', updatePlan);
 form.addEventListener('submit', event => {
   event.preventDefault();
-  feedback.textContent = 'Tady se v ostré verzi otevře Stripe Checkout s vybraným tarifem.';
+  const previewLink = document.createElement('a');
+  previewLink.href = '?state=dns&registrar=vedos';
+  previewLink.textContent = 'Zobrazit ukázku stavu po platbě';
+  feedback.replaceChildren('Tady se v ostré verzi otevře Stripe Checkout. ', previewLink);
 });
 updatePlan();
 const shell = document.querySelector('.shell');
