@@ -42,7 +42,7 @@ test('failed sign-out retains the session page and enables retry; success redire
    react:hooks,'@/lib/auth-client':{signOut:async()=>success?{error:null}:{error:{message:'Unavailable'}}},
    '@/components/use-ui':{useUi:()=>source=>source},'@/components/ui/button':{Button:()=>null},
   },{window:{location:{assign:url=>{redirect=url;}}}});
-  const element=SignOut();const button=element.props.children[0];await button.props.onClick();
+  const element=SignOut({});const button=element.props.children[0];await button.props.onClick();
   if(success)assert.equal(redirect,'/sign-in');else{assert.equal(redirect,null);assert.equal(states[0],false);assert.equal(states[1],true);}
  }
 });
