@@ -1,4 +1,7 @@
 import Link from "next/link";
+import { Eye, LockKeyhole } from "lucide-react";
+import { CmsChrome } from "@/components/cms-chrome";
+import { SiteOverviewHeader } from "@/components/webs/site-overview-header";
 import { LanguageProvider } from "@/contexts/language-context";
 import { callWebsBot } from "@/lib/webs/bot";
 import { websiteUrl } from "@/lib/webs/site-navigation";
@@ -23,32 +26,59 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
   const overview = invite.activatedAt ? null : await callWebsBot("/cms/overview", {
     op: "site", repo: invite.owner + "/" + invite.repo, email: invite.email, admin: false, repositoryAccess: true,
   }).catch(() => null);
-  const links = overview?.status === 200 ? overview.data.site?.links : null;
-  const preview = websiteUrl(links?.preview) ?? websiteUrl(links?.site);
-  return <main lang={invite.language} className="mx-auto max-w-xl space-y-5 px-4 py-10 wrap-anywhere">
-    <h1 className="text-2xl font-semibold">{en ? "Your website" : "Převzetí webu"} · {invite.site}</h1>
-    {invite.activatedAt ? <>
-      <p>{en ? "You can now manage your website." : "Nyní můžete spravovat web."}</p>
-      <Button asChild><Link href={publicProjectPath(base)}>{en ? "Open the admin" : "Otevřít administraci"}</Link></Button>
-    </> : <>
-      <p className="text-sm text-muted-foreground">{en ? "The admin unlocks after payment is confirmed." : "Administrace se odemkne po potvrzení platby."}</p>
-      {preview && <Button asChild variant="outline"><a href={preview.href} target="_blank" rel="noreferrer">{en ? "Open website preview" : "Otevřít náhled webu"}</a></Button>}
-      <LanguageProvider initialLanguage={en ? "en" : "cs"}>
-        <MobilutLaunch base={base} invitationId={id} termsAccepted={Boolean(invite.acceptedAt)} />
-      </LanguageProvider>
-      {!invite.acceptedAt && <form action={acceptClientInvitation.bind(null, id)} className="grid gap-5">
-        <section className="cms-panel space-y-2 p-5">
-          <h2 className="font-semibold">{en ? "Review company details" : "Zkontrolujte firemní údaje"}</h2>
-          <p>{invite.company}<br />{invite.address}</p>
-          <p>{en ? "Company ID" : "IČO"} {invite.registration}{invite.vat && <> · {en ? "VAT ID" : "DIČ"} {invite.vat}</>}</p>
-          <p>{invite.email}</p>
+  const site = overview?.status === 200 ? overview.data.site : null;
+  const title = typeof site?.name === "string" && site.name.trim() ? site.name : invite.site;
+  const preview = websiteUrl(site?.links?.preview) ?? websiteUrl(site?.links?.site);
+  const section = en ? "Website launch" : "Spuštění webu";
+  const continueLabel = en ? "Open the admin" : "Otevřít administraci";
+  return <LanguageProvider initialLanguage={en ? "en" : "cs"}>
+    <div lang={en ? "en" : "cs"} className="min-h-screen">
+      <CmsChrome context={<span className="truncate">{title}</span>} section={section} />
+      <main className="cms-page mx-auto w-full max-w-6xl">
+        <section className="cms-site-overview">
+          <SiteOverviewHeader title={title}>
+            {preview && <Button asChild variant="outline">
+              <a href={preview.href} target="_blank" rel="noreferrer">
+                <Eye aria-hidden />{en ? "Open website preview" : "Otevřít náhled webu"}
+              </a>
+            </Button>}
+          </SiteOverviewHeader>
+          {invite.activatedAt ? <div className="cms-panel mt-3 flex flex-wrap items-center justify-between gap-4 p-5">
+            <p>{en ? "You can now manage your website." : "Nyní můžete spravovat web."}</p>
+            <Button asChild><Link href={publicProjectPath(base)}>{continueLabel}</Link></Button>
+          </div> : <>
+            <p className="mb-4 flex items-center gap-2 text-sm text-muted-foreground">
+              <LockKeyhole className="size-4 shrink-0" aria-hidden />
+              {en ? "The admin unlocks after payment is confirmed." : "Administrace se odemkne po potvrzení platby."}
+            </p>
+            <div className="cms-overview-grid items-start">
+              <div className={invite.acceptedAt ? "cms-overview-wide" : undefined}>
+                <MobilutLaunch base={base} invitationId={id} termsAccepted={Boolean(invite.acceptedAt)} />
+              </div>
+              {!invite.acceptedAt && <div className="cms-well">
+                <form action={acceptClientInvitation.bind(null, id)} className="cms-panel cms-overview-panel grid gap-4">
+                  <h2>{en ? "Review company details" : "Zkontrolujte firemní údaje"}</h2>
+                  <address className="space-y-1 break-words text-sm not-italic">
+                    <p className="font-medium">{invite.company}</p>
+                    <p>{invite.address}</p>
+                    <p>{en ? "Company ID" : "IČO"} {invite.registration}{invite.vat && <> · {en ? "VAT ID" : "DIČ"} {invite.vat}</>}</p>
+                    <p>{invite.email}</p>
+                  </address>
+                  <label className="flex items-start gap-3 border-t pt-4 text-sm">
+                    <input type="checkbox" className="mt-0.5 size-4 shrink-0 accent-primary" name="terms" value={version} required />
+                    <span>{en ? "I agree to the " : "Souhlasím s "}
+                      <a className="underline underline-offset-2" href={terms} target="_blank" rel="noreferrer">
+                        {en ? "Mobilut Terms of Service" : "obchodními podmínkami Mobilutu"}
+                      </a>.
+                    </span>
+                  </label>
+                  <Button type="submit">{en ? "Accept invitation and continue" : "Přijmout pozvánku a pokračovat"}</Button>
+                </form>
+              </div>}
+            </div>
+          </>}
         </section>
-        <label className="flex items-start gap-3">
-          <input type="checkbox" className="mt-1 size-4 shrink-0" name="terms" value={version} required />
-          <span>{en ? "I agree to the " : "Souhlasím s "}<a className="underline" href={terms} target="_blank" rel="noreferrer">{en ? "Mobilut Terms of Service" : "obchodními podmínkami Mobilutu"}</a>.</span>
-        </label>
-        <Button type="submit">{en ? "Accept invitation and continue" : "Přijmout pozvánku a pokračovat"}</Button>
-      </form>}
-    </>}
-  </main>;
+      </main>
+    </div>
+  </LanguageProvider>;
 }

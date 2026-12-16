@@ -129,8 +129,9 @@ export function MobilutLaunch({ base, invitationId, termsAccepted = false }: { b
   };
   const errorMessage = errors[error] ?? t("Akci se nepodařilo dokončit. Zkuste obnovit přehled.", "The action failed. Refresh the overview and try again.");
   if (adminUrl) return <Button asChild><a href={adminUrl}>{t("Otevřít administraci", "Open the admin")}</a></Button>;
-  if (invitationId && unavailable) return <p role="status">{t("Platba kartou pro tento web zatím není dostupná.", "Card payment is not available for this website yet.")}</p>;
-  if (!launch) return error ? <p role="status" className="text-sm text-muted-foreground">{errorMessage}</p> : null;
+  if (invitationId && unavailable) return <p role="status" className="cms-panel p-5 text-sm">{t("Platba kartou pro tento web zatím není dostupná.", "Card payment is not available for this website yet.")}</p>;
+  if (!launch) return error ? <p role="status" className="text-sm text-muted-foreground">{errorMessage}</p>
+    : invitationId ? <p role="status" className="cms-panel p-5 text-sm text-muted-foreground">{t("Načítáme údaje ke spuštění webu…", "Loading website launch details…")}</p> : null;
 
   const labels: Record<string, string> = {
     active: t("Web běží", "Website is live"),
@@ -146,7 +147,7 @@ export function MobilutLaunch({ base, invitationId, termsAccepted = false }: { b
   };
   const formatInstant = (value: string) => new Date(value).toLocaleString(language === "en" ? "en-GB" : "cs-CZ", { timeZone: "Europe/Prague" });
 
-  return <section className="space-y-4 rounded-xl border p-5 sm:p-6" aria-labelledby="mobilut-launch-title">
+  return <section className="cms-panel space-y-4 p-5 sm:p-6" aria-labelledby="mobilut-launch-title">
     <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
       <div className="min-w-0 space-y-1">
         <h2 id="mobilut-launch-title" className="text-lg font-semibold">{labels[launch.state] ?? t("Připraveno ke spuštění?", "Ready to launch?")}</h2>

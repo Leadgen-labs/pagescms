@@ -8,10 +8,11 @@ import { useConfig } from "@/contexts/config-context";
 import { useLanguage } from "@/contexts/language-context";
 import { useContentLanguage } from "@/contexts/use-content-language";
 import { ManagementGuide, McpConnector } from "@/components/webs/management-guide";
+import { SiteOverviewHeader } from "@/components/webs/site-overview-header";
 import { MobilutLaunch } from "@/components/webs/mobilut-launch";
 import { Button } from "@/components/ui/button";
 import { requestLabel, SiteChecklist, type SiteOverviewData } from "@/components/webs/site-checklist";
-import { ArrowUpRight, Eye, Inbox, LayoutDashboard, MessageSquare, Plus, RefreshCw } from "lucide-react";
+import { ArrowUpRight, Eye, Inbox, MessageSquare, Plus, RefreshCw } from "lucide-react";
 import { getRootActions } from "@/lib/actions";
 import { RepoActionButtons } from "@/components/repo/repo-action-buttons";
 import { internalProjectPath, publicProjectPath } from "@/lib/project-url";
@@ -71,9 +72,7 @@ export function SiteOverview({ checksOnly = false }: { checksOnly?: boolean } = 
     ] : []),
   ].filter(link=>websiteUrl(link.href)) : [];
   return <section lang={language} className="cms-site-overview" data-site-overview data-checks-only={checksOnly || undefined}>
-    <div className="cms-title-row cms-overview-header">
-      <h1 className="cms-page-heading"><LayoutDashboard aria-hidden />{checksOnly ? t("Stav webu", "Website status") : site?.name ?? t("Přehled webu", "Website overview")}</h1>
-      <div className="cms-overview-actions">
+    <SiteOverviewHeader title={checksOnly ? t("Stav webu", "Website status") : site?.name ?? t("Přehled webu", "Website overview")}>
         {!checksOnly && canWrite && <Button asChild size="sm"><Link href={publicProjectPath(`${base}/collection/${encodeURIComponent(blog)}/new`)}><Plus aria-hidden="true" />{t("Nový článek","New article")}</Link></Button>}
         {!role && !checksOnly && config && republish.length > 0 && <RepoActionButtons actions={republish} owner={config.owner} repo={config.repo} refName={config.branch} contextType="repo" />}
         {!checksOnly && links.map(link => {
@@ -84,8 +83,7 @@ export function SiteOverview({ checksOnly = false }: { checksOnly?: boolean } = 
         })}
         {!role && <Button type="button" size="icon-sm" variant="ghost" disabled={busy} title={t("Obnovit přehled","Refresh overview")} aria-label={t("Obnovit přehled","Refresh overview")} onClick={() => void load()}><RefreshCw aria-hidden /></Button>}
         {checksOnly && <Button asChild size="sm" variant="outline"><Link href={publicProjectPath(base)}>{t("Zpět na přehled", "Back to overview")}</Link></Button>}
-      </div>
-    </div>
+    </SiteOverviewHeader>
     {error && <div role="alert" className="rounded-xl border border-destructive/40 bg-destructive/5 p-4 text-sm"><p className="font-medium">{t("Přehled se nepodařilo načíst.", "Could not load the overview.")}</p><p className="mt-1 text-muted-foreground">{t(error, "Please refresh and try again. If the problem continues, contact your administrator.")}</p><p className="mt-2 text-muted-foreground">{t("Návod níže i úpravy obsahu v menu můžete používat dál.", "You can still use the guide below and edit content from the menu.")}</p></div>}
     {busy && !site && <p role="status" className="rounded-xl border p-5 text-sm text-muted-foreground">{t("Načítáme stav webu a poptávky…", "Loading website status and enquiries…")}</p>}
     {site && checksOnly && <div className="cms-well"><section className="cms-panel space-y-4 p-5">
