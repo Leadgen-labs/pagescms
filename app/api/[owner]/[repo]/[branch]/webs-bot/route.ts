@@ -37,6 +37,7 @@ export async function POST(
       ...(data.op === "save" ? { settings: data.settings } : {}),
       ...(data.op === "suggest" ? { suggestion: data.suggestion } : {}),
       ...(data.op === "forget" ? { conversation: data.conversation } : {}),
+      ...(data.op === "send" && typeof data.research==="string" ? { research:data.research } : {}),
       ...(data.op === "send" && data.image ? { image: data.image } : {}),
       ...(data.op === "send" && data.annotation === true ? {annotation:true} : {}),
       ...(["send","annotate"].includes(data.op) && data.page ? { page: data.page } : {}),
