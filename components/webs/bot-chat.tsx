@@ -4,7 +4,7 @@ import { ErrorText } from "@/components/error-text";
 import { UiText } from "@/components/ui-text";
 import { useLanguage } from "@/contexts/language-context";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ExternalLink, Loader2, MessageCircle, Paperclip, Plus, Send, Trash2 } from "lucide-react";
+import { BarChart3, Check, ExternalLink, Loader2, MessageCircle, Paperclip, Plus, Send, Trash2 } from "lucide-react";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
@@ -31,9 +31,10 @@ type Item =
   | ({ kind: "bot"; key: string; used?: boolean } & BotMessage)
   | { kind: "note"; key: string; text: string; at: string };
 type OpenRequest = { id: string; kind: string; state_label: string; channel: string; preview_url?: string; annotation_url?: string; annotation_path?: string };
-type Thread = { id: string; thread_id: string; state: string; title: string | null };
+type Thread = { id: string; thread_id: string; state: string; title: string | null; updated_at?: string };
 type ChatResponse = {
   threads?: Thread[];
+  usage?: { runs: number; estimatedUsd: number } | null;
   history?: Item[];
   active?: { page?:string; state:string; cancel:string; stage?:string } | null;
   closed?: { id:string; updated_at:string }[];
@@ -80,6 +81,7 @@ export function BotChat({ inline = false }: { inline?: boolean }) {
   const [secure,setSecure]=useState(false);
   const [active,setActive]=useState<ChatResponse["active"]>();
   const [threads, setThreads] = useState<Thread[]>([]);
+  const [usage, setUsage] = useState<ChatResponse["usage"]>();
   const [thread, setThread] = useState(() => crypto.randomUUID());
   const threadRef = useRef(thread);
   const drafts = useRef(new Map<string, {text: string; image?: ChatImage}>());
@@ -141,6 +143,7 @@ export function BotChat({ inline = false }: { inline?: boolean }) {
         setSecure(true);
         setActive(data.active);
         setThreads(data.threads ?? []);
+        setUsage(data.usage);
         setTemplates(data.templates ?? []);
         setItems(prev=>JSON.stringify(prev)===JSON.stringify(data.history)?prev:data.history!);
       }
@@ -191,6 +194,7 @@ export function BotChat({ inline = false }: { inline?: boolean }) {
     setText(drafts.current.get(next)?.text ?? "");
     setImage(drafts.current.get(next)?.image);
     setItems([]);
+    setUsage(undefined);
     setActive(undefined);
     setNote(undefined);
     setError(null);
@@ -245,6 +249,8 @@ export function BotChat({ inline = false }: { inline?: boolean }) {
   }, []);
 
   if (!enabledRepo || (!available && !open)) return null;
+  const currentThread = threads.find(item => item.thread_id === thread);
+  const usageLabel = usage && new Intl.NumberFormat(t("cs-CZ","en-US"), { style: "currency", currency: "USD", minimumFractionDigits: 2, maximumFractionDigits: 4 }).format(usage.estimatedUsd);
   const annotatableRequests = requests.flatMap(request => {
     const url = websiteUrl(request.annotation_url);
     return url ? [{ ...request, url: url.href }] : [];
@@ -258,8 +264,8 @@ export function BotChat({ inline = false }: { inline?: boolean }) {
       <Button
         type="button"
         onClick={() => { setAnnotations(false); setOpen(true); }}
-        variant={inline ? "outline" : "default"}
-        className={inline ? "m-3 h-11 self-end sm:m-6" : "fixed bottom-4 right-4 z-40 h-11 rounded-full px-4 shadow-lg"}
+        variant="default"
+        className={cn("rounded-full bg-primary px-4 font-semibold text-primary-foreground hover:bg-primary/85", inline ? "m-3 h-11 self-end sm:m-6" : "fixed bottom-4 right-4 z-40 h-11 shadow-lg")}
         aria-label={unread ? t(`Chat s botem, ${unread} nových zpráv`, `Chat with the bot, ${unread} new messages`) : t("Chat s botem", "Chat with the bot")}
       >
         <MessageCircle className="size-4" />
@@ -267,7 +273,7 @@ export function BotChat({ inline = false }: { inline?: boolean }) {
         {unread > 0 && <span className="ml-1 rounded-full bg-background px-1.5 text-xs font-semibold text-foreground">{unread}</span>}
       </Button>
       <Sheet open={open} onOpenChange={setOpen}>
-        <SheetContent side="right" className="flex w-full flex-col gap-0 p-0 sm:max-w-[min(96vw,68rem)]">
+        <SheetContent side="right" className={cn("flex w-full flex-col gap-0 overflow-hidden p-0", annotations ? "sm:max-w-lg" : "sm:inset-y-4 sm:right-4 sm:h-auto sm:w-[calc(100%_-_2rem)] sm:max-w-none sm:rounded-xl sm:border")}>
           {annotations ? <>
             <SheetHeader className="border-b p-4">
               <SheetTitle>{t("Anotace k náhledům", "Preview annotations")}</SheetTitle>
@@ -304,27 +310,37 @@ export function BotChat({ inline = false }: { inline?: boolean }) {
             </div>
           </> : <>
           <SheetHeader className="border-b p-4">
-            <SheetTitle><UiText text={"Chat s botem"} /></SheetTitle>
+            <SheetTitle className="truncate pr-8">{currentThread?.title || t("Chat s botem","Website chat")}</SheetTitle>
             <SheetDescription>
               {secure ? t("Popište, co chcete změnit. Náhled schválíte před nasazením.","Describe what you want to change. You approve the preview before publishing.") : t("Úpravy vzhledu, nové stránky, dotazy. Napište vše najednou jako zadání, bot připraví náhled ke schválení a pošle ho i e-mailem.", "Design changes, new pages and questions. Describe the request in one message. The bot prepares a preview for approval and emails it to you.")}
             </SheetDescription>
           </SheetHeader>
 
           <div className="flex min-h-0 flex-1 flex-col md:flex-row">
-          {secure && <aside aria-label={t("Konverzace","Conversations")} className="shrink-0 border-b bg-muted/40 p-3 md:w-56 md:overflow-y-auto md:border-b-0 md:border-r">
+          {secure && <aside aria-label={t("Konverzace","Conversations")} className="shrink-0 border-b bg-muted/40 p-3 md:flex md:w-64 md:flex-col md:border-b-0 md:border-r xl:w-72">
             <Button type="button" variant="outline" className="w-full justify-start" disabled={sending} onClick={() => selectThread(crypto.randomUUID())}><Plus aria-hidden />{t("Nový chat","New chat")}</Button>
-            <ul className="mt-2 flex max-h-24 gap-1 overflow-auto md:block md:max-h-none md:space-y-1">
-              {threads.map(chat => <li key={chat.id} className="flex min-w-0 items-center gap-1">
-                <Button type="button" variant={chat.thread_id === thread ? "secondary" : "ghost"} onClick={() => selectThread(chat.thread_id)} disabled={sending} aria-current={chat.thread_id === thread ? "true" : undefined} size="sm" className="min-w-0 flex-1 justify-start px-2" title={chat.title ?? undefined}><span className="truncate">{chat.title || t("Konverzace","Conversation")}</span>{chat.state === "running" && <Loader2 className="ml-auto size-3 animate-spin" aria-label={t("Zpracovává se","Working")} />}</Button>
-                {["closed","done"].includes(chat.state) && <Button variant="ghost" size="icon-sm" className="text-destructive" type="button" disabled={sending} aria-label={t("Smazat chat","Delete chat")} onClick={async()=>{
+            <ul className="mt-3 flex max-h-28 gap-2 overflow-auto md:block md:max-h-none md:space-y-2">
+              {threads.map(chat => {
+                const selected = chat.thread_id === thread;
+                const done = ["closed", "done"].includes(chat.state);
+                const ready = chat.state === "preview";
+                const running = chat.state === "running" || chat.state === "deploying";
+                const stateLabel = done ? t("Ukončeno", "Closed") : ready ? t("Náhled ke schválení","Preview to approve") : running ? t("Zpracovává se","Working") : t("Rozpracováno","In progress");
+                return <li key={chat.id} className={cn("flex w-44 shrink-0 items-center rounded-lg border md:w-full", selected ? "border-ring bg-background" : running ? "border-ring/60 bg-background" : done ? "border-transparent bg-primary text-primary-foreground" : ready ? "border-border bg-[#faf3e6] text-[#3d3021]" : "border-transparent bg-background/70")}>
+                <button type="button" onClick={() => selectThread(chat.thread_id)} disabled={sending} aria-current={selected ? "true" : undefined} title={chat.title ?? undefined} className="min-w-0 flex-1 rounded-lg px-3 py-2 text-left outline-offset-[-2px] hover:bg-black/5 focus-visible:outline-2 focus-visible:outline-ring">
+                  <span className="block truncate text-sm font-medium">{chat.title || t("Konverzace","Conversation")}</span>
+                  <span className="mt-1 flex items-center gap-1.5 text-xs">{running && <Loader2 aria-hidden className="size-3 animate-spin" />}{done && <Check aria-hidden className="size-3" />}{stateLabel}</span>
+                </button>
+                {done && <Button variant="ghost" size="icon-sm" className="text-destructive" type="button" disabled={sending} aria-label={t("Smazat chat","Delete chat")} onClick={async()=>{
                   if (!window.confirm(t("Smazat zprávy a přílohy tohoto chatu?","Delete this chat’s messages and attachments?"))) return;
                   setSending(true);
                   try { await call({op:"forget",conversation:chat.id}); } catch (error) { setError((error as Error).message); } finally { setSending(false); }
                 }}><Trash2 aria-hidden /></Button>}
-              </li>)}
+              </li>;
+              })}
             </ul>
           </aside>}
-          <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+          <div className="flex min-h-0 min-w-0 flex-1 flex-col bg-background">
           {available === false && <p role="alert" className="border-b p-4 text-sm text-destructive"><UiText text={"Chat pro tento web momentálně není dostupný. Zadání níže zůstává zachované; zkuste ho prosím odeslat později."}/></p>}
           {!secure && requests.length > 0 && (
             <div className="space-y-1 border-b bg-muted/50 px-4 py-2 text-xs">
@@ -343,11 +359,12 @@ export function BotChat({ inline = false }: { inline?: boolean }) {
             </div>
           )}
 
-          <div ref={listRef} className="min-h-24 flex-1 space-y-3 overflow-y-auto p-4" aria-live="polite">
+          <div ref={listRef} className="min-h-24 flex-1 overflow-y-auto px-4 py-6 sm:px-7" aria-live="polite">
+            <div className="mx-auto max-w-[48rem] space-y-5">
             {items.length === 0 && <p className="text-sm text-muted-foreground"><UiText text={"Zatím žádné zprávy. Napište, co chcete na webu změnit."} /></p>}
             {items.map((item) =>
               item.kind === "client" ? (
-                <div key={item.key} className="ml-8 rounded-lg bg-primary px-3 py-2 text-sm whitespace-pre-wrap text-primary-foreground">
+                <div key={item.key} className="ml-auto w-fit max-w-[88%] whitespace-pre-wrap break-words rounded-2xl bg-muted px-4 py-2.5 text-sm leading-relaxed">
                   {item.text}
                 </div>
               ) : item.kind === "note" ? (
@@ -355,7 +372,7 @@ export function BotChat({ inline = false }: { inline?: boolean }) {
                   {item.text}
                 </p>
               ) : (
-                <div key={item.key} className="mr-8 space-y-2 rounded-lg border bg-background px-3 py-2 text-sm">
+                <div key={item.key} className="space-y-2 break-words text-sm leading-relaxed">
                   <div className="whitespace-pre-wrap">{item.text}</div>
                   {item.image && <img src={item.image.url} alt={item.image.alt} className="w-full rounded-md border" loading="lazy" />}
                   {item.link && (
@@ -387,12 +404,13 @@ export function BotChat({ inline = false }: { inline?: boolean }) {
                 </div>
               ),
             )}
+            </div>
           </div>
 
           {note && <p role="status" className="border-t px-4 py-2 text-sm">{note}</p>}
           {active?.state === "running" && <p role="status" className="flex items-center gap-2 border-t px-4 py-2 text-sm"><Loader2 aria-hidden className="size-4 animate-spin" />{active.stage === "preview" ? t("Sestavuje se náhled", "Building the preview") : active.stage === "publishing" ? t("Ukládá se zkontrolovaný návrh","Saving the reviewed draft") : active.stage === "working" ? t("Probíhá bezpečnostní kontrola a úprava","Checking and preparing the change") : t("Čeká ve frontě","Waiting in the queue")}</p>}
           <form
-            className="max-h-[55dvh] space-y-2 overflow-y-auto border-t p-4"
+            className="mx-auto mb-4 max-h-[45dvh] w-[calc(100%_-_2rem)] max-w-[48rem] shrink-0 space-y-2 overflow-y-auto rounded-xl border bg-background p-3 sm:mb-6"
             onSubmit={(e) => {
               e.preventDefault();
               send();
@@ -440,13 +458,13 @@ export function BotChat({ inline = false }: { inline?: boolean }) {
                 }
               }}
               placeholder={secure ? t("Např. Zkraťte úvodní text na dvě věty.","For example, shorten the introduction to two sentences.") : t("Např. Na úvodní stránku přidejte sekci s referencemi…", "For example: Add a testimonials section to the homepage…")}
-              className="max-h-48 min-h-20"
+              className="max-h-48 min-h-20 resize-y border-0 shadow-none focus-visible:ring-0"
               maxLength={8000}
             />
-            <div className="flex items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               {secure && <><input ref={fileInput} type="file" accept="image/jpeg,image/png,image/webp" className="hidden" onChange={event=>{void attach(event.target.files?.[0]);event.target.value="";}} /><Button type="button" size="sm" variant="ghost" disabled={sending || readingImage} onClick={()=>fileInput.current?.click()}><Paperclip aria-hidden />{t("Přiložit obrázek","Attach image")}</Button></>}
-              <span className="ml-auto hidden text-xs text-muted-foreground sm:inline"><UiText text={"Ctrl + Enter odešle"} /></span>
-              <Button type="submit" size="sm" disabled={sending || readingImage || (!text.trim() && !image)}>
+              {usageLabel && <span className="ml-auto flex items-center gap-1.5 text-xs tabular-nums text-muted-foreground" title={t("Odhad za dokončené běhy v tomto vlákně. Částka se samostatně neúčtuje.","Estimate for completed runs in this thread. This amount is not billed separately.")}><BarChart3 aria-hidden className="size-3.5" /><span>{t("Odhad spotřeby","Estimated usage")} {usageLabel}</span></span>}
+              <Button type="submit" size="sm" className="ml-auto rounded-full" disabled={sending || readingImage || (!text.trim() && !image)}>
                 {sending ? <Loader2 className="size-4 animate-spin" /> : <Send className="size-4" />}
                 <UiText text={"Odeslat"} /> </Button>
             </div>
