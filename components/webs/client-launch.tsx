@@ -8,13 +8,12 @@ import styles from "./client-launch.module.css";
 export type LaunchTier = "self" | "portfolio" | "managed";
 export type LaunchOffer = { tier: LaunchTier; amount: number; baseAmount: number };
 
-export function ClientLaunchOffers({ offers, available, tier, onTierChange, children, billingCountry }: {
+export function ClientLaunchOffers({ offers, available, tier, onTierChange, children }: {
   offers: LaunchOffer[];
   available: boolean;
   tier: LaunchTier;
   onTierChange: (tier: LaunchTier) => void;
   children: ReactNode;
-  billingCountry?: string | null;
 }) {
   const { language, t } = useLanguage();
   const money = (minor: number) => new Intl.NumberFormat(language === "cs" ? "cs-CZ" : "en-GB", {
@@ -24,13 +23,17 @@ export function ClientLaunchOffers({ offers, available, tier, onTierChange, chil
     { tier: "self", title: t("Samostatné úpravy", "Self-managed"), items: [
       t("Hosting, provoz a zabezpečení", "Hosting, operation and security"),
       t("Bezpečnost webu řešíme my", "We take care of website security"),
-      t("Úpravy přes AI asistenta", "Updates via the AI assistant"),
+      t("Základní počet úprav přes AI bota", "Basic allowance for AI assistant updates"),
     ] },
     { tier: "portfolio", title: t("Portfolio", "Portfolio"), items: [
-      t("Jedno předplatné pro více webů", "One subscription for multiple sites"),
+      t("Správa a hosting více webů", "Manage and host multiple websites"),
+      t("Automatické měření webů pro reklamy", "Automatic website tracking for advertising"),
+      t("Vyšší limit úprav přes AI bota", "Higher allowance for AI assistant updates"),
     ] },
     { tier: "managed", title: t("Plná správa", "Fully managed"), items: [
       t("Správa webu s pomocí týmu Mobilutu", "Website management with the Mobilut team"),
+      t("5 článků měsíčně na zvolená témata", "5 articles per month on topics you choose"),
+      t("Nejvyšší limit úprav přes AI bota", "Highest allowance for AI assistant updates"),
     ] },
   ] as const;
 
@@ -48,10 +51,7 @@ export function ClientLaunchOffers({ offers, available, tier, onTierChange, chil
           </label>
           {offer && <p className={styles.price}>{money(offer.amount)}
             {offer.amount < offer.baseAmount && <del className="ml-2 text-sm font-normal">{money(offer.baseAmount)}</del>}
-            <small>{t("měsíčně bez DPH", "per month excluding VAT")}</small>
-          </p>}
-          {offer && billingCountry === "CZ" && <p className="text-sm font-medium">
-            {money(offer.amount + Math.round(offer.amount * 21 / 100))} {t("měsíčně včetně DPH", "per month including VAT")}
+            <small>{t("měsíčně", "per month")}</small>
           </p>}
           <PlanFeatures items={card.items} />
           {!offer && !selected && <p className={styles.availability}>{t("Není součástí této pozvánky", "Not included in this invitation")}</p>}

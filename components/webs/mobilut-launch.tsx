@@ -254,8 +254,7 @@ export function MobilutLaunch({ base, invitationId, termsAccepted = false, initi
 
   const offer = launch.offers?.find(option => option.tier === tier) ?? launch.offers?.[0];
   if (!statusOnly && invitationId && termsAccepted && launch.canCheckout && launch.domain && offer) {
-    return <ClientLaunchOffers offers={launch.offers!} available={!busy} tier={offer.tier} onTierChange={setTier}
-      billingCountry={launch.totalWithVat != null ? "CZ" : undefined}>
+    return <ClientLaunchOffers offers={launch.offers!} available={!busy} tier={offer.tier} onTierChange={setTier}>
       <Button className="w-full" disabled={busy} onClick={() => void submit({
         op: "checkout", plan: launch.plan, tier: offer.tier, expectedAmount: offer.amount,
       })}>
@@ -292,12 +291,12 @@ export function MobilutLaunch({ base, invitationId, termsAccepted = false, initi
         {launch.state === "tax_review" && <p className="text-sm">{t("Platba dorazila. Před spuštěním ověříme DPH a fakturační údaje.", "Payment was received. We’ll review VAT and the billing details before launch.")}</p>}
         <p className="text-sm text-muted-foreground">
           {launch.canCheckout || launch.canSetPrice
-            ? launch.taxExclusive
+            ? launch.taxExclusive && !invitationId
               ? t(`${launch.amount} Kč měsíčně bez DPH · První platbu uhradíte při objednání.`, `CZK ${launch.amount} per month excluding VAT · First payment at checkout.`)
               : t(`${launch.amount} Kč měsíčně · První platbu uhradíte při objednání.`, `CZK ${launch.amount} per month · First payment at checkout.`)
             : launch.domain}
         </p>
-        {launch.canCheckout && launch.totalWithVat != null && <p className="text-sm">
+        {!invitationId && launch.canCheckout && launch.totalWithVat != null && <p className="text-sm">
           {new Intl.NumberFormat(language, { style: "currency", currency: "CZK" }).format(launch.totalWithVat)}{" "}
           {t("měsíčně včetně DPH", "per month including VAT")}
         </p>}

@@ -1,5 +1,6 @@
 import { redirect } from "next/navigation";
-import { Eye, LockKeyhole } from "lucide-react";
+import { Suspense } from "react";
+import { LockKeyhole } from "lucide-react";
 import { CmsChrome } from "@/components/cms-chrome";
 import { SiteOverviewHeader } from "@/components/webs/site-overview-header";
 import { LanguageProvider } from "@/contexts/language-context";
@@ -7,9 +8,22 @@ import { callWebsBot } from "@/lib/webs/bot";
 import { websiteUrl } from "@/lib/webs/site-navigation";
 import { Button } from "@/components/ui/button";
 import { MobilutLaunch } from "@/components/webs/mobilut-launch";
+import { OnboardingWebsitePreview } from "@/components/webs/onboarding-website-preview";
 import { clientSession, TERMS_VERSION } from "@/lib/client-onboarding";
 import { acceptClientInvitation } from "@/lib/actions/client-invitation";
 import { publicProjectPath } from "@/lib/project-url";
+import { fetchClientWebsitePreview } from "@/lib/webs/client-website-preview";
+
+async function ClientWebsitePreview({ preview, en }: { preview: URL; en: boolean }) {
+  const html = await fetchClientWebsitePreview(preview).catch(() => null);
+  return <OnboardingWebsitePreview href={preview.href} en={en}>
+    {html && <iframe
+      title={en ? "Homepage preview" : "Náhled úvodní sekce"}
+      className="pointer-events-none block h-56 w-full bg-white sm:h-80"
+      tabIndex={-1} sandbox="" referrerPolicy="no-referrer" srcDoc={html}
+    />}
+  </OnboardingWebsitePreview>;
+}
 
 export default async function Page({ params, searchParams }: {
   params: Promise<{ id: string }>;
@@ -40,27 +54,17 @@ export default async function Page({ params, searchParams }: {
       <CmsChrome context={<span className="truncate">{title}</span>} section={section} />
       <main className="cms-page mx-auto w-full max-w-6xl">
         <section className="cms-site-overview">
-          <SiteOverviewHeader title={paymentReturn ? section : title}>
-            {preview && <Button asChild variant="outline">
-              <a href={preview.href} target="_blank" rel="noreferrer">
-                <Eye aria-hidden />{en ? "Open website preview" : "Otevřít náhled webu"}
-              </a>
-            </Button>}
-          </SiteOverviewHeader>
+          <SiteOverviewHeader title={paymentReturn ? section : title} />
           {paymentReturn ? <MobilutLaunch base={base} invitationId={id} termsAccepted initialPaymentReturn /> : <>
+            {preview && <Suspense fallback={<OnboardingWebsitePreview href={preview.href} en={en} />}>
+              <ClientWebsitePreview preview={preview} en={en} />
+            </Suspense>}
             <p className="mb-4 flex items-center gap-2 text-sm text-muted-foreground">
               <LockKeyhole className="size-4 shrink-0" aria-hidden />
               {en ? "The admin unlocks after payment is confirmed." : "Administrace se odemkne po potvrzení platby."}
             </p>
             <div className="cms-overview-grid items-start">
               <div className={invite.acceptedAt ? "cms-overview-wide" : undefined}>
-                {invite.acceptedAt && invite.domain && <section className="cms-panel mb-4 space-y-2 p-5" aria-labelledby="invitation-dns-title">
-                  <h2 id="invitation-dns-title" className="text-lg font-semibold">{en ? "DNS setup" : "Nastavení DNS"}</h2>
-                  <p className="break-all text-sm font-medium">{invite.domain}</p>
-                  <p className="text-sm text-muted-foreground">{en
-                    ? "After payment, the website admin will show the DNS records and when to apply them."
-                    : "Po platbě uvidíte v administraci konkrétní DNS záznamy a kdy je nastavit."}</p>
-                </section>}
                 <MobilutLaunch base={base} invitationId={id} termsAccepted={Boolean(invite.acceptedAt)} />
               </div>
               {!invite.acceptedAt && <div className="cms-well">
