@@ -2,7 +2,7 @@ import { createHmac, timingSafeEqual } from "node:crypto";
 import { and, eq, inArray, isNull, or, sql } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "@/db";
-import { collaboratorTable, userTable } from "@/db/schema";
+import { collaboratorTable, revokedWebsiteTable, userTable } from "@/db/schema";
 import { normalizeEmail } from "@/lib/collaborator-access";
 
 export const dynamic = "force-dynamic";
@@ -39,7 +39,7 @@ export async function POST(request: Request) {
     sql`lower(${userTable.email}) = ${email}`,
     eq(userTable.emailVerified, true),
   ));
-  const grants = await db.selectDistinct({ owner: collaboratorTable.owner, repo: collaboratorTable.repo })
+  const grants = await db.selectDistinct({ owner: collaboratorTable.owner, repo: collaboratorTable.repo, role: collaboratorTable.role })
     .from(collaboratorTable).where(and(
       inArray(sql`lower(${collaboratorTable.owner})`, parsed.data.owners.map((owner) => owner.toLowerCase())),
       sql`lower(${collaboratorTable.repo}) like 'webs-obsah-%'`,
@@ -48,7 +48,18 @@ export async function POST(request: Request) {
         and(isNull(collaboratorTable.userId), sql`lower(${collaboratorTable.email}) = ${email}`),
       ),
     ));
-  return Response.json({ repositories: grants.map(({ owner, repo }) => `${owner}/${repo}`) }, {
+  const revoked = await db.select().from(revokedWebsiteTable).where(and(
+    inArray(revokedWebsiteTable.owner, parsed.data.owners.map(owner => owner.toLowerCase())),
+    eq(revokedWebsiteTable.email, email),
+  ));
+  // Older connectors must never interpret restricted roles as approvals.
+  return Response.json({
+    repositories: grants.filter(g => g.role === "manager").map(({ owner, repo }) => `${owner}/${repo}`),
+    roles: Object.fromEntries([
+      ...revoked.map(r => [r.owner + "/" + r.repo, "revoked"]),
+      ...grants.map(g => [(g.owner + "/" + g.repo).toLowerCase(), g.role]),
+    ]),
+  }, {
     headers: { "cache-control": "no-store" },
   });
 }

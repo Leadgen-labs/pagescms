@@ -11,6 +11,8 @@ type RepoRef = {
   owner: string;
   repo: string;
   branch: string;
+  name?: string;
+  path?: string;
 };
 
 type RepoReadContext = {
@@ -19,14 +21,18 @@ type RepoReadContext = {
   config: Config;
 };
 
-const getRepoReadContext = async ({ owner, repo, branch }: RepoRef): Promise<RepoReadContext> => {
+const getRepoReadContext = async ({ owner, repo, branch, name, path }: RepoRef): Promise<RepoReadContext> => {
   const sessionResult = await requireApiUserSession();
   if ("response" in sessionResult) {
     throw createHttpError("Not signed in.", sessionResult.response?.status ?? 401);
   }
 
   const user = sessionResult.user as User;
-  const { token, source } = await getToken(user, owner, repo);
+  const { token, source, role } = await getToken(user, owner, repo);
+  if (role && (branch !== "main" || (name && path === undefined &&
+    !/^(blog|kategorie|redakcni-stranky)-[a-z]{2}(-[a-z]{2})?$/.test(name)))) {
+    throw createHttpError("Content access only.", 403);
+  }
   if (!token) throw createHttpError("Token not found", 401);
 
   const githubId = await getGithubId(user.id);

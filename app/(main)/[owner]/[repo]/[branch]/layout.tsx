@@ -65,9 +65,11 @@ export default async function Layout({
     object: {}
   }
 
+  let role: "editor" | "reader" | undefined;
   let errorMessage = null;
 
   try {
+    role = (await getToken(user, owner, repo)).role;
     const syncedConfig = await getBranchConfig(user, owner, repo, decodedBranch);
 
     if (syncedConfig) {
@@ -111,7 +113,7 @@ export default async function Layout({
   }
 
   return (
-    <ConfigProvider value={config}>
+    <ConfigProvider value={config} role={role}>
       <RepoLayout>{errorMessage ? errorMessage : children}</RepoLayout>
     </ConfigProvider>
   );

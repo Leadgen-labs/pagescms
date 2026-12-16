@@ -40,7 +40,7 @@ async function cropImage(blob: Blob, box: CropBox, type: string) {
 export function MediaDetail({ item, image, collection, close, restoreFocus, onSaved }: {
   item: MediaItem; image: boolean; collection: string; close: () => void; restoreFocus: () => void; onSaved: (entry: FileSaveData) => void;
 }) {
-  const { config } = useConfig();
+  const { config, role } = useConfig();
   const { t, language } = useLanguage();
   const endpoint = config ? `/api/${config.owner}/${config.repo}/${encodeURIComponent(config.branch)}/asset/${encodeURIComponent(collection)}/${encodeURIComponent(item.path)}` : "";
   const managedType = config ? managedMediaImageType(config.owner, config.repo, item.path) : undefined;
@@ -97,7 +97,7 @@ export function MediaDetail({ item, image, collection, close, restoreFocus, onSa
         </div> : <Thumbnail key={detail?.sha ?? item.sha} name={collection} path={item.path} alt={metadata.alt} className="aspect-video rounded-lg" />)}
         <div className="flex flex-wrap gap-2">
           <Button type="button" size="sm" variant="outline" onClick={() => void run(async () => { await navigator.clipboard.writeText(`/${item.path}`);setMessage(t("Cesta zkopírována.","Path copied.")); })}><Copy aria-hidden />{t("Kopírovat cestu", "Copy path")}</Button>
-          {detail?.type && !cropSource && <>
+          {role !== "reader" && detail?.type && !cropSource && <>
             <Button type="button" size="sm" variant="outline" disabled={busy} onClick={() => file.current?.click()}><ImageUp aria-hidden />{t("Nahradit", "Replace")}</Button>
             <Button type="button" size="sm" variant="outline" disabled={busy} onClick={() => void run(async () => {
               let blob = replacement;
@@ -157,7 +157,7 @@ export function MediaDetail({ item, image, collection, close, restoreFocus, onSa
             if (data.sha !== detail.sha) onSaved({ ...item, url: item.url ?? undefined, sha:data.sha, size:data.size });
           });
         }}>
-          <fieldset disabled={busy} className="space-y-3">
+          <fieldset disabled={busy || role === "reader"} className="space-y-3">
             <label className="grid gap-1 text-sm font-medium">{t("Název", "Title")}<Input value={metadata.title} maxLength={160} onChange={e=>edit("title", e.target.value)} /></label>
             {image && <label className="grid gap-1 text-sm font-medium">{t("Alternativní text", "Alt text")}<Input value={metadata.alt} maxLength={300} onChange={e=>edit("alt", e.target.value)} /></label>}
             <label className="grid gap-1 text-sm font-medium">{t("Popis", "Description")}<Textarea value={metadata.description} rows={3} maxLength={2000} onChange={e=>edit("description", e.target.value)} /></label>

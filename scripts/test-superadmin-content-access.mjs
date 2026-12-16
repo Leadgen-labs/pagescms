@@ -42,7 +42,7 @@ function harness({ admin = false, invited = false, missing = false, personalOwne
     }) },
     "@/db": { db: { query: {
       githubInstallationTokenTable: { findFirst: async () => ({ expiresAt: new Date(Date.now() + 120_000) }) },
-      collaboratorTable: { findFirst: async () => invited },
+      collaboratorTable: { findFirst: async () => invited && { role: invited === true ? "manager" : invited } },
     } } },
     "@/db/schema": { githubInstallationTokenTable: { installationId: "installationId" } },
     "drizzle-orm": { eq: () => true },
@@ -52,7 +52,7 @@ function harness({ admin = false, invited = false, missing = false, personalOwne
     "@/lib/admin": { hasAdminAccess: () => admin },
     "@/lib/webs/content-repositories": load("lib/webs/content-repositories.ts"),
   });
-  const user = { id: "user", email: "user@example.test" };
+  const user = { emailVerified: true, id: "user", email: "user@example.test" };
   return { requests, getToken: (owner, repo, write) => getToken(user, owner, repo, write), list: (owner) => listAdminContentRepos(user, owner) };
 }
 
@@ -127,7 +127,7 @@ test("site invitations use CMS membership and verify the installed website befor
     "@/lib/github-app": {},
     "@/lib/collaborator-access": { collaboratorMatchesUserForRepo: (user, org, name) =>
       user.id === manager.id && org === owner && name === repo },
-    "@/db": { db: { query: { collaboratorTable: { findFirst: async ({ where }) => where } } } },
+    "@/db": { db: { query: { collaboratorTable: { findFirst: async ({ where }) => where && { role: "manager" } } } } },
     "@/lib/token": { getRepoInstallation: async () => ({ id: 7, token: "app" }) },
     "@/lib/utils/octokit": { createOctokitInstance: token => {
       assert.equal(token, "app");
@@ -151,4 +151,16 @@ test("site invitations use CMS membership and verify the installed website befor
   await assert.rejects(access.requireProjectAccessManager(admin, "Other", repo), /Outside website scope/);
   assert.equal(reads.length, 2);
   await assert.rejects(access.requireProjectAccessManager(manager, owner, repo, true), /Cannot read/);
+});
+
+test("CMS role limits precede personal GitHub access for each website", async () => {
+  for (const role of ["editor", "reader"]) {
+    const cms = harness({ invited: role, githubPush: true });
+    const read = await cms.getToken("Leadgen-labs-cz", "webs-obsah-demo");
+    assert.equal(read.role, role);
+    for (const operation of [true, "manage", ...(role === "reader" ? ["edit"] : [])]) {
+      await assert.rejects(cms.getToken("Leadgen-labs-cz", "webs-obsah-demo", operation), { status: 403 });
+    }
+    if (role === "editor") assert.equal((await cms.getToken("Leadgen-labs-cz", "webs-obsah-demo", "edit")).role, role);
+  }
 });

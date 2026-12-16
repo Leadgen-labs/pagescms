@@ -28,7 +28,7 @@ export async function POST(
     if ("response" in sessionResult) return sessionResult.response;
     const user = sessionResult.user;
 
-    const { token } = await getToken(user, params.owner, params.repo);
+    const { token } = await getToken(user, params.owner, params.repo, "manage");
     if (!token) throw createHttpError("Token not found", 401);
     if (!user.email) throw createHttpError("Účet nemá e-mail.", 403);
 

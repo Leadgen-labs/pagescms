@@ -43,7 +43,7 @@ export async function POST(
     if ("response" in sessionResult) return sessionResult.response;
     const user = sessionResult.user;
 
-    const { token } = await getToken(user, params.owner, params.repo, true);
+    const { token, role } = await getToken(user, params.owner, params.repo, "edit");
     if (!token) throw new Error("Token not found");
 
     const normalizedPath = normalizePath(params.path);
@@ -61,6 +61,17 @@ export async function POST(
     const data: any = await (body ? new Response(body) : request).json().catch(() => {
       throw createHttpError("Invalid file request JSON.", 400);
     });
+    if (role) {
+      const media = data.type === "media" && /^media\/(?:[\w.-]+\/)*[^/\\]+$/.test(normalizedPath);
+      const content = data.type === "content" && typeof data.name === "string" && data.name && (
+        editorialEntryPath(normalizedPath, data.name) ||
+        (data.name.startsWith("stranka-") && /^stranky\/[a-z]{2}(?:-[a-z]{2})?\/[a-z0-9_-]+\.json$/.test(normalizedPath)
+          && getSchemaByName(config?.object, data.name)?.path === normalizedPath)
+      );
+      if (params.branch !== "main" || (!media && !content) || normalizedPath.split("/").some(part => part.startsWith("."))) {
+        throw createHttpError("Editors may only save articles, pages and media.", 403);
+      }
+    }
     const onConflict = data.onConflict === "error" ? "error" : "rename";
 
     let contentBase64;

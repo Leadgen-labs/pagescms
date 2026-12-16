@@ -22,7 +22,8 @@ export async function POST(
     if (!requiresVisualPageDraft(owner, repo, branch, body.path)) {
       return Response.json({ enabled: false }, { headers: { "cache-control": "no-store" } });
     }
-    const { token, source } = await getToken(session.user, owner, repo, true);
+    const { token, source, role } = await getToken(session.user, owner, repo, "edit");
+    if (role && !["load", "save", "photo", "submit", "retry", "revise", "new"].includes(body.command.op)) throw createHttpError("Invalid editor action.", 403);
     if (!token || !session.user.email) throw createHttpError("K tomuto webu nemáte přístup.", 403);
     if (source === "user") {
       const { data: repository } = await createOctokitInstance(token).rest.repos.get({ owner, repo });

@@ -108,9 +108,9 @@ type EntryProps = {
 };
 
 export function Entry(props: EntryProps) {
-  const { config } = useConfig();
+  const { config, role } = useConfig();
   const fallback = <StandardEntry {...props} />;
-  if (!config || !props.path || !isVisualPage(config.owner, config.repo, config.branch, normalizePath(props.path))) return fallback;
+  if (role === "reader" || !config || !props.path || !isVisualPage(config.owner, config.repo, config.branch, normalizePath(props.path))) return fallback;
   const path = normalizePath(props.path);
   const endpoint = `/api/${config.owner}/${config.repo}/${encodeURIComponent(config.branch)}/webs-visual-page`;
   return <VisualPageEntry key={endpoint + path} endpoint={endpoint} path={path} title={props.title} fallback={fallback} />;
@@ -155,7 +155,7 @@ function StandardEntry({
 
   const router = useRouter();
 
-  const { config } = useConfig();
+  const { config, role } = useConfig();
   if (!config) throw new Error(`Configuration not found.`);
 
   const schema = useMemo(() => {
@@ -212,7 +212,8 @@ function StandardEntry({
       }),
     [initialPath, path, schema],
   );
-  const canCreate = operations.create;
+  const readOnly = role === "reader" || (role === "editor" && name?.startsWith("kategorie-"));
+  const canCreate = !readOnly && operations.create;
   const canRename = operations.rename;
   const canDelete = operations.delete;
   const isFileEditorMode = !schema?.fields || schema.fields.length === 0;
@@ -945,7 +946,7 @@ function StandardEntry({
   }, [annotationPath, articleDirty, backHref, canDelete, canRename, canSetPrivate, entry, error, handleDelete, handleRename, historyData, isPage,
     canSchedule, futurePublication, isBusy, isCreationBlocked, isLoading, isPublishedArticle, isScheduledArticle, name, path, privateSelection, requestArticleAction, savedPreviewUrl, sha, t]);
 
-  useRepoHeader({ header: isArticle ? articleHeader : headerNode, ownsActions: isArticle || Boolean(templateLocale) });
+  useRepoHeader({ header: readOnly ? null : isArticle ? articleHeader : headerNode, ownsActions: isArticle || Boolean(templateLocale) });
 
   const loadingSkeleton = useMemo(() => (
     <div className="w-full max-w-screen-md mx-auto grid items-start gap-6">
@@ -1060,6 +1061,12 @@ function StandardEntry({
   }
 
   if (isLoading) return loadingSkeleton;
+
+  if (readOnly) return <article className="cms-panel mx-auto w-full max-w-3xl space-y-4 p-5 wrap-anywhere">
+    <h1 className="text-xl font-semibold">{String(entry?.contentObject?.title || name)}</h1>
+    <p className="text-sm text-muted-foreground">{t("Pouze ke čtení", "Read only")}</p>
+    <ReadContent value={entry?.contentObject} fields={schema?.fields} />
+  </article>;
 
   const editorForm = <EntryForm
         pageSeo={hasPageSeo ? <fieldset disabled={isSaving} className="min-w-0 space-y-4">
@@ -1190,3 +1197,17 @@ function StandardEntry({
     </div>
   );
 };
+
+type ReadField = { name: string; label?: string; fields?: ReadField[] };
+function ReadContent({ value, fields }: { value: unknown; fields?: ReadField[] }) {
+  if (value == null || value === "") return null;
+  if (Array.isArray(value)) return <div className="space-y-3">{value.map((item, i) =>
+    <ReadContent key={i} value={item} fields={fields} />)}</div>;
+  if (typeof value !== "object") return <p className="whitespace-pre-wrap">{String(value)}</p>;
+  return <dl className="space-y-3">{Object.entries(value).map(([name, item]) => {
+    const field = fields?.find(f => f.name === name);
+    if (item == null || item === "" || (Array.isArray(item) && !item.length)) return null;
+    return <div key={name}><dt className="text-sm font-semibold">{field?.label || name}</dt>
+      <dd><ReadContent value={item} fields={field?.fields} /></dd></div>;
+  })}</dl>;
+}

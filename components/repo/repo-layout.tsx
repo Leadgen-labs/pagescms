@@ -77,7 +77,7 @@ function RepoHeader({ editorial, contentWorkspace, templatePage }: {
 export function RepoLayout({ children }: { children: React.ReactNode }) {
   const ui = useUi();
   const { t } = useLanguage();
-  const { config } = useConfig();
+  const { config, role } = useConfig();
   const { owner, repo } = useRepo();
   const pathname = internalProjectPath(usePathname());
   const contentWorkspace = config?.repo.toLowerCase().startsWith("webs-obsah-") === true
@@ -89,6 +89,8 @@ export function RepoLayout({ children }: { children: React.ReactNode }) {
   const templatePage = Boolean(contentWorkspace && file && schema?.type === "file" && templatePageLocale(file));
   const editorial = contentWorkspace && (templatePage || /\/collection\/(?:blog|redakcni-stranky)-[a-z]{2}(?:-[a-z]{2})?(?:\/|$)/.test(pathname) || /\/pages\/[a-z]{2}(?:-[a-z]{2})?$/.test(pathname));
   const route = pathname.slice(base.length + 1);
+  const restricted = role && (config?.branch !== "main" || !(templatePage || /^(?:prehled|mcp-server|scheduled|pages\/[^/]+|media\/.*|collection\/(?:blog|redakcni-stranky|kategorie)-[a-z-]+(?:\/.*)?)?$/.test(route))
+    || (role === "reader" && /\/new(?:\/|$)/.test(route)));
   const editing = editorial && (/\/(?:edit|new)(?:\/|$)/.test(route) || templatePage);
   const navigationSite = websiteUrl(navigation?.url);
   const crumb = route.startsWith("collection/blog-") ? t("Články", "Articles")
@@ -139,9 +141,9 @@ export function RepoLayout({ children }: { children: React.ReactNode }) {
                 <span className="text-muted-foreground">/ {review === "kontrola-presmerovani" ? ui("Kontrola přesměrování") : ui("Kontrola importu")}</span>
               </div>
             )}
-            {children}
+            {restricted ? <p className="p-5">{t("K této části webu nemáte přístup.", "You do not have access to this section.")}</p> : children}
           </div>
-          <BotChat inline={contentWorkspace} />
+          {!role && <BotChat inline={contentWorkspace} />}
         </SidebarInset>
         </div>
       </RepoHeaderProvider>

@@ -27,7 +27,7 @@ export async function GET(request: NextRequest) {
   try {
     const session=await requireApiUserSession();
     if("response" in session || session.user.email?.toLowerCase()!==email) return back("expired");
-    const access=await getToken(session.user,owner,repo);
+    const access=await getToken(session.user,owner,repo, "manage");
     if(!await canManageSubmissions(session.user,owner,repo,access)) return back("expired");
     const code=request.nextUrl.searchParams.get("code");
     const error=request.nextUrl.searchParams.has("error") ? "denied" : undefined;

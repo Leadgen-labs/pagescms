@@ -15,7 +15,8 @@ import { sendEmail } from "@/lib/mailer";
 import { getBaseUrl } from "@/lib/base-url";
 import { db } from "@/db";
 import { and, eq, sql } from "drizzle-orm";
-import { collaboratorInviteTable, collaboratorTable } from "@/db/schema";
+import { isManagedWebsite } from "@/lib/authz-shared";
+import { collaboratorInviteTable, collaboratorTable, revokedWebsiteTable } from "@/db/schema";
 import { z } from "zod";
 import { randomBytes } from "crypto";
 import { findVerifiedUserByEmail, normalizeEmail } from "@/lib/collaborator-access";
@@ -108,6 +109,9 @@ const handleAddCollaborator = async (prevState: any, formData: FormData) => {
     const emailsValidation = parseInviteEmails(formData.get("emails") ?? formData.get("email"));
 		if (!emailsValidation.success || emailsValidation.data.length === 0) throw new Error("Invalid email list");
     const emails = emailsValidation.data;
+    const role = isManagedWebsite(owner, repo)
+      ? z.enum(["manager", "editor", "reader"]).parse(formData.get("role") ?? "manager")
+      : "manager";
     const requestedLanguage = formData.get("language") ?? defaultLanguage;
     if (!isLanguage(requestedLanguage)) throw new Error("Unsupported language");
 
@@ -161,7 +165,7 @@ const handleAddCollaborator = async (prevState: any, formData: FormData) => {
               inviteUrl,
               repoName: siteName,
               locale: language,
-              email: normalizedEmail,
+              role, email: normalizedEmail,
               invitedByName: user.name || user.email,
               invitedByUrl: baseUrl,
             }),
@@ -182,7 +186,7 @@ const handleAddCollaborator = async (prevState: any, formData: FormData) => {
           const html = await render(
             CollaboratorAddedEmailTemplate({
               language,
-              email: normalizedEmail,
+              role, email: normalizedEmail,
               repoName: siteName,
               repoUrl,
               invitedByName: user.name || user.email,
@@ -202,7 +206,7 @@ const handleAddCollaborator = async (prevState: any, formData: FormData) => {
       }
 
       const inserted = await db.insert(collaboratorTable).values({
-        type: repoAccess.ownerType,
+        role, type: repoAccess.ownerType,
         installationId: installation.id,
         ownerId: repoAccess.ownerId,
         repoId: repoAccess.repoId,
@@ -258,7 +262,8 @@ const handleRemoveCollaborator = async (collaboratorId: number, owner: string, r
 		const collaborator = await db.query.collaboratorTable.findFirst({ where: eq(collaboratorTable.id, collaboratorId) });
 		if (!collaborator) throw new Error("Collaborator not found");
 
-		const deletedCollaborator = await db.delete(collaboratorTable).where(
+		await db.transaction(async tx => {
+    const deletedCollaborator = await tx.delete(collaboratorTable).where(
 			and(
 				eq(collaboratorTable.id, collaboratorId),
         eq(collaboratorTable.ownerId, repoAccess.ownerId),
@@ -268,7 +273,10 @@ const handleRemoveCollaborator = async (collaboratorId: number, owner: string, r
 
 		if (!deletedCollaborator || deletedCollaborator.length === 0) throw new Error("Failed to delete collaborator");
 
-    await db
+    if (isManagedWebsite(owner, repo)) await tx.insert(revokedWebsiteTable).values({
+      owner: owner.toLowerCase(), repo: repo.toLowerCase(), email: normalizeEmail(collaborator.email),
+    }).onConflictDoNothing();
+    await tx
       .delete(collaboratorInviteTable)
       .where(
         and(
@@ -278,7 +286,8 @@ const handleRemoveCollaborator = async (collaboratorId: number, owner: string, r
         ),
       );
 
-		return { message: `Invitation to ${collaborator.email} for "${owner}/${repo}" successfully removed.` };
+		});
+    return { message: `Invitation to ${collaborator.email} for "${owner}/${repo}" successfully removed.` };
 	} catch (error: any) {
 		console.error(error);
 		return { error: error.message };
@@ -317,7 +326,7 @@ const handleResendCollaboratorInvite = async (collaboratorId: number, owner: str
         inviteUrl,
         repoName: siteName,
         locale: language,
-        email: collaborator.email,
+        role: collaborator.role, email: collaborator.email,
         invitedByName: user.name || user.email,
         invitedByUrl: baseUrl,
       }),
@@ -352,3 +361,18 @@ const handleSetCollaboratorLanguage = async (collaboratorId: number, owner: stri
 };
 
 export { handleSetCollaboratorLanguage, handleAddCollaborator, handleRemoveCollaborator, handleResendCollaboratorInvite };
+
+export async function handleSetWebsiteRole(id: number, owner: string, repo: string, value: unknown) {
+  const role = z.enum(["manager", "editor", "reader"]).parse(value);
+  const session = await auth.api.getSession({ headers: await headers() });
+  if (!session?.user || !isManagedWebsite(owner, repo)) throw new Error("Unauthorized");
+  const { repoAccess } = await requireProjectAccessManager(session.user, owner, repo, true);
+  const [updated] = await db.update(collaboratorTable).set({ role }).where(and(
+    eq(collaboratorTable.id, id), eq(collaboratorTable.repoId, repoAccess.repoId),
+    eq(collaboratorTable.ownerId, repoAccess.ownerId),
+    sql`lower(${collaboratorTable.email}) <> lower(${session.user.email})`,
+    sql`${collaboratorTable.userId} is distinct from ${session.user.id}`,
+  )).returning({ role: collaboratorTable.role });
+  if (!updated) throw new Error("Cannot change this role.");
+  return updated.role;
+}

@@ -105,7 +105,16 @@ export const clientInvitationTable = pgTable("client_invitation", {
   termsVersion: text("terms_version"),
 });
 
+export const revokedWebsiteTable = pgTable("revoked_website", {
+  owner: text("owner").notNull(),
+  repo: text("repo").notNull(),
+  email: text("email").notNull(),
+}, table => ({
+  unique: uniqueIndex("revoked_website_identity").on(table.owner, table.repo, table.email),
+}));
+
 const collaboratorTable = pgTable("collaborator", {
+  role: text("role", { enum: ["manager", "editor", "reader"] }).notNull().default("manager"),
   id: serial("id").primaryKey(),
   type: text("type").notNull(),
   installationId: integer("installation_id").notNull(),

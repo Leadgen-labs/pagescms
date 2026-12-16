@@ -13,7 +13,7 @@ export async function POST(request: Request, context: { params: Promise<{ owner:
     if ("response" in session) return session.response;
     const { owner, repo, branch } = await context.params;
     if (!session.user.email) throw createHttpError("Účet nemá e-mail.", 403);
-    const access = await getToken(session.user, owner, repo);
+    const access = await getToken(session.user, owner, repo, "manage");
     if (!await canReadSiteOverview(session.user, owner, repo, access)) {
       throw createHttpError("K tomuto webu nemáte přístup.", 403);
     }

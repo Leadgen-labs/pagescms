@@ -302,6 +302,7 @@ export function RepoSidebar({ editorial = false }: {
   const pathname = internalProjectPath(usePathname());
   const { user } = useUser();
   const { config } = useConfig();
+  const { role } = useConfig();
   const { canManageAccess } = useRepo();
   const { isMobile, setOpenMobile } = useSidebar();
   const [expandedGroups, setExpandedGroups] = useState<Record<string, boolean>>({});
@@ -731,14 +732,14 @@ export function RepoSidebar({ editorial = false }: {
     renderNavigationGroup(t("Obsah", "Content"), editorial ? editorialNavigation : contentNavigation, editorial ? [
     ...(inlineMedia ? mediaNavigation.map(node => ({ key: node.name, label: node.label || node.name, href: getNodeHref(node),
       icon: getNodeIcon(node), active: hasActiveDescendant(node) })) : []),
-    ...(blockRoute ? [{
+    ...(!role && blockRoute ? [{
       key:"opakovatelne-bloky",label:t("Opakovatelné bloky","Reusable blocks"),href:`${projectBase}/file/${blockRoute.name}`,icon:<FileStack className="size-4" />,
       active:pathname === `${projectBase}/file/bannery-clanku`,
     }] : [])] : [], editorial ? pagesItem : []),
     !inlineMedia && renderNavigationGroup(editorial ? t("Média", "Media") : t("Soubory", "Files"), mediaNavigation),
-    editorial && renderFlatGroup(t("Poptávky", "Enquiries"), adminItems.filter((item) => item.key === "submissions" || item.key === "form-catalog")),
-    editorial && renderFlatGroup(t("Správa webu", "Website management"), websiteTools),
-    editorial && advanced.length > 0 && <details className="cms-nav-advanced" open={repoTools.some(item => pathname.startsWith(item.href)) || undefined}>
+    editorial && !role && renderFlatGroup(t("Poptávky", "Enquiries"), adminItems.filter((item) => item.key === "submissions" || item.key === "form-catalog")),
+    editorial && renderFlatGroup(t("Správa webu", "Website management"), role ? websiteTools.filter(item => item.key === "mcp-server") : websiteTools),
+    editorial && !role && advanced.length > 0 && <details className="cms-nav-advanced" open={repoTools.some(item => pathname.startsWith(item.href)) || undefined}>
       <summary>{t("Pokročilé nástroje", "Advanced tools")}</summary>
       <div>{advanced.map((group, index) => <Fragment key={index}>{group}</Fragment>)}</div>
     </details>,

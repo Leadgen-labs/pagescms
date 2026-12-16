@@ -202,7 +202,7 @@ export async function GET(
     if ("response" in sessionResult) return sessionResult.response;
     const user = sessionResult.user;
     const canManageActions = canManageProjectTools(user, params);
-    const { token } = await getToken(user, params.owner, params.repo);
+    const { token } = await getToken(user, params.owner, params.repo, "manage");
     const octokit = createOctokitInstance(token);
 
     const url = new URL(request.url);

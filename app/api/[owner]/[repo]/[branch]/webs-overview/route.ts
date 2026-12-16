@@ -19,6 +19,9 @@ export async function POST(request: Request, context: { params: Promise<{ owner:
     if ("response" in session) return session.response;
     const params = await context.params;
     const access = await getToken(session.user, params.owner, params.repo);
+    if (access.role && new URL(request.url).searchParams.get("view") !== "navigation") {
+      throw createHttpError("Website manager access required.", 403);
+    }
     if (!session.user.email) throw createHttpError("Účet nemá e-mail.", 403);
     const { status, data } = await callWebsBot("/cms/overview", {
       op: new URL(request.url).searchParams.get("view") === "navigation" ? "navigation" : "site",

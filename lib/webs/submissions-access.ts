@@ -14,7 +14,7 @@ export async function canManageSubmissions(
  // CMS invitations give the website manager access. Check the current record
  // even if getToken chose a linked GitHub token instead of the installation.
  const collaborator=await db.query.collaboratorTable.findFirst({where:collaboratorMatchesUserForRepo(user,owner,repo)});
- if(collaborator)return true;
+ if(collaborator)return collaborator.role === "manager";
  if(access.source!=="user")return false;
  try{
   const {data}=await createOctokitInstance(access.token).rest.repos.get({owner,repo});

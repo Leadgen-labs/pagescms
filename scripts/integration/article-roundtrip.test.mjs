@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { fork } from 'node:child_process';
-import { createHash, generateKeyPairSync, randomBytes } from 'node:crypto';
+import { createHmac, createHash, generateKeyPairSync, randomBytes } from 'node:crypto';
 import { once } from 'node:events';
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
@@ -934,6 +934,47 @@ test('client invitation requires verified email and explicit consent before webs
     await client.goto(origin + '/quality-fixture/pristupy');
     await client.getByText(email, { exact: true }).first().waitFor();
     assert.equal(await client.getByRole('button', { name: 'Pozvat klienta' }).count(), 0);
+    await admin.goto(origin + '/quality-fixture/pristupy');
+    const selectRole = admin.getByLabel('Role pro ' + email);
+    await selectRole.waitFor();
+    await fits(admin);
+    const api = origin + '/api/' + owner + '/' + repo + '/main';
+    const file = api + '/files/' + encodeURIComponent(localizedPaths.en);
+    const data = (await (await client.request.get(api + '/entries/' + encodeURIComponent(localizedPaths.en) + '?name=blog-en')).json()).data;
+    const edit = { type: 'content', name: 'blog-en', sha: data.sha, content: { ...data.contentObject, title: 'Editorial update' } };
+    const send = (url, body) => client.request.post(url, { data: body, headers: { origin } });
+    for (const role of ['reader', 'editor']) {
+      await selectRole.selectOption(role);
+      await admin.waitForFunction(role => document.querySelector('select[aria-label^="Role pro "]')?.value === role && !document.querySelector('select[aria-label^="Role pro "]').disabled, role);
+      assert.equal((await db.query('select role from collaborator')).rows[0].role, role);
+      const raw = JSON.stringify({ email, owners: [owner] });
+      const time = String(Math.floor(Date.now() / 1000));
+      const grants = await expectJson(await fetch(origin + '/api/internal/site-access', {
+        method: 'POST', body: raw, headers: {
+          'x-webs-timestamp': time,
+          'x-webs-signature': createHmac('sha256', botSecret).update('site-access.' + time + '.' + raw).digest('hex'),
+        },
+      }));
+      assert.equal(grants.roles[owner + '/' + repo], role);
+      assert.deepEqual(grants.repositories, []);
+      await client.goto(origin + '/quality-fixture');
+      await client.getByRole('heading', { name: role === 'reader' ? 'Čtenář' : 'Editor', exact: true }).waitFor();
+      assert.equal(await client.getByText('Uživatelé a přístupy', { exact: true }).count(), 0);
+      assert.equal((await client.request.get(origin + '/api/collaborators/' + owner + '/' + repo)).status(), 403);
+      for (const path of ['/webs-submissions','/webs-bot','/mobilut-launch','/webs-overview','/files/nastaveni%2Ffirma.json']) {
+        assert.equal((await send(api + path,{ op:'list',type:'content',name:'firma' })).status(),403,path);
+      }
+      assert.equal((await client.request.delete(file, {headers:{origin}})).status(),403);
+      await client.goto(origin + '/quality-fixture/collection/blog-en/edit/' + encodeURIComponent(localizedPaths.en));
+      if (role === 'reader') {
+        await client.getByText('Pouze ke čtení', {exact:true}).waitFor();
+        await client.setViewportSize({width:390,height:860});
+        await fits(client);
+      }
+      const saved = await send(file,edit);
+      assert.equal(saved.status(), role === 'editor' ? 200 : 403, (await saved.text()).slice(0,200));
+    }
+
   } catch (error) {
     t.diagnostic(logs().slice(-1600));
     t.diagnostic((await client.locator('body').innerText()).slice(-450));

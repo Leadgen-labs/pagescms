@@ -16,9 +16,9 @@ export async function canManageWebsiteAccess(user: User, owner: string, repo: st
   if (!user.emailVerified) return false;
   const membership = await db.query.collaboratorTable.findFirst({
     where: collaboratorMatchesUserForRepo(user, owner, repo),
-    columns: { id: true },
+    columns: { id: true, role: true },
   });
-  return Boolean(membership);
+  return membership?.role === "manager";
 }
 
 export async function requireProjectAccessManager(user: User, owner: string, repo: string, grant = false) {

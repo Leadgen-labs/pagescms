@@ -109,7 +109,7 @@ test('CMS invitations and superadmins authorize managers; GitHub read access doe
   const queries=[];
   const deps={
    'server-only':{},'@/lib/admin':{hasAdminAccess:()=>admin},
-   '@/db':{db:{query:{collaboratorTable:{findFirst:async({where})=>{queries.push(where);return collaborator?{id:1}:undefined;}}}}},
+   '@/db':{db:{query:{collaboratorTable:{findFirst:async({where})=>{queries.push(where);return collaborator?{id:1,role:'manager'}:undefined;}}}}},
    '@/lib/collaborator-access':{collaboratorMatchesUserForRepo:(user,owner,repo)=>({id:user.id,owner,repo})},
    '@/lib/utils/octokit':{createOctokitInstance:()=>({rest:{repos:{get:async()=>({data:{private:true,permissions:{push}}})}}})},
   };

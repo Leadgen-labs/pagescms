@@ -17,7 +17,7 @@ export async function POST(request:Request,context:{params:Promise<{owner:string
   if(!bot||!secret)throw createHttpError('Evidence formulářů není připojena.',503);
   const session=await requireApiUserSession();if('response' in session)return session.response;
   const params=await context.params;
-  const access=await getToken(session.user,params.owner,params.repo);
+  const access=await getToken(session.user,params.owner,params.repo, "manage");
   if(!session.user.email)throw createHttpError('Účet nemá e-mail.',403);
   const input=await request.json();
   if(!['forms','list','detail','stats','enable','status','settings','access','booking-calendars','booking-google-start'].includes(input.op))throw createHttpError('Neplatná operace.',400);

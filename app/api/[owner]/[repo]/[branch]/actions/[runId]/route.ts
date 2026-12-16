@@ -142,7 +142,7 @@ export async function GET(
     }
 
     // Completed runs are cached in our database, but still belong to this repository.
-    const { token } = await getToken(user, params.owner, params.repo);
+    const { token } = await getToken(user, params.owner, params.repo, "manage");
     const [row] = await db.select().from(actionRunTable).where(and(
       eq(actionRunTable.id, runId),
       eq(actionRunTable.owner, params.owner),

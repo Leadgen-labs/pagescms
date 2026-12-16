@@ -22,7 +22,7 @@ import { openAnnotations, websiteUrl } from "@/lib/webs/site-navigation";
 const englishStates: Record<string, string> = {live:"Live",draft:"Draft",paused:"Paused",collecting:"collecting requirements",queued:"queued",running:"in progress",preview:"preview awaiting your approval",awaiting_admin:"awaiting our team",deploying:"deploying",failed:"needs attention"};
 export function SiteOverview({ checksOnly = false }: { checksOnly?: boolean } = {}) {
   const ui = useUi();
-  const { config } = useConfig();
+  const { config, role } = useConfig();
   const { language, t } = useLanguage();
   const [site, setSite] = useState<SiteOverviewData | null>(null);
   const [error, setError] = useState("");
@@ -31,7 +31,7 @@ export function SiteOverview({ checksOnly = false }: { checksOnly?: boolean } = 
   const base = config ? `/${config.owner}/${config.repo}/${encodeURIComponent(config.branch)}` : "";
   const pathname = internalProjectPath(usePathname());
   const load = useCallback(async () => {
-    if (!base) return;
+    if (!base || role) return;
     controller.current?.abort();
     const pending = new AbortController();
     controller.current = pending;
@@ -44,7 +44,7 @@ export function SiteOverview({ checksOnly = false }: { checksOnly?: boolean } = 
       if (!pending.signal.aborted) setSite(data.site);
     } catch (e) { if (!pending.signal.aborted) setError((e as Error).message); }
     finally { if (!pending.signal.aborted) setBusy(false); }
-  }, [base, ui]);
+  }, [base, ui, role]);
   useEffect(() => { setSite(null); void load(); return () => controller.current?.abort(); }, [load]);
   const republish = getRootActions(config?.object).filter(action => action.name === "publikovat");
   const blogNames: string[] = (config?.object.content ?? []).filter((item: {name?: string;type?: string}) => item.type === "collection" && /^blog-[a-z]{2}(?:-[a-z]{2})?$/.test(item.name ?? "")).map((item:{name:string})=>item.name);
@@ -75,14 +75,14 @@ export function SiteOverview({ checksOnly = false }: { checksOnly?: boolean } = 
       <h1 className="cms-page-heading"><LayoutDashboard aria-hidden />{checksOnly ? t("Stav webu", "Website status") : site?.name ?? t("Přehled webu", "Website overview")}</h1>
       <div className="cms-overview-actions">
         {!checksOnly && canWrite && <Button asChild size="sm"><Link href={publicProjectPath(`${base}/collection/${encodeURIComponent(blog)}/new`)}><Plus aria-hidden="true" />{t("Nový článek","New article")}</Link></Button>}
-        {!checksOnly && config && republish.length > 0 && <RepoActionButtons actions={republish} owner={config.owner} repo={config.repo} refName={config.branch} contextType="repo" />}
+        {!role && !checksOnly && config && republish.length > 0 && <RepoActionButtons actions={republish} owner={config.owner} repo={config.repo} refName={config.branch} contextType="repo" />}
         {!checksOnly && links.map(link => {
           const Icon = "icon" in link && link.icon ? link.icon : ArrowUpRight;
           return <Button asChild key={link.label} variant="outline">
             <a href={link.href ?? undefined} target="_blank" rel="noreferrer" title={link.tip}><Icon aria-hidden />{link.label}</a>
           </Button>;
         })}
-        <Button type="button" size="icon-sm" variant="ghost" disabled={busy} title={t("Obnovit přehled","Refresh overview")} aria-label={t("Obnovit přehled","Refresh overview")} onClick={() => void load()}><RefreshCw aria-hidden /></Button>
+        {!role && <Button type="button" size="icon-sm" variant="ghost" disabled={busy} title={t("Obnovit přehled","Refresh overview")} aria-label={t("Obnovit přehled","Refresh overview")} onClick={() => void load()}><RefreshCw aria-hidden /></Button>}
         {checksOnly && <Button asChild size="sm" variant="outline"><Link href={publicProjectPath(base)}>{t("Zpět na přehled", "Back to overview")}</Link></Button>}
       </div>
     </div>
@@ -112,7 +112,12 @@ export function SiteOverview({ checksOnly = false }: { checksOnly?: boolean } = 
         </div>
       </section></div>
       </>}
-      <ManagementGuide articlesHref={blog ? publicProjectPath(`${base}/collection/${blog}`) : undefined} pagesHref={pagesPath} />
+      {role ? <section className="cms-panel cms-overview-wide space-y-3 p-5">
+        <h2 className="font-semibold">{role === "reader" ? t("Čtenář", "Reader") : t("Editor", "Editor")}</h2>
+        <p>{role === "reader" ? t("Obsah webu si můžete prohlížet.", "You can view website content.") : t("Můžete upravovat a zveřejňovat stránky, články a média. Mazání je vyhrazeno správcům.", "You can edit and publish pages, articles and media. Only managers can delete them.")}</p>
+        <div className="flex flex-wrap gap-2">{blog && <Button asChild variant="outline"><Link href={publicProjectPath(base + "/collection/" + blog)}>{t("Články","Articles")}</Link></Button>}
+        {pagesPath && <Button asChild variant="outline"><Link href={pagesPath}>{t("Stránky","Pages")}</Link></Button>}</div>
+      </section> : <ManagementGuide articlesHref={blog ? publicProjectPath(`${base}/collection/${blog}`) : undefined} pagesHref={pagesPath} />}
       {site?.checks.some(check => check.state === "todo") && <section className="cms-panel cms-overview-wide p-4 text-sm">
         <Link className="underline" href={publicProjectPath(`${base}/stav-webu`)}>{t("Stav webu", "Website status")} · {site.checks.filter(check=>check.state==="todo").length} {t("k doplnění","to review")}</Link>
       </section>}

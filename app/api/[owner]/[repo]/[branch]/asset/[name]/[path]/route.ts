@@ -26,7 +26,8 @@ async function target(params: Params, write: boolean) {
   }
   let token = context.token;
   if (write) {
-    const access = await getToken(context.user, owner, repo, true);
+    const access = await getToken(context.user, owner, repo, "edit");
+    if (access.role && (branch !== "main" || !path.startsWith("media/"))) throw createHttpError("Invalid media scope.", 403);
     if (!access.token) throw createHttpError("No write access to this repository.", 403);
     token = access.token;
     if (access.source === "user") {

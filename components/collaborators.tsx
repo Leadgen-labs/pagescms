@@ -14,6 +14,7 @@ import { projectName } from "@/lib/project-name";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useActionState } from "react";
 import {
+  handleSetWebsiteRole,
   handleSetCollaboratorLanguage,
   handleAddCollaborator,
   handleRemoveCollaborator,
@@ -70,6 +71,7 @@ import { BookText, EllipsisVertical, Loader } from "lucide-react";
 type Collaborator = {
   id: number;
   email: string;
+  role: "manager" | "editor" | "reader";
   language?: Language;
 };
 
@@ -79,6 +81,15 @@ type AddCollaboratorState = {
   errors?: string[];
   data?: Collaborator[];
 };
+
+function RoleOptions() {
+  const { t } = useLanguage();
+  return <>
+    <option value="manager">{t("Správce", "Manager")}</option>
+    <option value="editor">{t("Editor", "Editor")}</option>
+    <option value="reader">{t("Čtenář", "Reader")}</option>
+  </>;
+}
 
 function InviteCollaboratorsDialog({
   owner,
@@ -128,15 +139,18 @@ function InviteCollaboratorsDialog({
       </DialogTrigger>
       <DialogContent className="max-h-[90dvh] overflow-y-auto">
         <DialogHeader>
-          <DialogTitle>{t("Pozvat správce webu", "Invite website managers")}</DialogTitle>
+          <DialogTitle>{t("Pozvat uživatele", "Invite users")}</DialogTitle>
           <DialogDescription>
             <UiText text={"Enter one or multiple email addresses, separated by commas or new lines."} />{" "}
-            {t("Každý pozvaný správce může upravovat web, zvát další správce a odebírat jim přístup.", "Each manager can edit the website, invite other managers and revoke their access.")}
           </DialogDescription>
         </DialogHeader>
         <form action={action} className="space-y-4">
           <input type="hidden" name="owner" value={owner} />
           <input type="hidden" name="repo" value={repo} />
+          {isManagedWebsite(owner, repo) && <label className="grid gap-2 text-sm">{t("Role na webu", "Website role")}
+            <select name="role" className="h-10 rounded-md border bg-background px-3" defaultValue="editor"><RoleOptions /></select>
+            <span className="text-xs text-muted-foreground">{t("Správce má plný přístup včetně pozvánek. Editor upravuje a zveřejňuje stránky, články a média bez mazání. Čtenář si obsah jen prohlíží.", "Managers have full access including invitations. Editors can edit and publish pages, posts and media without deleting. Readers can only view content.")}</span>
+          </label>}
           <Textarea
             name="emails"
             placeholder="alice@example.com, bob@example.com"
@@ -145,7 +159,7 @@ function InviteCollaboratorsDialog({
             required
             rows={6}
           />
-          <label className="grid gap-2 text-sm">{t("Výchozí jazyk správce", "Manager’s default language")}
+          <label className="grid gap-2 text-sm">{t("Výchozí jazyk", "Default language")}
             <select name="language" defaultValue={language} className="h-10 rounded-md border bg-background px-3"><option value="cs">Čeština</option><option value="en">English</option></select>
             <span className="text-xs text-muted-foreground">{t("Použije se pro administraci i e-maily. U existujícího účtu zachováme jeho uloženou volbu.", "Used for administration and emails. Existing accounts keep their saved preference.")}</span>
           </label>
@@ -179,6 +193,7 @@ export function Collaborators({
 }) {
   const ui = useUi();
   const { t } = useLanguage();
+  const [savingRole, setSavingRole] = useState<number | null>(null);
   const [savingLanguage, setSavingLanguage] = useState<number | null>(null);
   const { config } = useConfig();
   const { user } = useUser();
@@ -385,7 +400,7 @@ export function Collaborators({
         {[0, 1, 2].map((index) => (
           <li
             key={index}
-            className="flex gap-x-2 items-center border border-b-0 last:border-b first:rounded-t-md last:rounded-b-md px-3 py-2 text-sm"
+            className="flex flex-wrap gap-2 items-center border border-b-0 last:border-b first:rounded-t-md last:rounded-b-md px-3 py-2 text-sm"
           >
             <Skeleton className="h-6 w-6 rounded-full" />
             <Skeleton className="h-5 w-24 text-left rounded" />
@@ -435,7 +450,7 @@ export function Collaborators({
             {collaborators.map((collaborator) => (
               <li
                 key={collaborator.id}
-                className="flex gap-x-2 items-center border border-b-0 last:border-b first:rounded-t-md last:rounded-b-md px-3 py-2 text-sm"
+                className="flex flex-wrap gap-2 items-center border border-b-0 last:border-b first:rounded-t-md last:rounded-b-md px-3 py-2 text-sm"
               >
                 <Avatar className="h-6 w-6">
                   <AvatarImage
@@ -450,6 +465,18 @@ export function Collaborators({
                   {collaborator.email}
                 </div>
 
+                {isManagedWebsite(owner, repo) && <select aria-label={t("Role pro ", "Role for ") + collaborator.email}
+                  className="ml-auto h-9 rounded-md border bg-background px-2 text-xs" value={collaborator.role}
+                  disabled={savingRole !== null || user?.email?.toLowerCase() === collaborator.email.toLowerCase()}
+                  onChange={async event => {
+                    setSavingRole(collaborator.id);
+                    try {
+                      const role = await handleSetWebsiteRole(collaborator.id, owner, repo, event.target.value);
+                      setCollaborators(old => old.map(c => c.id === collaborator.id ? { ...c, role } : c));
+                      toast.success(t("Role byla změněna.", "Role updated."));
+                    } catch { toast.error(t("Roli se nepodařilo změnit.", "Could not update role.")); }
+                    finally { setSavingRole(null); }
+                  }}><RoleOptions /></select>}
                 {canManageRepoTools(user, config) && <select aria-label={t("Jazyk pro", "Language for") + " " + collaborator.email} className="ml-auto h-9 rounded-md border bg-background px-2 text-xs"
                   value={collaborator.language ?? "cs"} disabled={savingLanguage === collaborator.id}
                   onChange={async event => {

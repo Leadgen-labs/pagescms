@@ -53,7 +53,7 @@ export function FileOptions({
   extraActions?: React.ReactNode;
   children: React.ReactNode;
 }) {
-  const { config } = useConfig();
+  const { config, role } = useConfig();
   if (!config) throw new Error(`Configuration not found.`);
 
   const normalizedPath = useMemo(() => normalizePath(path), [path]);
@@ -69,8 +69,8 @@ export function FileOptions({
     return getParentPath(path);
   }, [type, name, config.object, path]);
   const relativePath = useMemo(() => getRelativePath(normalizedPath, rootPath), [normalizedPath, rootPath]);
-  const showRename = type !== "settings" && type !== "file" && canRename !== false;
-  const showDelete = type !== "settings" && canDelete !== false;
+  const showRename = !role && type !== "settings" && type !== "file" && canRename !== false;
+  const showDelete = !role && type !== "settings" && canDelete !== false;
 
   const [newPath, setNewPath] = useState(relativePath);
   const [isRenameOpen, setIsRenameOpen] = useState(false);

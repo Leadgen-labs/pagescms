@@ -77,10 +77,12 @@ function MediaHeaderActions({
   path: string;
   onFolderCreate: (entry: unknown) => void;
 }) {
+  const { role } = useConfig();
+  if (role === "reader") return null;
   return (
     <div className="flex items-center gap-x-2 shrink-0">
-      {actionNode}
-      <Tooltip>
+      {!role && actionNode}
+      {!role && <Tooltip>
         <TooltipTrigger asChild>
           <div>
             <FolderCreate path={path} name={mediaName} type="media" onCreate={onFolderCreate}>
@@ -91,7 +93,7 @@ function MediaHeaderActions({
           </div>
         </TooltipTrigger>
         <TooltipContent><UiText text={"Create folder"} /></TooltipContent>
-      </Tooltip>
+      </Tooltip>}
       <MediaUpload.Trigger>
         <Button type="button" className="gap-2">
           <Upload />

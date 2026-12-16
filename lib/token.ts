@@ -25,8 +25,8 @@ const getToken = cache(async (
   user: User,
   owner: string,
   repo: string,
-  requireWriteAccess: boolean = false,
-) => {
+  requireWriteAccess: boolean | "edit" | "manage" = false,
+): Promise<{ token: string; source: "installation" | "user"; role?: "editor" | "reader" }> => {
   if (hasAdminAccess(user) && isContentRepoOwner(owner) && isContentRepoName(repo)) {
     try {
       return { token: await getInstallationToken(owner, repo), source: "installation" as const };
@@ -35,19 +35,31 @@ const getToken = cache(async (
     }
   }
 
+  // Check website membership before considering a personal GitHub token.
+  const managed = isContentRepoOwner(owner) && isContentRepoName(repo);
+  const permission = managed ? await db.query.collaboratorTable.findFirst({
+    where: collaboratorMatchesUserForRepo(user, owner, repo),
+  }) : undefined;
+  if (permission && permission.role !== "manager") {
+    if (!user.emailVerified || (requireWriteAccess && !(requireWriteAccess === "edit" && permission.role === "editor"))) {
+      throw createHttpError("Website role does not allow this operation.", 403);
+    }
+    return { token: await getInstallationToken(owner, repo), source: "installation" as const, role: permission.role };
+  }
+
   const githubAccount = await getGithubAccount(user.id);
   if (githubAccount?.accessToken) {
-    const hasGithubAccess = await canAccessRepoWithToken(githubAccount.accessToken, owner, repo, requireWriteAccess);
+    const hasGithubAccess = await canAccessRepoWithToken(githubAccount.accessToken, owner, repo, requireWriteAccess === true || requireWriteAccess === "edit");
     if (hasGithubAccess) return {
       token: githubAccount.accessToken,
       source: "user" as const,
     };
   }
 
-  const permission = await db.query.collaboratorTable.findFirst({
+  const grant = managed ? permission : await db.query.collaboratorTable.findFirst({
     where: collaboratorMatchesUserForRepo(user, owner, repo),
   });
-  if (permission) {
+  if (grant) {
     const installationToken = await getInstallationToken(owner, repo);
 
     return {

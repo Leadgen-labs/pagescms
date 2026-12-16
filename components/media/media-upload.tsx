@@ -43,7 +43,8 @@ interface MediaUploadDropZoneProps {
 
 function MediaUploadRoot({ children, path, onUpload, media, extensions, multiple, rename, disabled = false }: MediaUploadProps) {
   const ui = useUi();
-  const { config } = useConfig();
+  const { config, role } = useConfig();
+  disabled = disabled || role === "reader";
   if (!config) throw new Error(`Configuration not found.`);
 
   const configMedia = useMemo(() =>
