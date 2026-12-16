@@ -320,20 +320,32 @@ export function BotChat({ inline = false }: { inline?: boolean }) {
     if (!enabledRepo || !apiUrl || available === false || sending) return;
     let alive = true;
     let timer: ReturnType<typeof setTimeout>;
+    let polling=false;
     const tick = async () => {
+      if(polling)return;
+      polling=true;
       try {
         await call({ op: "poll" });
       } catch (err: any) {
         if (alive && openRef.current) setError(err?.message ?? String(err));
       }
+      polling=false;
       if (alive) timer = setTimeout(tick, openRef.current ? POLL_OPEN_MS : POLL_CLOSED_MS);
     };
+    const refreshPreview = () => {
+      if (openRef.current && active?.state==="preview") {
+        clearTimeout(timer);
+        void tick();
+      }
+    };
+    window.addEventListener("focus",refreshPreview);
     tick();
     return () => {
+      window.removeEventListener("focus",refreshPreview);
       alive = false;
       clearTimeout(timer);
     };
-  }, [apiUrl, available, call, enabledRepo, open, sending, thread]);
+  }, [apiUrl, available, call, enabledRepo, open, sending, thread, active?.state]);
 
   useEffect(() => {
     if (open) setUnread(0);
@@ -341,7 +353,7 @@ export function BotChat({ inline = false }: { inline?: boolean }) {
 
   useEffect(() => {
     if (open) listRef.current?.scrollTo({ top: listRef.current.scrollHeight });
-  }, [items, open]);
+  }, [items, open, feedback.length]);
 
   function focusMessage() {
     composer.current?.focus({preventScroll:true});
@@ -596,10 +608,6 @@ export function BotChat({ inline = false }: { inline?: boolean }) {
               catch(err){if(threadRef.current===expected)setError((err as Error).message);}
             }}>{t("Zobrazit snímek","Show screenshot")} {i+1}</Button>)}
             {screen && <button type="button" onClick={()=>setScreen(undefined)}><img src={"data:image/jpeg;base64,"+screen} alt={t("Snímek anotace","Annotation screenshot")}/></button>}
-            {feedback.length>0 && <section className="space-y-2 rounded-lg border p-3 text-sm"><h3 className="font-semibold">{t("Anotace k náhledu","Preview annotations")}</h3>
-              {feedback.map(point=><div key={point.id} className="break-words border-t pt-2"><strong>{point.title}</strong> {point.path}<p>{point.description}</p>
-                <Button type="button" size="sm" variant="outline" onClick={()=>{setText(old=>[old,point.title,point.description].filter(Boolean).join("\n").slice(0,8000));focusMessage();}}>{t("Vložit do zadání","Use in message")}</Button></div>)}
-            </section>}
             {items.length === 0 && <p className="text-sm text-muted-foreground"><UiText text={"Zatím žádné zprávy. Napište, co chcete na webu změnit."} /></p>}
             {items.map((item) =>
               item.kind === "client" ? (
@@ -645,6 +653,31 @@ export function BotChat({ inline = false }: { inline?: boolean }) {
                   ) : null}
                 </div>
               ),
+            )}
+            {feedback.length>0 && (
+              <section aria-label={t("Anotace k náhledu","Preview annotations")} className="space-y-2 border-t pt-4 text-sm">
+                <h3 className="font-semibold">{t("Anotace k náhledu","Preview annotations")} · {feedback.length}</h3>
+                <ol className="divide-y">
+                  {feedback.map(point=>{
+                    const prompt=[point.title,point.path,point.description].filter(Boolean).join("\n");
+                    const draft=[text,prompt].filter(Boolean).join("\n\n");
+                    const included=text.includes(prompt);
+                    return (
+                      <li key={point.id} className="flex flex-wrap items-start justify-between gap-x-3 py-2">
+                        <div className="min-w-0 flex-[1_1_14rem] break-words">
+                          <strong className="font-medium">{point.title}</strong>
+                          {point.path && <span className="ml-2 text-xs text-muted-foreground">{point.path}</span>}
+                          <p className="mt-1 whitespace-pre-wrap text-muted-foreground">{point.description}</p>
+                        </div>
+                        <Button type="button" size="sm" variant="outline" className="mt-1 max-sm:min-h-10" disabled={included || draft.length>8000}
+                          onClick={()=>{setText(draft);focusMessage();}}>
+                          {included ? t("V zadání","Added") : t("Vložit do zadání","Use in message")}
+                        </Button>
+                      </li>
+                    );
+                  })}
+                </ol>
+              </section>
             )}
             </div>
           </div>
