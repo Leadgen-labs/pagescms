@@ -55,20 +55,20 @@
 .cms-mark {
   width: 23px;
   height: 23px;
-  color: #252527;
+  color: var(--cms-mark-foreground);
   border-radius: 6px;
   background: var(--cms-mark);
 }
 .cms-account {
   width: 28px;
   height: 28px;
-  color: #352274;
+  color: var(--cms-mark-foreground);
   border-radius: 7px;
   background: var(--cms-avatar);
   font-size: 11px;
   letter-spacing: .01em;
 }
-.cms-chrome :focus-visible { outline: 2px solid #a2c9ff; outline-offset: 2px; }
+.cms-chrome :focus-visible { outline: 2px solid var(--cms-mark); outline-offset: 2px; }
 
 .cms-project {
   --cms-top: 56px;

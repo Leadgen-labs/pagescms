@@ -67,8 +67,8 @@ export const LoginEmailTemplate = ({
               <pre
                 className="inline-block rounded-lg border-0 text-[28px] font-medium"
                 style={{
-                  backgroundColor: emailTheme.muted,
-                  color: emailTheme.foreground,
+                  backgroundColor: emailTheme.buttonBackground,
+                  color: emailTheme.buttonForeground,
                   fontFamily:
                     'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace',
                   letterSpacing: "8px",

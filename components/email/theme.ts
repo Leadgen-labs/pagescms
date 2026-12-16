@@ -1,14 +1,12 @@
-// These hex values are the email-safe equivalents of the app's light theme tokens
-// from app/globals.css. We resolve them here because email clients should not rely
-// on CSS variables or OKLCH support.
+// Literal colors match the Mobilut website and app/globals.css for email clients
+// that do not support CSS custom properties.
 export const emailTheme = {
   background: "#ffffff",
-  foreground: "#0a0a0a",
-  muted: "#f5f5f5",
+  foreground: "#121311",
+  paper: "#f4f2ea",
   mutedForeground: "#737373",
-  link: "#0a0a0a",
+  link: "#0b6b40",
   mutedLink: "#737373",
-  buttonBackground: "#009869",
-  buttonForeground: "#edfdf5",
-  buttonBorder: "#009869",
+  buttonBackground: "#c8f169",
+  buttonForeground: "#121311",
 } as const;

@@ -180,7 +180,7 @@ export function PublishArticleDialog({
         className="max-h-[90dvh] overflow-y-auto"
       >
         <DialogHeader className="pr-6 text-left">
-          <DialogTitle className="flex items-center gap-2"><Globe2 aria-hidden="true" className="size-5 shrink-0 text-primary" />
+          <DialogTitle className="flex items-center gap-2"><Globe2 aria-hidden="true" className="size-5 shrink-0 text-brand-text" />
             {withdraw
               ? scheduled ? t("Zrušit plán?", "Cancel schedule?") : makePrivate ? t("Přepnout na soukromé?", "Make private?") : t("Přepnout na koncept?", "Switch to draft?")
               : privateEntry ? t("Uložit soukromou verzi", "Save private version") : t("Zveřejnění", "Publish")}
