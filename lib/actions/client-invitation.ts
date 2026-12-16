@@ -15,6 +15,7 @@ import { sendEmail } from "@/lib/mailer";
 import { InviteEmailTemplate } from "@/components/email/invite";
 import { clientSession, TERMS_VERSION } from "@/lib/client-onboarding";
 import { revalidatePath } from "next/cache";
+import { isBillingCountry } from "@/lib/billing-country";
 
 function monthlyPrice(value: FormDataEntryValue | null, custom: FormDataEntryValue | null) {
   if (value === null) return null;
@@ -34,6 +35,7 @@ const details = z.object({
   registration: z.string().trim().min(1).max(40),
   vat: z.string().trim().max(40),
   address: z.string().trim().min(1).max(300),
+  billingCountry: z.string().trim().toUpperCase().refine(isBillingCountry),
 });
 
 async function admin(owner: string, repo: string) {

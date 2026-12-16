@@ -1,0 +1,1 @@
+ALTER TABLE "client_invitation" ADD COLUMN "billing_country" text;

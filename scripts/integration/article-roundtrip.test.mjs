@@ -915,6 +915,11 @@ test('client invitation requires verified email and explicit consent and payment
     assert.equal(await overview.getByRole('button', { name: 'Pozvat klienta' }).count(), 0);
     await overview.close();
     await admin.getByRole('button', { name: 'Pozvat klienta' }).click();
+    await admin.getByRole('button', { name: 'Zadat údaje ručně' }).click();
+    await admin.getByRole('textbox', { name: 'Název firmy' }).fill('Manually entered company');
+    await admin.getByLabel('Fakturační země').selectOption('DE');
+    assert.equal(await admin.getByLabel('Fakturační země').inputValue(), 'DE');
+    await admin.getByRole('button', { name: 'Vyhledat firmu' }).click();
     const email = 'client@example.test';
     const companySearch = admin.getByRole('searchbox', { name: 'Název firmy nebo IČO' });
     await companySearch.fill('Test Comp');
@@ -925,6 +930,7 @@ test('client invitation requires verified email and explicit consent and payment
     await admin.getByText('Plátce DPH', { exact: false }).waitFor();
     assert.equal(await admin.locator('input[name=registration]').inputValue(), '00006947');
     assert.equal(await admin.locator('input[name=vat]').inputValue(), 'CZ00006947');
+    assert.equal(await admin.getByLabel('Fakturační země').inputValue(), 'CZ');
     assert.equal(await admin.locator('input[name=company]').inputValue(), 'Test Company');
     assert.equal(await admin.locator('input[name=address]').inputValue(), 'Praha, Česká republika');
     await admin.locator('input[name=email]').fill(email);
@@ -935,8 +941,9 @@ test('client invitation requires verified email and explicit consent and payment
     await fits(admin);
     await admin.locator('[role=dialog] button[type=submit]').click();
     await admin.locator('[role=dialog]').waitFor({ state: 'hidden' });
-    const invitation = (await db.query('select id, monthly_price from client_invitation')).rows[0];
+    const invitation = (await db.query('select id, monthly_price, billing_country from client_invitation')).rows[0];
     assert.equal(invitation.monthly_price, 31920);
+    assert.equal(invitation.billing_country, 'CZ');
     const id = invitation.id;
     const url = origin + '/client-onboarding/' + id;
     assert.ok((await mail()).html.includes(url));
@@ -952,6 +959,7 @@ test('client invitation requires verified email and explicit consent and payment
     await client.getByText('Test Company', { exact: false }).waitFor();
     await client.getByRole('heading', { name: 'Potvrďte nasazení webu' }).waitFor();
     await client.getByText(/319,20\sKč/).waitFor();
+    await client.getByText(/386,23\sKč měsíčně včetně DPH/).waitFor();
     await fits(client);
     const consent = client.locator('[name=terms]');
     assert.equal(await consent.isChecked(), false);

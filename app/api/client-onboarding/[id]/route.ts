@@ -50,7 +50,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   try {
     const billingContext = {
       repo: `${invite.owner}/${invite.repo}`, branch: "main", email: invite.email, admin: false,
-      invitation: { id: invite.id, monthlyPrice: invite.monthlyPrice },
+      invitation: { id: invite.id, monthlyPrice: invite.monthlyPrice, billingCountry: invite.billingCountry },
     };
     if (input.op === "checkout") {
       const quote = await callWebsBot("/api/mobilut/orders/cms", { ...billingContext, op: "status" });
