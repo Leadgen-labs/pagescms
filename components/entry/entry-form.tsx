@@ -1092,7 +1092,9 @@ const EntryForm = ({
   onChangeRegistered,
   article,
   templatePage,
+  pageSeo,
 }: {
+  pageSeo?: React.ReactNode;
   fields: Field[];
   contentObject?: Record<string, unknown>;
   onSubmit: (values: Record<string, unknown>, action?: ArticleAction) => void | Promise<void>;
@@ -1289,10 +1291,11 @@ const EntryForm = ({
   const writingNames = ["title", "description", "body"];
   const seoNames = ["seo_title", "seo_description", "keyword", "og_image",
     ...(templatePage && fields.some(field => field.name === "seoTitle") ? ["seoTitle", "description"] : []),
-    ...(templatePage ? ["seoDescription"] : [])];
+    ...(templatePage ? ["seoDescription", "seoTitulek", "seoPopis"] : [])];
   const seoFields = namedFields(seoNames).filter((field) => !field.hidden);
   const shareImage = seoFields.find(field => field.name === "og_image");
-  const showingSeo = seoFields.length > 0 && editorSection === "seo";
+  const hasSeo = seoFields.length > 0 || Boolean(pageSeo);
+  const showingSeo = hasSeo && editorSection === "seo";
   const metadataNames = ["category", "author"] as const;
   const groupedNames = new Set([...writingNames, ...seoNames, ...metadataNames, "status", "published_at", "visibility", ...sections.flatMap((section) => section.names)]);
   const otherFields = fields.filter((field) => !field.hidden && !groupedNames.has(field.name));
@@ -1384,7 +1387,7 @@ const EntryForm = ({
           <>
             <div className="cms-tabs" role="group" aria-label={t("Zobrazení editoru", "Editor sections")}>
               <button type="button" aria-pressed={!showingSeo} onClick={() => setEditorSection("content")}>{t("Obsah", "Content")}</button>
-              {seoFields.length > 0 && <button type="button" aria-pressed={showingSeo} onClick={() => setEditorSection("seo")}>{t("SEO", "SEO")}</button>}
+              {hasSeo && <button type="button" aria-pressed={showingSeo} onClick={() => setEditorSection("seo")}>{t("SEO", "SEO")}</button>}
             </div>
             <div className="cms-editor-grid" data-page-editor>
               <div className="cms-editor-rail">
@@ -1407,9 +1410,18 @@ const EntryForm = ({
                       field.name === "image_alt" ? { ...field, label: "Alt description" } : field))}</ArticleWritingSurface>
                     : <div className="cms-panel space-y-5 p-4 sm:p-5">{render(fields.filter(field => !seoNames.includes(field.name)))}</div>}
                 </section>
-                {seoFields.length > 0 && <section hidden={!showingSeo} data-editor-section="seo" className="cms-well">
+                {hasSeo && <section hidden={!showingSeo} data-editor-section="seo" className="cms-well">
                   <h2 className="cms-section-label cms-editor-label">{t("SEO a sdílení", "SEO and sharing")}</h2>
-                  <div className="cms-panel space-y-5 p-4">{render(seoFields)}{shareImage && <SharePreview field={shareImage} />}</div>
+                  <div className="cms-panel space-y-5 p-4">
+                    {pageSeo}
+                    {pageSeo && seoFields.some(field => field.name !== "og_image" && field.name !== "keyword")
+                      ? <details className="cms-editor-disclosure">
+                          <summary>{t("Výchozí texty stránky", "Page defaults")}</summary>
+                          {render(seoFields.filter(field => !["og_image", "keyword"].includes(field.name)))}
+                        </details> : null}
+                    {render(pageSeo ? seoFields.filter(field => ["og_image", "keyword"].includes(field.name)) : seoFields)}
+                    {shareImage && <SharePreview field={shareImage} />}
+                  </div>
                 </section>}
               </div>
               {templatePage.url && <div className="cms-editor-details cms-well" data-editor-metadata><aside className="cms-panel space-y-1">

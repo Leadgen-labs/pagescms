@@ -33,7 +33,9 @@ export function staticPageUrl(navigation: SiteNavigation | undefined, file: stri
   const source = match[2];
   const mapped = repo === "webs-obsah-do5minut" && locale === "cs" && Object.hasOwn(legacyStaticRoutes, source)
     ? legacyStaticRoutes[source] : source;
-  const page = mapped.replace(/(?:^|\/)index$/, "");
+  const routeSource = repo === "webs-obsah-do5minut" && locale === "cs"
+    ? mapped.replace(/^migrace\//, "") : mapped;
+  const page = routeSource.replace(/(?:^|\/)index$/, "");
   const prefix = locale === navigation.defaultLocale ? "" : `/${locale}`;
   const path = `${prefix}/${page ? `${page}/` : ""}`;
   return navigation.routes.some(route => route === path || route + "/" === path) ? new URL(path, site).href : null;

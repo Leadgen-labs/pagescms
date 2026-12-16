@@ -47,6 +47,7 @@ import { RepoActionButtons } from "@/components/repo/repo-action-buttons";
 import { Button } from "@/components/ui/button";
 import { ButtonGroup } from "@/components/ui/button-group";
 import { Switch } from "@/components/ui/switch";
+import { PageSeoFields, usePageSeo } from "@/components/webs/page-seo";
 import { useUnsavedNavigation } from "@/components/unsaved-navigation";
 import {
   InputGroup,
@@ -183,7 +184,10 @@ function StandardEntry({
   const isPublishedArticle = savedArticleStatus === "published" && !isPrivateEntry;
   const futurePublication = scheduledDate > pragueDateTime();
   const isScheduledArticle = isPublishedArticle && futurePublication;
-  const articleDirty = isFormDirty || hasRegisteredChanges;
+  const seoPath = websiteUrl(templateUrl)?.pathname;
+  const seo = usePageSeo(Boolean(templateLocale && seoPath));
+  const hasPageSeo = seo.available && seoPath && (!seo.values || seo.values.some(row => row.path === seoPath));
+  const articleDirty = isFormDirty || hasRegisteredChanges || seo.dirty;
   const { pending: leavingEditor, confirmation: leaveConfirmation } = useUnsavedNavigation(articleDirty && (isArticle || Boolean(templateLocale)));
   const revision = isArticle && entry?.path === path ? entry?.revision : undefined;
   const articleApiUrl = isArticle ? `/api${projectPath}/webs-article` : null;
@@ -395,6 +399,12 @@ function StandardEntry({
     const submitStartChangeVersion = changeVersionRef.current;
 
     const savePromise = (async (): Promise<ApiSuccess<FileSaveData>> => {
+        if (seo.dirty) {
+          if (!await seo.save()) throw new Error(t("SEO se nepodařilo uložit.", "Could not save page SEO."));
+          if (!isFormDirty && !hasRegisteredChanges) {
+            return { status: "success", message: t("SEO uloženo.", "Page SEO saved."), data: {} };
+          }
+        }
         if (isArticle && (typeof contentObject.title !== "string" || !contentObject.title.trim())) {
           throw new Error(t("Doplňte nadpis článku.", "Enter a title for the article."));
         }
@@ -817,8 +827,7 @@ function StandardEntry({
               (
                 Boolean(path) &&
                 !(
-                  isFormDirty
-                  || hasRegisteredChanges
+                  articleDirty
                   || (
                     showFilenameField
                     && filenameFieldMode === "enabled"
@@ -857,7 +866,7 @@ function StandardEntry({
             </ButtonGroup>
           )}
         </>
-  ) : null, [canDelete, canRename, filenameChanged, filenameFieldMode, filenameValue, handleDelete, handleRename, hasRegisteredChanges, headerActionsNode, historyData, isBusy, isFilenameUnlocked, isFormDirty, isLoading, name, path, schemaType, sha, showFilenameField, showHeaderActions, ui]);
+  ) : null, [canDelete, canRename, filenameChanged, filenameFieldMode, filenameValue, handleDelete, handleRename, articleDirty, headerActionsNode, historyData, isBusy, isFilenameUnlocked, isFormDirty, isLoading, name, path, schemaType, sha, showFilenameField, showHeaderActions, ui]);
 
   const headerNode = useMemo(() => templateLocale ? (
     <ContentEntryHeader backHref={backHref} title={title || displayTitle}>
@@ -1053,6 +1062,9 @@ function StandardEntry({
   if (isLoading) return loadingSkeleton;
 
   const editorForm = <EntryForm
+        pageSeo={hasPageSeo ? <fieldset disabled={isSaving} className="min-w-0 space-y-4">
+          <PageSeoFields state={seo} path={seoPath} />
+        </fieldset> : undefined}
         templatePage={templateLocale ? { locale: templateLocale, url: templateUrl } : undefined}
         fields={entryFields}
         contentObject={entryContentObject}

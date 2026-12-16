@@ -1,58 +1,22 @@
 "use client";
 
 import { useState, type ReactNode } from "react";
-import useSWR from "swr";
+import { useSettingFile } from "./use-setting-file";
+import { PageSeoFields, usePageSeo } from "./page-seo";
 import { Settings2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
-import { useConfig } from "@/contexts/config-context";
 import { useLanguage } from "@/contexts/language-context";
-import { requireApiSuccess } from "@/lib/api-client";
-import { getSchemaByName } from "@/lib/schema";
 import { useUnsavedNavigation } from "@/components/unsaved-navigation";
 
 type Settings = Record<string, unknown>;
-type Snapshot = { sha: string; contentObject: Settings };
-
 function useSettingGroup(name: string) {
-  const { config } = useConfig();
-  const { t } = useLanguage();
-  const schema = getSchemaByName(config?.object, name);
-  const base = config && schema?.type === "file" && schema.format === "json" && !schema.list
-    ? `/api/${config.owner}/${config.repo}/${encodeURIComponent(config.branch)}` : null;
-  const endpoint = base ? `${base}/entries/${encodeURIComponent(schema.path)}?name=${encodeURIComponent(name)}` : null;
-  const { data: snapshot, error, mutate } = useSWR(endpoint, async (url: string) => {
-    const response = await fetch(url);
-    return (await requireApiSuccess<{ status: "success"; data: Snapshot }>(response, t("Nastavení se nepodařilo načíst.", "Could not load settings."))).data;
-  }, { revalidateOnFocus: false, revalidateOnReconnect: false });
-  const [draft, setDraft] = useState<{ sha: string; values: Settings } | null>(null);
-  const [problem, setProblem] = useState("");
+  const state = useSettingFile<Settings>(name, false);
   return {
-    available: Boolean(base), snapshot, error, problem, dirty: Boolean(draft), reload: () => void mutate(),
-    values: draft?.values ?? snapshot?.contentObject ?? {},
-    change(key: string, value: unknown) {
-      if (!snapshot) return;
-      setProblem("");
-      setDraft(old => ({ sha: old?.sha ?? snapshot.sha, values: { ...(old?.values ?? snapshot.contentObject), [key]: value } }));
-    },
-    async save() {
-      if (!draft || !base) return false;
-      setProblem("");
-      try {
-        const response = await fetch(`${base}/files/${encodeURIComponent(schema.path)}`, {
-          method: "POST", headers: { "content-type": "application/json" },
-          body: JSON.stringify({ type: "content", name, sha: draft.sha, content: draft.values, onConflict: "error" }),
-        });
-        const result = await requireApiSuccess<{ status: "success"; data: { sha?: string } }>(response, t("Nastavení se nepodařilo uložit.", "Could not save settings."));
-        await mutate({ sha: result.data.sha ?? draft.sha, contentObject: draft.values }, { revalidate: false });
-        setDraft(null);
-        return true;
-      } catch (error) {
-        setProblem(error instanceof Error ? error.message : String(error));
-        return false;
-      }
-    },
+    ...state,
+    values: state.values ?? {},
+    change: (key: string, value: unknown) => state.update(values => ({ ...values, [key]: value })),
   };
 }
 
@@ -88,7 +52,9 @@ export function WebsiteSettings() {
   const brand = useSettingGroup("nastaveni-web");
   const [busy, setBusy] = useState(false);
   const [saved, setSaved] = useState("");
-  const dirty = firm.dirty || brand.dirty;
+  const seo = usePageSeo();
+  const seoTitle = t("Titulky a popisy stránek", "Page titles and descriptions");
+  const dirty = firm.dirty || brand.dirty || seo.dirty;
   const { confirmation } = useUnsavedNavigation(dirty);
   const firmTitle = t("Údaje o firmě", "Company details");
   const brandTitle = t("Výchozí titulky", "Default page titles");
@@ -105,12 +71,13 @@ export function WebsiteSettings() {
       const completed = [];
       if (firm.dirty && await firm.save()) completed.push(firmTitle);
       if (brand.dirty && await brand.save()) completed.push(brandTitle);
+      if (seo.dirty && await seo.save()) completed.push(seoTitle);
       if (completed.length) setSaved(completed.join(", "));
     } finally { setBusy(false); }
   }}>
     <div className="cms-title-row">
       <h1 className="cms-page-heading"><Settings2 aria-hidden />{t("Nastavení webu", "Website settings")}</h1>
-      {(firm.available || brand.available) && <Button type="submit" disabled={!dirty || busy}>{busy ? t("Ukládá se…", "Saving…") : t("Uložit změny", "Save changes")}</Button>}
+      {(firm.available || brand.available || seo.available) && <Button type="submit" disabled={!dirty || busy}>{busy ? t("Ukládá se…", "Saving…") : t("Uložit změny", "Save changes")}</Button>}
     </div>
     {saved && <p role="status" className="text-sm text-muted-foreground">{t(`Uloženo · ${saved}`, `Saved · ${saved}`)}</p>}
     <fieldset disabled={busy} onChange={() => setSaved("")} className="min-w-0 space-y-4">
@@ -148,6 +115,10 @@ export function WebsiteSettings() {
         </div>
       </>}
     </SettingGroup>
+    {seo.available && <div className="cms-well" id="seo"><section className="cms-panel space-y-4 p-4 sm:p-5">
+      <h2 className="text-base font-semibold">{seoTitle}</h2>
+      <PageSeoFields state={seo} selectPage />
+    </section></div>}
     </fieldset>
     {confirmation}
   </form>;

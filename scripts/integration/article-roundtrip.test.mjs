@@ -546,6 +546,13 @@ test('real CMS renders the Statamic interface across desktop and mobile', { time
           }
           const websiteStyle = screen.getByRole('button', { name: 'Ve vzhledu webu', exact: true });
           if (name === 'template') {
+            if (!legacy) {
+              await screen.getByRole('button', { name: 'SEO', exact: true }).click();
+              const title = screen.getByLabel('Titulek v Googlu', { exact: true });
+              await title.waitFor();
+              assert.equal(await title.inputValue(), 'Contact');
+              await screen.getByRole('button', { name: 'Obsah', exact: true }).click();
+            }
             await screen.getByLabel('Text pod nadpisem').waitFor();
             assert.equal(await screen.getByLabel('Text pod nadpisem').inputValue(), 'Šablonový text');
             await websiteStyle.waitFor();
@@ -594,6 +601,9 @@ test('real CMS renders the Statamic interface across desktop and mobile', { time
           }
         }
         if (name === 'settings') {
+          assert.equal(await screen.locator('a[href$="/file/nastaveni-stranky"]').count(), 0);
+          await screen.locator('#seo select').selectOption('/kontakt/');
+          assert.equal(await screen.getByLabel('Titulek v Googlu', { exact: true }).inputValue(), 'Contact');
           await screen.getByRole('textbox', { name: 'Telefon', exact: true }).waitFor();
           if (width === 1440) {
             await screen.getByRole('textbox', { name: 'Telefon', exact: true }).fill('+420 222 222 222');

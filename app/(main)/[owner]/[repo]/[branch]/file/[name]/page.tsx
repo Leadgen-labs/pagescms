@@ -1,5 +1,7 @@
 "use client";
 
+import { redirect } from "next/navigation";
+import { publicProjectPath } from "@/lib/project-url";
 import { use, useMemo } from "react";
 import { useConfig } from "@/contexts/config-context";
 import { Entry } from "@/components/entry/entry";
@@ -27,6 +29,9 @@ export default function Page({
   
   const schema = useMemo(() => getSchemaByName(config?.object, decodeURIComponent(resolvedParams.name)), [config, resolvedParams.name]);
   if (!schema) throw new Error(`Schema not found for ${decodeURIComponent(resolvedParams.name)}.`);
+  if (config.repo.startsWith("webs-obsah-") && schema.name === "nastaveni-stranky" && schema.list && schema.format === "json") {
+    redirect(publicProjectPath(`/${config.owner}/${config.repo}/${encodeURIComponent(config.branch)}/nastaveni-webu`) + "#seo");
+  }
   const templateLocale = config.repo.toLowerCase().startsWith("webs-obsah-") && config.branch === "main" && schema.type === "file"
     ? templatePageLocale(schema.name)
     : undefined;

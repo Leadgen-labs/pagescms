@@ -63,7 +63,13 @@ const redirects = { name:'presmerovani', label:'Přesměrování', type:'file', 
   fields:Object.entries({id:'string',from:'string',to:'string',status:'number',enabled:'boolean',mode:'string',query:'string',ignoreCase:'boolean',ignoreTrailing:'boolean'}).map(([name,type])=>({name,type})) };
 const firm = {name:'nastaveni-firma',label:'Údaje o firmě',type:'file',path:'nastaveni/firma.json', format:'json',fields:[{name:'phone',type:'string'}]};
 const brand = {name:'nastaveni-web',label:'Výchozí titulky',type:'file',path:'nastaveni/web.json', format:'json',fields:[{name:'suffix',type:'string'},{name:'brand',type:'boolean'}]};
-const settings = { name: 'nastaveni', label: 'Nastavení', type: 'group', items: [reusableBlocks, articleBanners, pilotNavigation, redirects, firm, brand] };
+const pageSeo = { name: 'nastaveni-stranky', label: 'Titulky a popisy stránek', type: 'file', path: 'nastaveni/stranky.json',
+  format: 'json', list: true, fields: [
+    { name: 'path', type: 'string', readonly: true },
+    { name: 'title', type: 'seo-title' },
+    { name: 'description', type: 'seo-description', options: { preview: { title: 'title', path_field: 'path', url: fixtureSite.url } } },
+  ] };
+const settings = { name: 'nastaveni', label: 'Nastavení', type: 'group', items: [reusableBlocks, articleBanners, pilotNavigation, redirects, firm, brand, pageSeo] };
 const legacyConfig = YAML.parse(readFileSync(new URL('./fixtures/kesek-legacy.pages.yml', import.meta.url), 'utf8'));
 const templateGroup = legacyConfig.content.find(item => item.name === 'stranky');
 const config = YAML.stringify({ settings: { cache: false, content: { merge: true } }, content: [...schemas, page, emptyPageCollection, category, templateGroup, settings],
@@ -98,6 +104,7 @@ const seed = {
   ]),
   [redirects.path]: JSON.stringify([{id:'old',from:'/puvodni/',to:'/kontakt/',status:301,enabled:true,mode:'http',query:'ignore',ignoreCase:false,ignoreTrailing:false}]),
   [firm.path]: JSON.stringify({phone:'+420 111 111 111'}),
+  [pageSeo.path]: JSON.stringify([{ path: '/', title: 'Home', description: '' }, { path: '/kontakt/', title: 'Contact', description: 'Reach us' }]),
   [brand.path]: JSON.stringify({suffix:'| Kavárna',brand:true}),
   'kategorie/cs/kava.md': frontmatter({ title: 'Káva' }, ''),
 };

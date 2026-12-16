@@ -42,7 +42,8 @@ test('static page links use deployed website paths and skip shared content and m
 
 test('do5minut legacy source aliases only resolve if the site exposes the real route', () => {
   const site = { url: 'https://do5minut.cz', defaultLocale: 'cs',
-    routes: ['/informace-o-cookies/', '/odeslani-zadosti', '/home-sections/'] };
+    routes: ['/ilona-mala/', '/informace-o-cookies/', '/odeslani-zadosti', '/home-sections/'] };
+  assert.equal(staticPageUrl(site, 'stranky/cs/migrace/ilona-mala.json', 'webs-obsah-do5minut'), 'https://do5minut.cz/ilona-mala/');
   assert.equal(staticPageUrl(site, 'stranky/cs/informace-o-cookies-puvodni.json', 'webs-obsah-do5minut'), 'https://do5minut.cz/informace-o-cookies/');
   assert.equal(staticPageUrl(site, 'stranky/cs/odeslani-zadosti-puvodni.json', 'webs-obsah-do5minut'), 'https://do5minut.cz/odeslani-zadosti/');
   assert.equal(staticPageUrl(site, 'stranky/cs/home-sections.json', 'webs-obsah-do5minut'), null);

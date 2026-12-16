@@ -701,8 +701,6 @@ export function RepoSidebar({ editorial = false }: {
     ?? configuredSettings.find(node => node.name === "bannery-clanku");
   const websiteTools: NavItem[] = [
     ...adminItems.filter(item => item.key === "admin-collaborators"),
-    ...(configuredSettings.some(node => node.name === "nastaveni-stranky")
-      ? [{ key: "nastaveni-stranky", label: t("Titulky a popisy stránek", "Page titles and descriptions"), href: `${projectBase}/file/nastaveni-stranky`, icon: <FileText className="size-4" /> }] : []),
     {key:"stav-webu",label:t("Stav webu","Website status"),href:`${projectBase}/stav-webu`,icon:<LayoutDashboard className="size-4" />},
     ...(configuredSettings.some(node => node.name === "navigace-webu")
       ? [{key:"navigace-webu",label:t("Navigace","Navigation"),href:`${projectBase}/file/navigace-webu`,icon:<ListVideo className="size-4" />}] : []),
@@ -710,7 +708,7 @@ export function RepoSidebar({ editorial = false }: {
       ? [{key:"presmerovani",label:t("Přesměrování","Redirects"),href:`${projectBase}/file/presmerovani`,icon:<ArrowUpRight className="size-4" />}] : []),
     {key:"transfer",label:ui("Export a import"),href:`${projectBase}/transfer`,icon:<ArrowDownUp className="size-4" />,
       active:[ "kontrola-importu", "kontrola-presmerovani" ].some(name=>pathname.startsWith(`${projectBase}/collection/${name}`))},
-    ...(configuredSettings.some(node => ["nastaveni-web","nastaveni-firma"].includes(node.name))
+    ...(configuredSettings.some(node => ["nastaveni-web","nastaveni-firma","nastaveni-stranky"].includes(node.name))
       ? [{key:"nastaveni-webu",label:t("Nastavení webu","Website settings"),href:`${projectBase}/nastaveni-webu`,icon:<Settings className="size-4" />}] : []),
   ];
   const inlineMedia = editorial && mediaNavigation.length === 1 && mediaNavigation[0].type === "media";
