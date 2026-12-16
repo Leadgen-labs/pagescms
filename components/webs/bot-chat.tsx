@@ -4,7 +4,7 @@ import { ErrorText } from "@/components/error-text";
 import { UiText } from "@/components/ui-text";
 import { useLanguage } from "@/contexts/language-context";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { BarChart3, Check, ExternalLink, Loader2, MessageCircle, Paperclip, Plus, Send, Trash2 } from "lucide-react";
+import { BarChart3, Check, MousePointerClick, ExternalLink, Loader2, MessageCircle, Paperclip, Plus, Send, Trash2 } from "lucide-react";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
@@ -33,6 +33,7 @@ type Item =
 type OpenRequest = { id: string; kind: string; state_label: string; channel: string; preview_url?: string; annotation_url?: string; annotation_path?: string };
 type Thread = { id: string; thread_id: string; state: string; title: string | null; updated_at?: string };
 type ChatResponse = {
+  annotations?: {id:string; title:string; description:string; path:string|null}[];
   threads?: Thread[];
   usage?: { runs: number; estimatedUsd: number } | null;
   history?: Item[];
@@ -87,6 +88,9 @@ export function BotChat({ inline = false }: { inline?: boolean }) {
   const drafts = useRef(new Map<string, {text: string; image?: ChatImage}>());
   const [image, setImage] = useState<ChatImage>();
   const [readingImage, setReadingImage] = useState(false);
+  const composer = useRef<HTMLTextAreaElement>(null);
+  const [seen,setSeen] = useState<Record<string,string>>({});
+  const [feedback,setFeedback] = useState<NonNullable<ChatResponse["annotations"]>>([]);
   const fileInput = useRef<HTMLInputElement>(null);
 
   async function attach(file?: File) {
@@ -142,6 +146,7 @@ export function BotChat({ inline = false }: { inline?: boolean }) {
       if (data.history) {
         setSecure(true);
         setActive(data.active);
+        setFeedback(data.annotations ?? []);
         setThreads(data.threads ?? []);
         setUsage(data.usage);
         setTemplates(data.templates ?? []);
@@ -186,14 +191,31 @@ export function BotChat({ inline = false }: { inline?: boolean }) {
     if (open) listRef.current?.scrollTo({ top: listRef.current.scrollHeight });
   }, [items, open]);
 
+  function focusMessage() {
+    composer.current?.focus({preventScroll:true});
+  }
+  useEffect(() => {
+    if (open && !annotations) focusMessage();
+  }, [open, annotations, thread]);
+
   function selectThread(next: string) {
+    focusMessage();
+    const card = threads.find(item=>item.thread_id===next);
+    if(card) {
+      const version = card.state + card.updated_at;
+      setSeen(previous=>({...previous,[card.id]:version}));
+      try { localStorage.setItem(storageKey+":seen:"+card.id,version); } catch {}
+    }
     if (sending || readingImage || next === threadRef.current) return;
-    drafts.current.set(threadRef.current, {text,image});
+    if(text.trim() || image) drafts.current.set(threadRef.current, {text,image});
+    else drafts.current.delete(threadRef.current);
     threadRef.current = next;
     setThread(next);
     setText(drafts.current.get(next)?.text ?? "");
     setImage(drafts.current.get(next)?.image);
     setItems([]);
+    setFeedback([]);
+    setRequests([]);
     setUsage(undefined);
     setActive(undefined);
     setNote(undefined);
@@ -249,7 +271,26 @@ export function BotChat({ inline = false }: { inline?: boolean }) {
   }, []);
 
   if (!enabledRepo || (!available && !open)) return null;
-  const currentThread = threads.find(item => item.thread_id === thread);
+  const cards = [...threads];
+  for(const [id,draft] of [...drafts.current, [thread,{text,image}] as const]) {
+    if (!cards.some(item=>item.thread_id===id) && (id===thread ? text.trim() || image : draft.text.trim() || draft.image)) {
+      cards.unshift({id,thread_id:id,state:"draft",title:(id===thread ? text : draft.text).trim() || t("Obrázek","Image")});
+    }
+  }
+  function cardStatus(chat:Thread) {
+    const draft = chat.thread_id===thread ? {text,image} : drafts.current.get(chat.thread_id);
+    const writing = Boolean(draft?.text.trim() || draft?.image);
+    const running = ["running","deploying"].includes(chat.state);
+    const done = ["done","closed"].includes(chat.state);
+    const ready = chat.state==="preview";
+    let read: string | undefined = seen[chat.id];
+    try { read ??= localStorage.getItem(storageKey+":seen:"+chat.id) ?? undefined; } catch {}
+    const fresh = (ready || done) && read!==chat.state+chat.updated_at;
+    return {writing,running,done,ready,fresh,rank:running ? 2 : fresh ? 0 : 1};
+  }
+  const sorted = cards.map(chat=>({chat,...cardStatus(chat)})).sort((a,b)=>a.rank-b.rank);
+  const review = requests.find(r=>r.id===threads.find(item=>item.thread_id===thread)?.id);
+  const reviewUrl = annotationReviewUrl(review?.annotation_url);
   const usageLabel = usage && new Intl.NumberFormat(t("cs-CZ","en-US"), { style: "currency", currency: "USD", minimumFractionDigits: 2, maximumFractionDigits: 4 }).format(usage.estimatedUsd);
   const annotatableRequests = requests.flatMap(request => {
     const url = websiteUrl(request.annotation_url);
@@ -273,7 +314,7 @@ export function BotChat({ inline = false }: { inline?: boolean }) {
         {unread > 0 && <span className="ml-1 rounded-full bg-background px-1.5 text-xs font-semibold text-foreground">{unread}</span>}
       </Button>
       <Sheet open={open} onOpenChange={setOpen}>
-        <SheetContent side="right" className={cn("flex w-full flex-col gap-0 overflow-hidden p-0", annotations ? "sm:max-w-lg" : "sm:inset-y-4 sm:right-4 sm:h-auto sm:w-[calc(100%_-_2rem)] sm:max-w-none sm:rounded-xl sm:border lg:w-[max(50vw,36rem)]")}>
+        <SheetContent onOpenAutoFocus={event=>{if(composer.current){event.preventDefault();focusMessage();}}} side="right" className={cn("flex w-full flex-col gap-0 overflow-hidden p-0", annotations ? "sm:max-w-lg" : "sm:inset-y-4 sm:right-4 sm:h-auto sm:w-[calc(100%_-_2rem)] sm:max-w-none sm:rounded-xl sm:border lg:w-[max(50vw,36rem)]")}>
           {annotations ? <>
             <SheetHeader className="border-b p-4">
               <SheetTitle>{t("Anotace k náhledům", "Preview annotations")}</SheetTitle>
@@ -289,14 +330,16 @@ export function BotChat({ inline = false }: { inline?: boolean }) {
                 <p className="text-sm text-muted-foreground">{t("Načítají se náhledy…", "Loading previews…")}</p>
               ) : !annotationRequests.length && (
                 <div className="space-y-2">
+                  {threads.filter(chat=>chat.state==="preview" && chat.thread_id!==thread).map(chat=><Button className="w-full justify-start truncate" variant="outline" key={chat.id} onClick={()=>{selectThread(chat.thread_id);}}>{chat.title || t("Náhled","Preview")}</Button>)}
                   <p className="text-sm text-muted-foreground">{canApprove === false
                     ? t("Náhledy s anotacemi jsou dostupné schvalovatelům webu.", "Website approvers can access previews with annotations.")
-                    : t("Web nemá otevřený schvalovací náhled.", "The website has no open approval preview.")}</p>
+                    : t("Vyberte připravený náhled. Pokud ještě žádný nemáte, nejdřív zadejte úpravu v chatu.", "Choose a preview. If none are available, first request a change in chat.")}</p>
                   {available && <Button type="button" variant="outline" onClick={() => setAnnotations(false)}>
                     {t("Otevřít chat k webu", "Open website chat")}
                   </Button>}
                 </div>
               ))}
+              {annotationRequests.length>0 && <Button type="button" variant="ghost" onClick={()=>setAnnotations(false)}>{t("Zpět do chatu","Back to chat")}</Button>}
               {annotationRequests.map(request => (
                 <Button key={request.id} asChild variant="outline" className="w-full justify-between">
                   <a href={request.url} target="_blank" rel="noreferrer">
@@ -309,24 +352,28 @@ export function BotChat({ inline = false }: { inline?: boolean }) {
               ))}
             </div>
           </> : <>
-          <SheetHeader className="border-b p-4">
-            <SheetTitle className="truncate pr-8">{currentThread?.title || t("Chat s botem","Website chat")}</SheetTitle>
-            <SheetDescription>
-              {secure ? t("Popište, co chcete změnit. Náhled schválíte před nasazením.","Describe what you want to change. You approve the preview before publishing.") : t("Úpravy vzhledu, nové stránky, dotazy. Napište vše najednou jako zadání, bot připraví náhled ke schválení a pošle ho i e-mailem.", "Design changes, new pages and questions. Describe the request in one message. The bot prepares a preview for approval and emails it to you.")}
-            </SheetDescription>
+          <SheetHeader className="gap-1 border-b px-4 py-3 pr-10">
+            <SheetTitle className="sr-only">{t("Chat s botem","Website chat")}</SheetTitle>
+            <SheetDescription className="text-xs">{t("Popište úpravu nebo zadejte téma článku. Před zveřejněním návrh schválíte.","Describe a change or an article topic. Review the result before publishing.")}</SheetDescription>
+            <a className="mt-1 flex items-center gap-3 rounded-lg bg-primary/30 px-3 py-2 text-sm hover:bg-primary/50" href={reviewUrl ?? "#annotations"} target={reviewUrl ? "_blank" : undefined} rel="noreferrer" onClick={event=>{
+              if (!reviewUrl) {event.preventDefault();setAnnotationPath(undefined);setAnnotationReview(undefined);setAnnotations(true);}
+            }}>
+              <MousePointerClick aria-hidden className="size-5 shrink-0"/>
+              <span><strong>{t("Anotace na webu","Annotate website")}</strong><span className="block text-xs">{t("V náhledu označte přesné místo a přidejte komentář se snímkem obrazovky.","Mark the exact spot in the preview and add a comment with a screenshot.")}</span></span>
+              <ExternalLink aria-hidden className="ml-auto size-4 shrink-0" />
+            </a>
           </SheetHeader>
 
-          <div className="flex min-h-0 flex-1 flex-col lg:flex-row">
+          <div className="flex min-h-0 flex-1 flex-col overflow-y-auto lg:flex-row">
           {secure && <aside aria-label={t("Konverzace","Conversations")} className="shrink-0 border-b bg-muted/40 p-3 lg:flex lg:w-44 lg:flex-col lg:border-b-0 lg:border-r 2xl:w-52">
             <Button type="button" variant="outline" className="w-full justify-start" disabled={sending} onClick={() => selectThread(crypto.randomUUID())}><Plus aria-hidden />{t("Nový chat","New chat")}</Button>
-            <ul className="mt-3 flex max-h-28 gap-2 overflow-auto lg:block lg:max-h-none lg:space-y-2">
-              {threads.map(chat => {
+            <ul className="mt-3 flex max-h-28 gap-2 overflow-auto lg:min-h-0 lg:max-h-none lg:flex-1 lg:flex-col">
+              {sorted.map(({chat,writing,running,done,ready,fresh},index) => {
                 const selected = chat.thread_id === thread;
-                const done = ["closed", "done"].includes(chat.state);
-                const ready = chat.state === "preview";
-                const running = chat.state === "running" || chat.state === "deploying";
-                const stateLabel = done ? t("Ukončeno", "Closed") : ready ? t("Náhled ke schválení","Preview to approve") : running ? t("Zpracovává se","Working") : t("Rozpracováno","In progress");
-                return <li key={chat.id} className={cn("flex w-44 shrink-0 items-center rounded-lg border lg:w-full", selected ? "border-ring bg-background" : running ? "border-ring/60 bg-background" : done ? "border-transparent bg-primary text-primary-foreground" : ready ? "border-border bg-[#faf3e6] text-[#3d3021]" : "border-transparent bg-background/70")}>
+                const stateLabel = writing ? t("Rozepsáno","Draft") : running ? t("Zpracovává se","Working") : ready ? t("Ke schválení","Review") : done ? t("Hotovo","Done") : chat.state==="failed" ? t("Chyba","Failed") : t("Čeká na odpověď","Waiting for reply");
+                return <li key={chat.id} className={cn("w-44 shrink-0 lg:w-full",running && !sorted[index-1]?.running && "lg:mt-auto")}>
+                {running && !sorted[index-1]?.running && <div className="mb-1 text-xs font-medium text-muted-foreground">{t("Zpracovává se","Working")}</div>}
+                <div className={cn("flex items-center rounded-lg border",selected ? "border-ring" : "border-transparent",writing ? "bg-[#faf0db] text-[#48361e]" : fresh ? "bg-primary text-primary-foreground" : selected ? "bg-background" : "text-muted-foreground hover:bg-background")}>
                 <button type="button" onClick={() => selectThread(chat.thread_id)} disabled={sending} aria-current={selected ? "true" : undefined} title={chat.title ?? undefined} className="min-w-0 flex-1 rounded-lg px-3 py-2 text-left outline-offset-[-2px] hover:bg-black/5 focus-visible:outline-2 focus-visible:outline-ring">
                   <span className="block truncate text-sm font-medium">{chat.title || t("Konverzace","Conversation")}</span>
                   <span className="mt-1 flex items-center gap-1.5 text-xs">{running && <Loader2 aria-hidden className="size-3 animate-spin" />}{done && <Check aria-hidden className="size-3" />}{stateLabel}</span>
@@ -336,7 +383,7 @@ export function BotChat({ inline = false }: { inline?: boolean }) {
                   setSending(true);
                   try { await call({op:"forget",conversation:chat.id}); } catch (error) { setError((error as Error).message); } finally { setSending(false); }
                 }}><Trash2 aria-hidden /></Button>}
-              </li>;
+                </div></li>;
               })}
             </ul>
           </aside>}
@@ -361,6 +408,10 @@ export function BotChat({ inline = false }: { inline?: boolean }) {
 
           <div ref={listRef} className="min-h-24 flex-1 overflow-y-auto px-4 py-6 sm:px-7" aria-live="polite">
             <div className="mx-auto max-w-[48rem] space-y-5">
+            {feedback.length>0 && <section className="space-y-2 rounded-lg border p-3 text-sm"><h3 className="font-semibold">{t("Anotace k náhledu","Preview annotations")}</h3>
+              {feedback.map(point=><div key={point.id} className="break-words border-t pt-2"><strong>{point.title}</strong> {point.path}<p>{point.description}</p>
+                <Button type="button" size="sm" variant="outline" onClick={()=>{setText(old=>[old,point.title,point.description].filter(Boolean).join("\n").slice(0,8000));focusMessage();}}>{t("Vložit do zadání","Use in message")}</Button></div>)}
+            </section>}
             {items.length === 0 && <p className="text-sm text-muted-foreground"><UiText text={"Zatím žádné zprávy. Napište, co chcete na webu změnit."} /></p>}
             {items.map((item) =>
               item.kind === "client" ? (
@@ -443,6 +494,7 @@ export function BotChat({ inline = false }: { inline?: boolean }) {
               <UiText text={"Zpráva pro bota"} /> </label>
             {image && <div className="flex items-center gap-2 rounded-md border p-2 text-sm"><img src={`data:image/jpeg;base64,${image.data}`} alt="" className="h-10 w-14 rounded object-cover" /><span>{t("Přiložená fotka", "Attached photo")}</span><Button variant="ghost" type="button" size="sm" onClick={()=>setImage(undefined)} disabled={sending}>{t("Odebrat", "Remove")}</Button></div>}
             <Textarea
+              ref={composer}
               id="webs-bot-message"
               value={text}
               onPaste={event=>{
