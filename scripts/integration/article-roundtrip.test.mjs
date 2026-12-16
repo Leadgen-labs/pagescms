@@ -907,6 +907,25 @@ test('client invitation requires verified email and explicit consent and payment
     const users = admin.getByRole('region', {name:'Uživatelé',exact:true});
     const tableBox = await permissions.boundingBox();
     assert.ok(tableBox.x + tableBox.width < (await users.boundingBox()).x);
+    const permissionsCard = permissions.locator('..');
+    const emptyUsers = users.locator('[data-slot="empty"]');
+    await emptyUsers.getByText('Zatím žádní uživatelé', { exact: true }).waitFor();
+    const permissionsBounds = await permissionsCard.boundingBox();
+    const emptyBounds = await emptyUsers.boundingBox();
+    assert.ok(Math.abs(permissionsBounds.y - emptyBounds.y) <= 1);
+    assert.ok(Math.abs(permissionsBounds.height - emptyBounds.height) <= 1);
+    const border = element => {
+      const style = getComputedStyle(element);
+      return [style.borderTop, style.borderTopLeftRadius];
+    };
+    assert.deepEqual(await emptyUsers.evaluate(border), await permissionsCard.evaluate(border));
+    await admin.setViewportSize({ width: 390, height: 860 });
+    const mobilePermissions = await permissionsCard.boundingBox();
+    const mobileEmpty = await emptyUsers.boundingBox();
+    assert.ok(mobileEmpty.y > mobilePermissions.y + mobilePermissions.height);
+    await users.getByRole('button', { name: 'Pozvat uživatele', exact: true }).waitFor();
+    await fits(admin);
+    await admin.setViewportSize({ width: 1280, height: 900 });
     const overview = await browser.newPage({ viewport: { width: 1280, height: 900 } });
     await overview.context().addCookies(await admin.context().cookies());
     await overview.goto(origin + '/quality-fixture');
