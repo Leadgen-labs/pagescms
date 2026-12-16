@@ -1,0 +1,137 @@
+"use client";
+
+import { useState, type ReactNode } from "react";
+import { Button } from "@/components/ui/button";
+import { useLanguage } from "@/contexts/language-context";
+import styles from "./client-launch.module.css";
+
+export type ClientDnsRecords = { type: "NS" | "CNAME"; host: string; values: string[] };
+type DnsComparisonRow = { record: string; before: string; after: string | null; reason: string };
+export type ClientDnsGuide = {
+  registrar: string;
+  steps: string[];
+  adminUrl: string;
+  guideUrl: string;
+  screenshotUrl: string;
+  comparison: DnsComparisonRow[];
+};
+
+export function ClientLaunchDns({ domain, records, instructions, guide, children }: {
+  domain: string | null;
+  records?: ClientDnsRecords | null;
+  instructions: string | null;
+  guide?: ClientDnsGuide;
+  children?: ReactNode;
+}) {
+  const { t } = useLanguage();
+  const [copyStatus, setCopyStatus] = useState("");
+  const cname = records?.type === "CNAME";
+  const labelledRecords = records && (cname
+    ? [{ label: t("Název", "Name"), value: records.host },
+      ...records.values.map(value => ({ label: t("Cíl CNAME", "CNAME target"), value }))]
+    : records.values.map((value, index) => ({ label: `NS ${index + 1}`, value })));
+  const comparison = !cname ? guide?.comparison : undefined;
+  const hasMail = comparison?.some(row => /^MX\s/.test(row.record) && !/^0\s+\.$/.test(row.before));
+  const originalLabel = t("Původní DNS", "Original DNS");
+  const preparedLabel = t("Připraveno v Cloudflare", "Prepared in Cloudflare");
+  const outcomeLabel = t("Co se změní", "Changes");
+  const steps = guide?.steps ?? (cname ? [
+    t("Otevřete nastavení DNS u poskytovatele, který spravuje záznamy této domény.", "Open DNS settings with the provider that manages this domain."),
+    t("Přidejte záznam CNAME s názvem a cílem uvedenými výše. Stávající záznam na stejném názvu nejdřív zkontrolujte.", "Add a CNAME with the name and target above. Check any existing record at the same name first."),
+    t("Uložte změnu.", "Save your changes."),
+  ] : [
+    t("V administraci registrátora otevřete nastavení jmenných serverů pro svou doménu.", "Open nameserver settings for your domain at your registrar."),
+    t("Použijte obě uvedené hodnoty. U domény .cz může registrátor vyžadovat vytvoření NSSETu.", "Use both values above. For a .cz domain, your registrar may require an NSSET."),
+    t("Změnu uložte a potvrďte podle pokynů registrátora.", "Save and confirm the change as instructed by your registrar."),
+  ]);
+  async function copy(value: string) {
+    try {
+      await navigator.clipboard.writeText(value);
+      setCopyStatus(t(`Zkopírováno: ${value}`, `Copied: ${value}`));
+    } catch {
+      setCopyStatus(t("Hodnotu můžete označit a zkopírovat ručně.", "Select the value and copy it manually."));
+    }
+  }
+
+  return <section className="mx-auto grid w-full max-w-[980px] gap-4" aria-labelledby="launch-dns-title">
+    <header>
+      <h2 className="mb-2 text-2xl font-semibold" id="launch-dns-title">{t("Čekáme na DNS", "Waiting for DNS")}</h2>
+      <p className="text-sm text-muted-foreground">
+        {t("Platba je potvrzená.", "Payment is confirmed.")} {domain && <>
+          {t("Zbývá připojit doménu", "Connect the domain")} <strong>{domain}</strong>.
+        </>}
+      </p>
+    </header>
+    <section className="cms-panel space-y-3 p-5" aria-labelledby="launch-dns-records">
+      <h3 id="launch-dns-records" className="text-lg font-semibold">{records
+        ? cname ? t("Přidejte záznam CNAME", "Add a CNAME record") : t("Nastavte jmenné servery", "Set up nameservers")
+        : t("Pokyny k nastavení DNS", "DNS setup instructions")}</h3>
+      {guide && <p className="text-sm">{t("Registrátor domény", "Domain registrar")} · {guide.registrar}</p>}
+      {instructions ? <p className="whitespace-pre-wrap break-words text-sm">{instructions}</p>
+        : !guide && <p className="text-sm text-muted-foreground">{records
+          ? t("Hodnoty jsou připravené. S přepnutím vyčkejte, až tu potvrdíme připravené nasazení.", "The values are ready. Wait for us to confirm the deployment here before changing your DNS.")
+          : domain
+            ? t("Připravujeme DNS záznamy pro tuto doménu. Jakmile budou připravené, zobrazí se tady.", "We’re preparing the DNS records for this domain. They’ll appear here when ready.")
+            : t("U starší objednávky chybí doména. Doplní ji správce Mobilutu.", "This older order is missing a domain. A Mobilut administrator will add it.")}</p>}
+      {labelledRecords && <ul>
+        {labelledRecords.map(({ label, value }) => <li key={label + value} className="flex flex-wrap items-center justify-between gap-2 border-t py-2 text-sm">
+          <span className="min-w-0 break-words">{label} · <code>{value}</code></span>
+          <Button type="button" size="sm" variant="outline" aria-label={t(`Kopírovat ${label}`, `Copy ${label}`)}
+            onClick={() => void copy(value)}>{t("Kopírovat", "Copy")}</Button>
+        </li>)}
+      </ul>}
+      {instructions && !labelledRecords && <Button type="button" size="sm" variant="outline" onClick={() => void copy(instructions)}>
+        {t("Kopírovat pokyny", "Copy instructions")}
+      </Button>}
+      {copyStatus && <p role="status" className="break-words text-sm text-muted-foreground">{copyStatus}</p>}
+    </section>
+    {records && <section className="cms-panel space-y-3 p-5">
+      <h3 className="text-lg font-semibold">{guide ? t(`Postup u ${guide.registrar}`, `Instructions for ${guide.registrar}`)
+        : t("Jak změnu provést", "How to apply the change")}</h3>
+      <ol className="list-decimal space-y-2 pl-5 text-sm">{steps.map(step => <li key={step}>{step}</li>)}</ol>
+      {guide && <div className="flex flex-wrap gap-x-4 gap-y-2 text-sm underline underline-offset-2">
+        <a href={guide.adminUrl} target="_blank" rel="noreferrer">{t("Otevřít administraci registrátora", "Open the registrar dashboard")}</a>
+        <a href={guide.guideUrl} target="_blank" rel="noreferrer">{t("Oficiální návod", "Official guide")}</a>
+        <a href={guide.screenshotUrl} target="_blank" rel="noreferrer">{t("Snímek administrace", "Dashboard screenshot")}</a>
+      </div>}
+    </section>}
+    {Boolean(comparison?.length) && <section className="cms-panel space-y-3 p-5">
+      <h3 id="launch-dns-comparison" className="text-lg font-semibold">{t("Původní a připravené DNS záznamy", "Original and prepared DNS records")}</h3>
+      <p className="text-sm text-muted-foreground">{t(
+        "Porovnání ukazuje, které záznamy se zachovají, které se nahradí a které se nepřevádějí.",
+        "The comparison shows which records stay, which are replaced and which won’t be moved.",
+      )}</p>
+      <table className={styles.dnsComparison} aria-labelledby="launch-dns-comparison">
+        <thead><tr>{[t("Typ", "Type"), originalLabel, preparedLabel, outcomeLabel].map(label => <th key={label} scope="col">{label}</th>)}</tr></thead>
+        <tbody>{comparison?.map(row => <tr key={row.record}>
+          <th scope="row">{row.record}</th>
+          <td data-heading={originalLabel}><code>{row.before}</code></td>
+          <td data-heading={preparedLabel}><code>{row.after ?? t("Nevytváří se", "Not created")}</code></td>
+          <td data-heading={outcomeLabel}>
+            <strong>{row.after === null ? t("Nepřevádí se", "Not carried over")
+              : row.before === row.after ? t("Zachováno", "Preserved") : t("Nahrazeno", "Replaced")}</strong>
+            <p className="text-muted-foreground">{row.reason}</p>
+          </td>
+        </tr>)}</tbody>
+      </table>
+    </section>}
+    {hasMail && <section className="cms-panel space-y-3 p-5">
+      <h3 className="text-lg font-semibold">{t("Na doméně máte nastavenou poštu", "Email is configured for this domain")}</h3>
+      <p className="text-sm">{t(
+        "Při spuštění webu zůstane pošta u stávajícího poskytovatele. Pokud původní hosting využíváte už jen kvůli poště, můžete po přesunu schránek hosting zrušit a ušetřit. S přesunem rádi pomůžeme.",
+        "Your email stays with its current provider when the website launches. If you only use your old hosting for email, you can cancel it after moving your mailboxes. We can help with the move.",
+      )}</p>
+      <a className="text-sm underline underline-offset-2" href="https://emailprofi.cz/" target="_blank" rel="noreferrer">
+        {t("Zjistit více o Seznam Email Profi", "Learn about Seznam Email Profi")}
+      </a>
+    </section>}
+    <section className="cms-panel space-y-3 p-5">
+      <h3 className="text-lg font-semibold">{t("Ověření nastavení", "Verify setup")}</h3>
+      <p className="text-sm text-muted-foreground">{t(
+        "DNS průběžně kontrolujeme. Až ověříme správné nastavení a dostupnost webu přes HTTPS, zobrazíme tady výsledek.",
+        "We check DNS regularly. The result will appear here once DNS and HTTPS have been verified.",
+      )}</p>
+      {children}
+    </section>
+  </section>;
+}

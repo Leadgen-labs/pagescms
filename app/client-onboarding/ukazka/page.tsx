@@ -19,7 +19,7 @@ export default async function Page({ searchParams }: {
   const session = await auth.api.getSession({ headers: await headers() });
   if (!session) {
     const destination = "/client-onboarding/ukazka?demo=1" +
-      (krok === "tarif" || krok === "overeni" ? "&krok=" + krok : "");
+      (krok === "tarif" || krok === "overeni" || krok === "dns" ? "&krok=" + krok : "");
     redirect("/sign-in?redirect=" + encodeURIComponent(destination));
   }
   if (!session.user.emailVerified || !hasAdminAccess(session.user)) notFound();
@@ -32,6 +32,6 @@ export default async function Page({ searchParams }: {
   }))).replaceAll('target="_blank"', 'target="_top"');
   return <LanguageProvider initialLanguage="cs">
     <OnboardingDemo site={site} email={email} invitation={invitation}
-      initialStep={krok === "tarif" ? "tariff" : krok === "overeni" ? "verifyEmail" : "prepare"} />
+      initialStep={krok === "tarif" ? "tariff" : krok === "overeni" ? "verifyEmail" : krok === "dns" ? "dns" : "prepare"} />
   </LanguageProvider>;
 }

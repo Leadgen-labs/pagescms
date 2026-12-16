@@ -1,5 +1,9 @@
 .plans { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
-.plan, .selected { min-width: 0; padding: 15px; border: 1px solid var(--border); border-radius: 16px; background: var(--card); }
+.plan, .selected { position: relative; min-width: 0; padding: 15px; border: 1px solid var(--border); border-radius: 16px; background: var(--card); }
+.planChoice { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; font-weight: 600; }
+.planChoice:has(input:enabled)::after { content: ""; position: absolute; inset: 0; border-radius: inherit; cursor: pointer; }
+.plan:has(input:focus-visible), .selected:has(input:focus-visible) { outline: 2px solid var(--ring); outline-offset: 3px; }
+.planAction { position: relative; z-index: 1; }
 .plan h2, .selected h2 { font-size: 15px; font-weight: 700; }
 .selected { border-color: #0b6b40; background: #e5f1e4; color: #14251b; }
 :global(.dark) .selected { background: #192b21; color: #f3fcf4; border-color: #55a675; }
@@ -19,3 +23,16 @@
 .summaryGrid li { min-width: 0; padding: 14px; border: 1px solid var(--border); border-radius: 10px; background: var(--card); font-size: 15px; line-height: 1.55; }
 .summaryGrid h3 { margin-bottom: 4px; font-size: 16px; font-weight: 700; }
 @media (max-width: 760px) { .plans, .summaryGrid { grid-template-columns: minmax(0, 1fr); } }
+.dnsComparison { width: 100%; table-layout: fixed; border-collapse: collapse; font-size: 14px; }
+.dnsComparison :is(th, td) { padding: 10px 6px; border-bottom: 1px solid var(--border); text-align: left; vertical-align: top; overflow-wrap: anywhere; }
+.dnsComparison th:first-child { width: 15%; }
+.dnsComparison th:last-child { width: 28%; }
+@media (max-width: 640px) {
+  .dnsComparison, .dnsComparison tbody { display: block; }
+  .dnsComparison thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .dnsComparison tr { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); padding: 8px 0; gap: 8px 12px; border-bottom: 1px solid var(--border); }
+  .dnsComparison :is(th, td) { display: block; width: auto; padding: 0; border: 0; }
+  .dnsComparison th:first-child { width: auto; }
+  .dnsComparison :is(th, td:last-child) { grid-column: 1 / -1; }
+  .dnsComparison td::before { display: block; content: attr(data-heading); color: var(--muted-foreground); }
+}

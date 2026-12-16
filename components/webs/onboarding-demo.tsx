@@ -6,6 +6,7 @@ import { CmsChrome } from "@/components/cms-chrome";
 import { OtpVerificationForm } from "@/components/otp-verification-form";
 import { Button } from "@/components/ui/button";
 import type { LaunchTier } from "@/components/webs/client-launch";
+import { ClientLaunchDns, type ClientDnsGuide } from "@/components/webs/client-launch-dns";
 import { MobilutLaunch, type Launch } from "@/components/webs/mobilut-launch";
 import { OnboardingWebsitePreview } from "@/components/webs/onboarding-website-preview";
 import { SiteOverviewHeader } from "@/components/webs/site-overview-header";
@@ -13,7 +14,7 @@ import { SiteOverviewHeader } from "@/components/webs/site-overview-header";
 type Step = "prepare" | "invitation" | "verifyEmail" | "tariff"
   | "verifyPayment" | "dns" | "live" | "renewal";
 
-const domain = "chata-roudny.example";
+const domain = "chata-roudny.example.cz";
 const planNames: Record<LaunchTier, string> = {
   self: "Samostatné úpravy",
   portfolio: "Portfolio",
@@ -29,9 +30,23 @@ const launch: Launch = {
   canSetPrice: false, canCheckout: true, canManage: false, taxExclusive: true,
   test: false, adminPilot: false, domain, dns: null, deadline: null, trialUntil: null,
 };
-const paidLaunch: Launch = {
-  ...launch, canCheckout: false,
-  dnsSetup: { type: "NS", host: domain, values: ["ns1.example.net", "ns2.example.net"] },
+const dnsGuide: ClientDnsGuide = {
+  registrar: "VEDOS / WEDOS",
+  adminUrl: "https://client.wedos.com/",
+  guideUrl: "https://kb.vedos.cz/domeny/dns-servery/",
+  screenshotUrl: "https://kb.vedos.cz/wp-content/uploads/2025/03/Dom-NSSET-obr2N2-6923815.png",
+  steps: [
+    "Otevřete Domény, vyberte svou doménu a zvolte Změna DNS serverů.",
+    "Pro doménu .cz vytvořte a nastavte nový NSSET s oběma servery. Pokud vám správce předal existující identifikátor NSSETu, můžete použít ten.",
+    "Odešlete změnu.",
+  ],
+  comparison: [
+    { record: "CNAME www", before: "puvodni-web.example.net", after: "novy-web.example.net", reason: "Směrování na nový web." },
+    { record: "AAAA @", before: "2001:db8::10", after: null, reason: "Adresa patřila původnímu webhostingu." },
+    { record: "CNAME obchod", before: "eshop.example.net", after: "eshop.example.net", reason: "Subdoména e-shopu zůstává u původní služby." },
+    { record: "MX @", before: "10 mx.example.net", after: "10 mx.example.net", reason: "Příjem pošty zůstává u současného poskytovatele." },
+    { record: "TXT @", before: "v=spf1 include:_spf.example.net ~all", after: "v=spf1 include:_spf.example.net ~all", reason: "Stávající pravidla pro odesílání pošty." },
+  ],
 };
 const currency = new Intl.NumberFormat("cs-CZ", { style: "currency", currency: "CZK" });
 const ignoreCheckout = () => {};
@@ -101,7 +116,7 @@ export function OnboardingDemo({ site, email, invitation, initialStep }: {
           {otp.length === 6 && otp !== "123456" && <p role="alert" className="text-sm text-destructive">Použijte ukázkový kód 123456.</p>}
         </section>}
         {step === "tariff" && <>
-          <OnboardingWebsitePreview href="/images/onboarding-demo/full-preview.webp">
+          <OnboardingWebsitePreview href="https://site-chata-roudny.crimson-bonus-69e4.workers.dev/">
             {/* eslint-disable-next-line @next/next/no-img-element -- Approved prototype screenshot. */}
             <img className="block h-auto w-full" width={1200} height={536}
               src="/images/onboarding-demo/hero.webp" alt={`Úvodní sekce webu ${site}`} />
@@ -113,15 +128,16 @@ export function OnboardingDemo({ site, email, invitation, initialStep }: {
         </>}
         {step === "verifyPayment" && <MobilutLaunch base="" invitationId="ukazka" termsAccepted initialPaymentReturn
           simulation={{ launch: { ...launch, state: "checkout" }, onCheckout: ignoreCheckout }} />}
-        {isStatus && <>
+        {step === "dns" && <ClientLaunchDns domain={domain}
+          records={{ type: "NS", host: domain, values: ["ns1.example.net", "ns2.example.net"] }}
+          instructions={null} guide={dnsGuide}>
+          <Button onClick={() => setStep("live")}>Nasimulovat ověření DNS a HTTPS</Button>
+        </ClientLaunchDns>}
+        {(step === "live" || step === "renewal") && <>
           <MobilutLaunch base="" statusOnly simulation={{
-            launch: { ...paidLaunch, state: step === "dns" ? "dns" : "active" }, onCheckout: ignoreCheckout,
+            launch: { ...launch, canCheckout: false, state: "active" }, onCheckout: ignoreCheckout,
           }} />
           <section className="cms-panel mt-4 space-y-3 p-5">
-            {step === "dns" && <>
-              <p className="text-sm">Ukázkové předplatné je aktivní. První faktura je označená jako zaplacená a administrace je odemčená.</p>
-              <Button onClick={() => setStep("live")}>Nasimulovat ověření DNS a HTTPS</Button>
-            </>}
             {step === "live" && <Button onClick={() => setStep("renewal")}>Přejít na příští měsíc</Button>}
             {step === "renewal" && <>
               <h2 className="text-lg font-semibold">Měsíční obnovení</h2>

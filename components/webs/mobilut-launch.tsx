@@ -4,6 +4,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import { LoaderCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ClientLaunchOffers, type LaunchOffer, type LaunchTier } from "@/components/webs/client-launch";
+import { ClientLaunchDns, type ClientDnsRecords } from "@/components/webs/client-launch-dns";
 import { PortfolioMembers } from "@/components/webs/portfolio-members";
 import { Input } from "@/components/ui/input";
 import { useLanguage } from "@/contexts/language-context";
@@ -23,7 +24,7 @@ export type Launch = {
   adminPilot?: boolean;
   domain: string | null;
   dns: string | null;
-  dnsSetup?: { type: "NS" | "CNAME"; host: string; values: string[] } | null;
+  dnsSetup?: ClientDnsRecords | null;
   deadline: string | null;
   trialUntil: string | null;
 };
@@ -224,23 +225,12 @@ export function MobilutLaunch({ base, invitationId, termsAccepted = false, initi
       {launch?.canManagePortfolio && <PortfolioMembers endpoint={endpoint} />}
     </section>;
   }
-  if (statusOnly && launchInProgress) return <section className="cms-panel space-y-4 p-5 sm:p-6" aria-labelledby="launch-dns-title">
-    <div>
-      <h2 id="launch-dns-title" className="text-lg font-semibold">{t("Nastavení DNS", "DNS setup")}</h2>
-      <p className="text-sm text-muted-foreground">{t("Platba potvrzena", "Payment confirmed")}{launch.domain && <> · <strong>{launch.domain}</strong></>}</p>
-    </div>
-    {launch.dns ? <p className="whitespace-pre-wrap break-words text-sm">{launch.dns}</p>
-      : launch.dnsSetup ? <div className="space-y-2 text-sm">
-        <p>{t("Připravené hodnoty pro doménu. S přepnutím vyčkejte, až tu potvrdíme připravené nasazení.", "The DNS values are ready. Wait for us to confirm the deployment here before changing your DNS.")}</p>
-        <dl className="rounded-md border p-3">
-          <dt className="font-medium">{launch.dnsSetup.type} · {launch.dnsSetup.host}</dt>
-          {launch.dnsSetup.values.map(value => <dd className="break-all" key={value}><code>{value}</code></dd>)}
-        </dl>
-      </div>
-      : <p role="status" className="text-sm">{launch.domain
-        ? t("Připravujeme DNS záznamy pro tuto doménu. Jakmile budou připravené, zobrazí se tady.", "We’re preparing the DNS records for this domain. They’ll appear here when ready.")
-        : t("U starší objednávky chybí doména. Doplní ji správce Mobilutu.", "This older order is missing a domain. A Mobilut administrator will add it.")}</p>}
-  </section>;
+  if (statusOnly && launchInProgress) return <ClientLaunchDns domain={launch.domain} records={launch.dnsSetup} instructions={launch.dns}>
+    <Button variant="outline" type="button" disabled={busy} onClick={() => void submit({ op: "status" })}>
+      {t("Obnovit stav", "Refresh status")}
+    </Button>
+    {error && <p role="alert" className="text-sm text-destructive">{errorMessage}</p>}
+  </ClientLaunchDns>;
   if (statusOnly && (!launch || !["past_due", "paused", "suspending", "ended"].includes(launch.state))) return null;
   if (invitationId && unavailable) return <section className="cms-panel space-y-2 p-5" role="status">
     <h2 className="text-lg font-semibold">{t("Připravujeme spuštění webu", "Preparing your website launch")}</h2>

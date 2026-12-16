@@ -44,7 +44,7 @@ export function ClientLaunchOffers({ offers, available, tier, onTierChange, chil
         const offer = offers.find(value => value.tier === card.tier);
         const selected = tier === card.tier;
         return <section key={card.tier} className={selected ? styles.selected : styles.plan}>
-          <label className="flex items-start justify-between gap-2 font-semibold">
+          <label className={styles.planChoice}>
             {card.title}
             <input type="radio" name="launch-tier" value={card.tier} checked={selected} disabled={!offer || !available}
               onChange={() => onTierChange(card.tier)} className="mt-1 size-4 shrink-0" />
@@ -55,7 +55,7 @@ export function ClientLaunchOffers({ offers, available, tier, onTierChange, chil
           </p>}
           <PlanFeatures items={card.items} />
           {!offer && !selected && <p className={styles.availability}>{t("Není součástí této pozvánky", "Not included in this invitation")}</p>}
-          {selected && children}
+          {selected && <div className={styles.planAction}>{children}</div>}
         </section>;
       })}
     </fieldset>
