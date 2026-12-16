@@ -5,7 +5,7 @@ import { UiText } from "@/components/ui-text";
 import { useLanguage } from "@/contexts/language-context";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Popover, PopoverTrigger, PopoverContent } from "@/components/ui/popover";
-import { BarChart3, Check, MousePointerClick, ExternalLink, Loader2, MessageCircle, Paperclip, Plus, ArrowUp, Square, Ellipsis, Trash2 } from "lucide-react";
+import { BarChart3, Check, CircleCheck, MousePointerClick, ExternalLink, Loader2, MessageCircle, Paperclip, Plus, ArrowUp, Square, Ellipsis, Trash2 } from "lucide-react";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
@@ -31,6 +31,46 @@ type Item =
   | { kind: "client"; key: string; text: string; at: string }
   | ({ kind: "bot"; key: string; used?: boolean } & BotMessage)
   | { kind: "note"; key: string; text: string; at: string };
+function PreviewDecision({ item, onAction, onFeedback }: {
+  item: Extract<Item, { kind: "bot" }>;
+  onAction: (action: ChatAction) => void;
+  onFeedback: () => void;
+}) {
+  const { t } = useLanguage();
+  const summary = item.text.replace(/\n\n(?:Pokud je vše v pořádku, klikněte na Nasadit\. Připomínky napište sem\.|If everything looks right, click Deploy\. Send feedback here\.)\s*$/, "").trim();
+  const standard = /^Úprava stránky je připraven[áa] ke kontrole\.?$/.test(summary);
+  const control = "min-h-10 h-auto max-w-full whitespace-normal rounded-lg px-3 py-2 shadow-none max-sm:min-h-11";
+  return (
+    <section aria-label={t("Kontrola úpravy","Review change")} className="min-w-0 text-sm">
+      <h3 className="flex items-center gap-2 text-base font-semibold leading-6">
+        <CircleCheck aria-hidden className="size-[1.125rem] shrink-0 text-emerald-700 dark:text-emerald-400" />
+        {t("Úprava je připravená ke kontrole","Ready for review")}
+      </h3>
+      {!standard && summary && <p className="mt-1 whitespace-pre-wrap break-words leading-relaxed">{summary}</p>}
+      {item.image && <img src={item.image.url} alt={item.image.alt} className="mt-3 max-h-64 max-w-full rounded-lg object-contain" loading="lazy" />}
+      <p className="mt-1 leading-6 text-muted-foreground">
+        {t("Chcete něco jinak? ", "Want changes? ")}
+        <button type="button" className="rounded-sm underline decoration-current/40 underline-offset-4 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring" onClick={onFeedback}>{t("Napište připomínku","Send feedback")}</button>.
+      </p>
+      <div className="mt-3 flex flex-wrap items-center gap-2">
+        {item.link && <a href={item.link.url} target="_blank" rel="noopener noreferrer"
+          className={cn(buttonVariants({ variant: "outline", size: "sm" }), control)}>
+          {t("Náhled","Preview")} <ExternalLink aria-hidden className="size-3.5" />
+        </a>}
+        {item.actions?.map(action => (
+          <Button key={action.action} type="button" size="sm"
+            variant={action.action === "deploy" ? "default" : "ghost"}
+            className={cn(control, action.action === "reject" && "px-2 text-muted-foreground hover:bg-destructive/5 hover:text-destructive focus-visible:text-destructive")}
+            disabled={item.used} onClick={() => onAction(action)}>
+            {action.action === "deploy" && <Check aria-hidden className="size-4" />}
+            {action.label}
+          </Button>
+        ))}
+      </div>
+    </section>
+  );
+}
+
 type OpenRequest = { id: string; kind: string; state_label: string; channel: string; preview_url?: string; annotation_url?: string; annotation_path?: string };
 type Thread = { id: string; thread_id: string; state: string; title: string | null; updated_at?: string };
 type ChatResponse = {
@@ -570,6 +610,9 @@ export function BotChat({ inline = false }: { inline?: boolean }) {
                 <p key={item.key} className="text-center text-xs text-muted-foreground">
                   {item.text}
                 </p>
+              ) : secure && item.link && item.actions?.length === 2 &&
+                item.actions.some(a => a.action === "deploy") && item.actions.some(a => a.action === "reject") ? (
+                <PreviewDecision key={item.key} item={item} onAction={action => void press(item, action)} onFeedback={focusMessage} />
               ) : (
                 <div key={item.key} className="space-y-2 break-words text-sm leading-relaxed">
                   <div className="whitespace-pre-wrap">{item.text}</div>
