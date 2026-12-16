@@ -15,6 +15,7 @@ type Launch = {
   canManage: boolean;
   canSetDomain?: boolean;
   domainAfterPayment?: boolean;
+  taxExclusive?: boolean;
   test: boolean;
   adminPilot?: boolean;
   domain: string | null;
@@ -237,7 +238,9 @@ export function MobilutLaunch({ base, invitationId, termsAccepted = false, initi
         {launch.state === "paid" && <p className="text-sm text-muted-foreground">{t("Připravujeme spuštění webu.", "We’re preparing your website for launch.")}</p>}
         <p className="text-sm text-muted-foreground">
           {launch.canCheckout || launch.canSetPrice
-            ? t(`${launch.amount} Kč měsíčně · První platbu uhradíte při objednání.`, `CZK ${launch.amount} per month · First payment at checkout.`)
+            ? launch.taxExclusive
+              ? t(`${launch.amount} Kč měsíčně bez DPH · První platbu uhradíte při objednání.`, `CZK ${launch.amount} per month excluding VAT · First payment at checkout.`)
+              : t(`${launch.amount} Kč měsíčně · První platbu uhradíte při objednání.`, `CZK ${launch.amount} per month · First payment at checkout.`)
             : launch.domain}
         </p>
         {launch.test && <p className="text-sm text-muted-foreground">{launch.adminPilot
