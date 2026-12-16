@@ -34,7 +34,7 @@ export default async function Page({ params, searchParams }: {
   const site = overview?.status === 200 ? overview.data.site : null;
   const title = typeof site?.name === "string" && site.name.trim() ? site.name : invite.site;
   const preview = websiteUrl(site?.links?.preview) ?? websiteUrl(site?.links?.site);
-  const section = paymentReturn ? (en ? "Website status" : "Stav webu") : (en ? "Website launch" : "Spuštění webu");
+  const section = en ? "Website launch" : "Spuštění webu";
   return <LanguageProvider initialLanguage={en ? "en" : "cs"}>
     <div lang={en ? "en" : "cs"} className="min-h-screen">
       <CmsChrome context={<span className="truncate">{title}</span>} section={section} />
@@ -54,6 +54,13 @@ export default async function Page({ params, searchParams }: {
             </p>
             <div className="cms-overview-grid items-start">
               <div className={invite.acceptedAt ? "cms-overview-wide" : undefined}>
+                {invite.acceptedAt && invite.domain && <section className="cms-panel mb-4 space-y-2 p-5" aria-labelledby="invitation-dns-title">
+                  <h2 id="invitation-dns-title" className="text-lg font-semibold">{en ? "DNS setup" : "Nastavení DNS"}</h2>
+                  <p className="break-all text-sm font-medium">{invite.domain}</p>
+                  <p className="text-sm text-muted-foreground">{en
+                    ? "After payment, the website admin will show the DNS records and when to apply them."
+                    : "Po platbě uvidíte v administraci konkrétní DNS záznamy a kdy je nastavit."}</p>
+                </section>}
                 <MobilutLaunch base={base} invitationId={id} termsAccepted={Boolean(invite.acceptedAt)} />
               </div>
               {!invite.acceptedAt && <div className="cms-well">
@@ -62,9 +69,11 @@ export default async function Page({ params, searchParams }: {
                   <address className="space-y-1 break-words text-sm not-italic">
                     <p className="font-medium">{invite.company}</p>
                     <p>{invite.address}</p>
+                    {invite.billingCountry && <p>{new Intl.DisplayNames([invite.language], { type: "region" }).of(invite.billingCountry)}</p>}
                     <p>{en ? "Company ID" : "IČO"} {invite.registration}{invite.vat && <> · {en ? "VAT ID" : "DIČ"} {invite.vat}</>}</p>
                     <p>{invite.email}</p>
                   </address>
+                  {invite.domain && <p className="text-sm">{en ? "Website domain" : "Doména webu"} <strong>{invite.domain}</strong></p>}
                   <label className="flex items-start gap-3 border-t pt-4 text-sm">
                     <input type="checkbox" className="mt-0.5 size-4 shrink-0 accent-primary" name="terms" value={version} required />
                     <span>{en ? "I agree to the " : "Souhlasím s "}

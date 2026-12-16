@@ -1,4 +1,5 @@
 import type { SiteAlert, SiteOverviewData } from "@/components/webs/site-checklist";
+import type { WebsiteVisits } from "@/lib/tracker";
 
 export type WebsiteFilter = "all" | "attention" | "live" | "draft";
 export type AlertGroup = { slug: string; name: string; level: "error" | "warning"; alerts: SiteAlert[] };
@@ -30,12 +31,21 @@ export function dashboardSummary(sites: SiteOverviewData[], alerts: SiteAlert[])
 
 const searchable = (value: string) => value.normalize("NFD").replace(/\p{Diacritic}/gu,"").toLocaleLowerCase();
 
-export function filterDashboardSites(sites: SiteOverviewData[], alerts: SiteAlert[], query: string, filter: WebsiteFilter, language: "cs" | "en") {
+export function filterDashboardSites(sites: SiteOverviewData[], alerts: SiteAlert[], query: string, filter: WebsiteFilter, language: "cs" | "en", visits: WebsiteVisits = {}) {
   const attention = new Set(alerts.map(alert => alert.slug));
   const errors = new Set(alerts.filter(alert => alert.level === "error").map(alert => alert.slug));
   const search = searchable(query.trim());
   return sites.filter(site =>
     (!search || searchable([site.name,site.domain ?? "",site.slug].join(" ")).includes(search)) &&
     (filter === "all" || (filter === "attention" ? attention.has(site.slug) : site.status === filter)),
-  ).sort((a,b) => Number(errors.has(b.slug)) - Number(errors.has(a.slug)) || Number(attention.has(b.slug)) - Number(attention.has(a.slug)) || a.name.localeCompare(b.name,language));
+  ).sort((a, b) => {
+    if (filter === "attention") {
+      return Number(errors.has(b.slug)) - Number(errors.has(a.slug)) || a.name.localeCompare(b.name, language);
+    }
+
+    return (visits[b.slug]?.count ?? 0) - (visits[a.slug]?.count ?? 0) ||
+      (visits[b.slug]?.lastOpened ?? 0) - (visits[a.slug]?.lastOpened ?? 0) ||
+      b.leads.last30 - a.leads.last30 ||
+      a.name.localeCompare(b.name, language);
+  });
 }

@@ -2,7 +2,7 @@
 
 import { UiText } from "@/components/ui-text";
 import { useUi } from "@/components/use-ui";
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useLanguage } from "@/contexts/language-context";
@@ -17,7 +17,9 @@ import {
 import { useConfig } from "@/contexts/config-context";
 import { useRepo } from "@/contexts/repo-context";
 import { projectName } from "@/lib/project-name";
-import { trackVisit } from "@/lib/tracker";
+import { trackVisit, trackWebsiteVisit } from "@/lib/tracker";
+import { useUser } from "@/contexts/user-context";
+import { CONTENT_REPO_PREFIX, isContentRepoName, isContentRepoOwner } from "@/lib/webs/content-repositories";
 import {
   RepoHeaderProvider,
   useRepoHeaderState,
@@ -80,6 +82,9 @@ export function RepoLayout({ children }: { children: React.ReactNode }) {
   const { t } = useLanguage();
   const { config, role } = useConfig();
   const { owner, repo } = useRepo();
+  const { user } = useUser();
+  const adminId = user?.isAdmin ? user.id : null;
+  const visitedWebsite = useRef<string | null>(null);
   const pathname = internalProjectPath(usePathname());
   const contentWorkspace = config?.repo.toLowerCase().startsWith("webs-obsah-") === true
     && config.branch === "main";
@@ -118,6 +123,15 @@ export function RepoLayout({ children }: { children: React.ReactNode }) {
       trackVisit(owner, repo, config.branch, projectName(repo, config.object));
     }
   }, [config, owner, repo]);
+
+  useEffect(() => {
+    if (!adminId || !config?.sha || restricted || !isContentRepoOwner(owner) || !isContentRepoName(repo)) return;
+    const slug = repo.toLowerCase().slice(CONTENT_REPO_PREFIX.length);
+    const visit = `${adminId}/${slug}`;
+    if (visitedWebsite.current === visit) return;
+    visitedWebsite.current = visit;
+    trackWebsiteVisit(adminId, slug);
+  }, [adminId, config?.sha, owner, repo, restricted]);
 
   return (
     <SidebarProvider className="cms-project" data-editorial={editorial || undefined} style={{ "--sidebar-width": "12rem" } as React.CSSProperties}>

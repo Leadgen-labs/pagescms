@@ -1,11 +1,12 @@
 "use client";
 
-import { useMemo, useState, useTransition, type ReactNode } from "react";
+import { useEffect, useMemo, useState, useTransition, type ReactNode } from "react";
 import { EnquiryCount } from "./enquiry-count";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Activity, ArrowRight, ArrowUpRight, Check, ChevronDown, CircleAlert, CircleCheck, Clock3, Globe2, RefreshCw, Search, Settings2, ShieldCheck, X } from "lucide-react";
 import { useLanguage } from "@/contexts/language-context";
+import { useUser } from "@/contexts/user-context";
 import { useUi } from "@/components/use-ui";
 import { ErrorText } from "@/components/error-text";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -14,6 +15,7 @@ import { cn } from "@/lib/utils";
 import { publicProjectPath } from "@/lib/project-url";
 import { useWebsites } from "@/hooks/use-websites";
 import { websiteHref } from "@/lib/websites";
+import { getWebsiteVisits, type WebsiteVisits } from "@/lib/tracker";
 import { CONTENT_REPO_OWNERS, CONTENT_REPO_PREFIX } from "@/lib/webs/content-repositories";
 import { dashboardSummary, filterDashboardSites, groupWebsiteAlerts, type WebsiteFilter } from "@/lib/webs/dashboard";
 import { formatDate, SiteChecklist, type SiteAlert, type SiteOverviewData } from "./site-checklist";
@@ -29,6 +31,8 @@ function StatCard({ label, value, note }: {label:string;value:ReactNode;note:Rea
 export function SuperadminDashboard({ sites, alerts, checkedForSeconds, error }: {sites:SiteOverviewData[];alerts:SiteAlert[];checkedForSeconds:number;error:string}) {
   const ui = useUi();
   const { language, t } = useLanguage();
+  const { user } = useUser();
+  const userId = user?.id;
   const router = useRouter();
   const { data } = useWebsites();
   const websitePath = (slug: string) => {
@@ -43,9 +47,20 @@ export function SuperadminDashboard({ sites, alerts, checkedForSeconds, error }:
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState<WebsiteFilter>("all");
   const [expanded, setExpanded] = useState<string | null>(null);
+  const [visits, setVisits] = useState<WebsiteVisits>({});
+  useEffect(() => {
+    const readVisits = () => setVisits(userId ? getWebsiteVisits(userId) : {});
+    readVisits();
+    window.addEventListener("storage", readVisits);
+    window.addEventListener("pageshow", readVisits);
+    return () => {
+      window.removeEventListener("storage", readVisits);
+      window.removeEventListener("pageshow", readVisits);
+    };
+  }, [userId]);
   const summary = useMemo(() => dashboardSummary(sites,alerts),[sites,alerts]);
   const groups = useMemo(() => groupWebsiteAlerts(alerts),[alerts]);
-  const visible = useMemo(() => filterDashboardSites(sites,alerts,search,filter,language),[sites,alerts,search,filter,language]);
+  const visible = useMemo(() => filterDashboardSites(sites, alerts, search, filter, language, visits), [sites, alerts, search, filter, language, visits]);
   const amount = (value: number | null | undefined) => value == null ? "—" : new Intl.NumberFormat(language === "cs" ? "cs-CZ" : "en-GB",{style:"currency",currency:"USD",currencyDisplay:"code"}).format(value);
   const count = (value: number) => new Intl.NumberFormat(language === "cs" ? "cs-CZ" : "en-GB").format(value);
   const refresh = () => startRefresh(() => router.refresh());
@@ -97,6 +112,9 @@ export function SuperadminDashboard({ sites, alerts, checkedForSeconds, error }:
           <div className="relative w-full min-w-0 max-w-[385px]"><Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground"/><Input value={search} onChange={event=>setSearch(event.target.value)} placeholder={ui("Search name or domain…")} aria-label={ui("Search name or domain…")} className="h-10 pl-9 pr-8"/>{search&&<button type="button" aria-label={ui("Clear search")} onClick={()=>setSearch("")} className="absolute top-1/2 right-2 -translate-y-1/2 rounded p-1 text-muted-foreground hover:text-foreground"><X className="size-3.5"/></button>}</div>
           <Button variant="outline" size="icon" className="size-10 shrink-0 sm:hidden" aria-label={ui("Refresh")} title={ui("Refresh")} onClick={refresh} disabled={refreshing}><RefreshCw aria-hidden className={cn("size-4",refreshing && "animate-spin")}/></Button>
         </div>
+        {filter !== "attention" && visible.length > 1 && <p className="px-1 text-xs text-muted-foreground">
+          {t("Nejčastěji otevírané v tomto prohlížeči, ostatní podle poptávek za 30 dní", "Most opened in this browser, then by enquiries in the last 30 days")}
+        </p>}
         <section className="cms-well" aria-label={ui("Websites")}>
           <div className="cms-table">
           <div data-cms-table-head className="grid grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)] items-center gap-2 px-3 py-2 text-[13px] font-semibold sm:hidden"><span>{ui("Website")}</span><span>{ui("Status")}</span></div>
