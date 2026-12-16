@@ -29,8 +29,13 @@ export function ClientInvitation({ owner, repo }: { owner: string; repo: string 
     setBusy(true);
     setError("");
     try {
-      if (data) await inviteClient(owner, repo, invite?.id ?? null, data);
-      else if (!invite || !await cancelClientInvitation(owner, repo, invite.id)) throw new Error();
+      if (data) {
+        const result = await inviteClient(owner, repo, invite?.id ?? null, data);
+        if (result?.checkoutNotReady) {
+          setError(t("Pro tento web a e-mail klienta zatím není připravená platba. Pozvánka nebyla odeslána.", "Payment is not ready for this website and client email. The invitation was not sent."));
+          return;
+        }
+      } else if (!invite || !await cancelClientInvitation(owner, repo, invite.id)) throw new Error();
       toast.success(data ? t("Pozvánka klientovi byla odeslána.", "Client invitation sent.") : t("Pozvánka zrušena.", "Invitation cancelled."));
       setOpen(false);
     } catch {

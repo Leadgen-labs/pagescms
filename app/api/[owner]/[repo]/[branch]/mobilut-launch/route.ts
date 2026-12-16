@@ -21,6 +21,9 @@ export async function POST(request: Request, context: { params: Promise<{ owner:
     if (raw.length > 2000) throw createHttpError("Požadavek je příliš dlouhý.", 413);
     let input;
     try { input = JSON.parse(raw); } catch { throw createHttpError("Neplatný požadavek.", 400); }
+    if (!["status", "price", "domain", "checkout", "portal"].includes(input?.op)) {
+      throw createHttpError("Neplatný požadavek.", 400);
+    }
     const { status, data } = await callWebsBot("/api/mobilut/orders/cms", {
       op: input?.op,
       domain: input?.domain,

@@ -3,7 +3,7 @@ import { and, eq, isNull, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { clientInvitationTable as invites, collaboratorTable } from "@/db/schema";
 import { hasAppOrigin } from "@/lib/base-url";
-import { clientSession } from "@/lib/client-onboarding";
+import { clientSession, isPaidClientLaunch } from "@/lib/client-onboarding";
 import { collaboratorMatchesInvite } from "@/lib/collaborator-access";
 import { verifyWebsiteInstallation } from "@/lib/project-access";
 import { publicProjectPath } from "@/lib/project-url";
@@ -16,8 +16,6 @@ const requestSchema = z.object({
   domain: z.string().max(253).optional(),
   plan: z.enum(["standard", "recovery"]).optional(),
 });
-
-const paidStates = new Set(["paid", "dns", "active", "past_due", "paused", "suspending", "ended"]);
 
 export async function POST(request: Request, { params }: { params: Promise<{ id: string }> }) {
   if (!hasAppOrigin(request)) return new Response(null, { status: 403 });
@@ -44,10 +42,12 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     const { status, data } = await callWebsBot("/api/mobilut/orders/cms", {
       ...input, repo: `${invite.owner}/${invite.repo}`, branch: "main", email: invite.email, admin: false,
     });
-    if (input.op === "status" && status === 200 && invite.acceptedAt &&
-      data.launch?.test === false && data.launch.adminPilot === false && paidStates.has(data.launch.state)) {
-      const { repoAccess, installation } = await verifyWebsiteInstallation(invite.owner, invite.repo, true);
-      if (repoAccess.repoId !== invite.repoId) throw new Error("Project changed");
+    if (input.op === "status" && status === 200 && invite.acceptedAt && isPaidClientLaunch(data.launch)) {
+      const project = await verifyWebsiteInstallation(invite.owner, invite.repo, true).catch(() => null);
+      if (!project || project.repoAccess.repoId !== invite.repoId) {
+        return Response.json({ launch: data.launch, accessPending: true }, { headers: { "cache-control": "no-store" } });
+      }
+      const { repoAccess, installation } = project;
       const activated = await db.transaction(async tx => {
         const [updated] = await tx.update(invites).set({ activatedAt: new Date() }).where(and(
           eq(invites.id, id), eq(invites.acceptedBy, user.id), isNull(invites.activatedAt),
