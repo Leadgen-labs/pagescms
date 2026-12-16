@@ -139,6 +139,15 @@ export function installProviderFixture({ origin, trace, legacy, pilot }) {
     const method = request.method;
     const path = decodeURIComponent(url.pathname);
     if (process.env.CMS_TEST_CLIENT === '1') {
+      if (url.origin === "https://mobilut.com" && path === "/api/company-suggest") {
+        return Response.json({ companies: [{ ico: "00006947", name: "Test Company", city: "Praha" }] });
+      }
+      if (url.origin === "https://ares.gov.cz" && path === "/ekonomicke-subjekty-v-be/rest/ekonomicke-subjekty/00006947") {
+        return Response.json({ ico: "00006947", obchodniJmeno: "Test Company", dic: "CZ00006947", sidlo: { textovaAdresa: "Praha", nazevStatu: "Česká republika" } });
+      }
+      if (url.origin === "https://adisrws.mfcr.cz") {
+        return new Response('<ns:status statusCode="0"/><ns:statusSubjektu dic="00006947" typSubjektu="PLATCE_DPH"/>');
+      }
       if (url.hostname === 'api.resend.com') {
         const { subject, html } = await request.json();
         log({ type: 'mail', subject, html });

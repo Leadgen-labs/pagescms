@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { useLanguage } from "@/contexts/language-context";
 import { Button } from "@/components/ui/button";
+import { InvitationCompanyFields } from "@/components/invitation-company-fields";
 import { Input } from "@/components/ui/input";
 import { Dialog, DialogTrigger, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from "@/components/ui/dialog";
 import { toast } from "@/components/localized-toast";
@@ -42,14 +43,6 @@ export function ClientInvitation({ owner, repo }: { owner: string; repo: string 
     } finally { setBusy(false); }
   }
 
-  const fields = [
-    ["email", "E-mail klienta", "Client email", 254],
-    ["company", "Název firmy", "Company name", 200],
-    ["registration", "IČO", "Company ID", 40],
-    ["vat", "DIČ (nepovinné)", "VAT ID (optional)", 40],
-    ["address", "Sídlo včetně PSČ a země", "Registered address with postcode and country", 300],
-  ] as const;
-
   return <Dialog open={open} onOpenChange={next => { if (!busy) void change(next); }}>
     <DialogTrigger asChild><Button variant="outline">{t("Pozvat klienta", "Invite client")}</Button></DialogTrigger>
     <DialogContent className="max-h-[90dvh] overflow-y-auto">
@@ -61,9 +54,10 @@ export function ClientInvitation({ owner, repo }: { owner: string; repo: string 
       </DialogHeader>
       {invite === undefined ? !error && t("Načítání…", "Loading…") :
         <form className="grid gap-3" onSubmit={event => { event.preventDefault(); void submit(new FormData(event.currentTarget)); }}>
-          {fields.map(([name, cs, en, max]) => <label key={name} className="grid gap-1 text-sm">{t(cs,en)}
-            <Input required={name !== "vat"} maxLength={max} name={name} type={name === "email" ? "email" : "text"} defaultValue={invite?.[name]} readOnly={!!invite?.acceptedAt} />
-          </label>)}
+          <label className="grid gap-1 text-sm">{t("E-mail klienta", "Client email")}
+            <Input required type="email" name="email" maxLength={254} defaultValue={invite?.email} readOnly={Boolean(invite?.acceptedAt)} />
+          </label>
+          <InvitationCompanyFields initial={invite} readOnly={Boolean(invite?.acceptedAt)} />
           <label className="grid gap-1 text-sm">{t("Jazyk pozvánky", "Invitation language")}
             <select className="h-9 rounded-md border bg-background px-2" name="language" disabled={!!invite?.acceptedAt} defaultValue={invite?.language ?? language}>
               <option value="cs">Čeština</option><option value="en">English</option>
