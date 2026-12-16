@@ -273,7 +273,7 @@ export function BotChat({ inline = false }: { inline?: boolean }) {
         {unread > 0 && <span className="ml-1 rounded-full bg-background px-1.5 text-xs font-semibold text-foreground">{unread}</span>}
       </Button>
       <Sheet open={open} onOpenChange={setOpen}>
-        <SheetContent side="right" className={cn("flex w-full flex-col gap-0 overflow-hidden p-0", annotations ? "sm:max-w-lg" : "sm:inset-y-4 sm:right-4 sm:h-auto sm:w-[calc(100%_-_2rem)] sm:max-w-none sm:rounded-xl sm:border")}>
+        <SheetContent side="right" className={cn("flex w-full flex-col gap-0 overflow-hidden p-0", annotations ? "sm:max-w-lg" : "sm:inset-y-4 sm:right-4 sm:h-auto sm:w-[calc(100%_-_2rem)] sm:max-w-none sm:rounded-xl sm:border lg:w-[max(50vw,36rem)]")}>
           {annotations ? <>
             <SheetHeader className="border-b p-4">
               <SheetTitle>{t("Anotace k náhledům", "Preview annotations")}</SheetTitle>
@@ -316,17 +316,17 @@ export function BotChat({ inline = false }: { inline?: boolean }) {
             </SheetDescription>
           </SheetHeader>
 
-          <div className="flex min-h-0 flex-1 flex-col md:flex-row">
-          {secure && <aside aria-label={t("Konverzace","Conversations")} className="shrink-0 border-b bg-muted/40 p-3 md:flex md:w-64 md:flex-col md:border-b-0 md:border-r xl:w-72">
+          <div className="flex min-h-0 flex-1 flex-col lg:flex-row">
+          {secure && <aside aria-label={t("Konverzace","Conversations")} className="shrink-0 border-b bg-muted/40 p-3 lg:flex lg:w-44 lg:flex-col lg:border-b-0 lg:border-r 2xl:w-52">
             <Button type="button" variant="outline" className="w-full justify-start" disabled={sending} onClick={() => selectThread(crypto.randomUUID())}><Plus aria-hidden />{t("Nový chat","New chat")}</Button>
-            <ul className="mt-3 flex max-h-28 gap-2 overflow-auto md:block md:max-h-none md:space-y-2">
+            <ul className="mt-3 flex max-h-28 gap-2 overflow-auto lg:block lg:max-h-none lg:space-y-2">
               {threads.map(chat => {
                 const selected = chat.thread_id === thread;
                 const done = ["closed", "done"].includes(chat.state);
                 const ready = chat.state === "preview";
                 const running = chat.state === "running" || chat.state === "deploying";
                 const stateLabel = done ? t("Ukončeno", "Closed") : ready ? t("Náhled ke schválení","Preview to approve") : running ? t("Zpracovává se","Working") : t("Rozpracováno","In progress");
-                return <li key={chat.id} className={cn("flex w-44 shrink-0 items-center rounded-lg border md:w-full", selected ? "border-ring bg-background" : running ? "border-ring/60 bg-background" : done ? "border-transparent bg-primary text-primary-foreground" : ready ? "border-border bg-[#faf3e6] text-[#3d3021]" : "border-transparent bg-background/70")}>
+                return <li key={chat.id} className={cn("flex w-44 shrink-0 items-center rounded-lg border lg:w-full", selected ? "border-ring bg-background" : running ? "border-ring/60 bg-background" : done ? "border-transparent bg-primary text-primary-foreground" : ready ? "border-border bg-[#faf3e6] text-[#3d3021]" : "border-transparent bg-background/70")}>
                 <button type="button" onClick={() => selectThread(chat.thread_id)} disabled={sending} aria-current={selected ? "true" : undefined} title={chat.title ?? undefined} className="min-w-0 flex-1 rounded-lg px-3 py-2 text-left outline-offset-[-2px] hover:bg-black/5 focus-visible:outline-2 focus-visible:outline-ring">
                   <span className="block truncate text-sm font-medium">{chat.title || t("Konverzace","Conversation")}</span>
                   <span className="mt-1 flex items-center gap-1.5 text-xs">{running && <Loader2 aria-hidden className="size-3 animate-spin" />}{done && <Check aria-hidden className="size-3" />}{stateLabel}</span>
