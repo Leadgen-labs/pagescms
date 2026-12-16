@@ -1,4 +1,4 @@
-import Link from "next/link";
+import { redirect } from "next/navigation";
 import { Eye, LockKeyhole } from "lucide-react";
 import { CmsChrome } from "@/components/cms-chrome";
 import { SiteOverviewHeader } from "@/components/webs/site-overview-header";
@@ -11,7 +11,10 @@ import { clientSession, TERMS_VERSION } from "@/lib/client-onboarding";
 import { acceptClientInvitation } from "@/lib/actions/client-invitation";
 import { publicProjectPath } from "@/lib/project-url";
 
-export default async function Page({ params }: { params: Promise<{ id: string }> }) {
+export default async function Page({ params, searchParams }: {
+  params: Promise<{ id: string }>;
+  searchParams: Promise<{ payment?: string }>;
+}) {
   const { id } = await params;
   const { invite } = await clientSession(id);
   if (!invite) return <main className="mx-auto max-w-lg p-6">
@@ -20,33 +23,31 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
   </main>;
 
   const base = "/" + invite.owner + "/" + invite.repo + "/main";
+  if (invite.activatedAt) redirect(publicProjectPath(base + "/stav-webu"));
+  const paymentReturn = Boolean(invite.acceptedAt) && (await searchParams).payment === "return";
   const en = invite.language === "en";
   const version = invite.termsVersion ?? TERMS_VERSION;
   const terms = "/terms/" + version + "-" + invite.language + ".html";
-  const overview = invite.activatedAt ? null : await callWebsBot("/cms/overview", {
+  const overview = paymentReturn ? null : await callWebsBot("/cms/overview", {
     op: "site", repo: invite.owner + "/" + invite.repo, email: invite.email, admin: false, repositoryAccess: true,
   }).catch(() => null);
   const site = overview?.status === 200 ? overview.data.site : null;
   const title = typeof site?.name === "string" && site.name.trim() ? site.name : invite.site;
   const preview = websiteUrl(site?.links?.preview) ?? websiteUrl(site?.links?.site);
-  const section = en ? "Website launch" : "Spuštění webu";
-  const continueLabel = en ? "Open the admin" : "Otevřít administraci";
+  const section = paymentReturn ? (en ? "Website status" : "Stav webu") : (en ? "Website launch" : "Spuštění webu");
   return <LanguageProvider initialLanguage={en ? "en" : "cs"}>
     <div lang={en ? "en" : "cs"} className="min-h-screen">
       <CmsChrome context={<span className="truncate">{title}</span>} section={section} />
       <main className="cms-page mx-auto w-full max-w-6xl">
         <section className="cms-site-overview">
-          <SiteOverviewHeader title={title}>
+          <SiteOverviewHeader title={paymentReturn ? section : title}>
             {preview && <Button asChild variant="outline">
               <a href={preview.href} target="_blank" rel="noreferrer">
                 <Eye aria-hidden />{en ? "Open website preview" : "Otevřít náhled webu"}
               </a>
             </Button>}
           </SiteOverviewHeader>
-          {invite.activatedAt ? <div className="cms-panel mt-3 flex flex-wrap items-center justify-between gap-4 p-5">
-            <p>{en ? "You can now manage your website." : "Nyní můžete spravovat web."}</p>
-            <Button asChild><Link href={publicProjectPath(base)}>{continueLabel}</Link></Button>
-          </div> : <>
+          {paymentReturn ? <MobilutLaunch base={base} invitationId={id} termsAccepted initialPaymentReturn /> : <>
             <p className="mb-4 flex items-center gap-2 text-sm text-muted-foreground">
               <LockKeyhole className="size-4 shrink-0" aria-hidden />
               {en ? "The admin unlocks after payment is confirmed." : "Administrace se odemkne po potvrzení platby."}
