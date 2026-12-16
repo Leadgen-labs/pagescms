@@ -27,7 +27,8 @@ export async function POST(
     const raw = await request.text();
     if (raw.length > 840000) throw createHttpError("Příloha je příliš velká.", 413);
     const data = JSON.parse(raw || "null");
-    if (!["archive","restore","prepareArticle","publishArticle","poll", "send", "action", "available", "pages", "settings", "save", "suggest", "forget", "annotate", "screenshot"].includes(data?.op)) throw createHttpError("Neplatná operace.", 400);
+    if (!["archive","restore","prepareArticle","publishArticle","poll", "send", "action", "available", "pages", "settings", "save", "suggest", "forget", "annotate", "screenshot", "credit", "creditStatus"].includes(data?.op)) throw createHttpError("Neplatná operace.", 400);
+    if (["credit", "creditStatus"].includes(data.op) && !user.emailVerified) throw createHttpError("Ověřte svůj e-mail.", 403);
     const permission = data.op === "suggest" || data.op === "available" ? "edit" : "manage";
     const { token } = await getToken(user, params.owner, params.repo, permission);
     if (!token) throw createHttpError("Token not found", 401);

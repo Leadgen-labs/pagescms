@@ -83,7 +83,7 @@ type ChatResponse = {
   screenshots?:string[];
   annotations?: {id:string; title:string; description:string; path:string|null}[];
   threads?: Thread[];
-  month?: {spent:number;reserved:number;limit:number;runMax:number};
+  month?: {spent:number;reserved:number;limit:number;runMax:number;extra:number;included:number;available:number;canBuy:boolean;czkPerUsd:number;capped:boolean};
   sources?: {title:string;url:string}[];
   usage?: { runs: number; estimatedUsd: number } | null;
   history?: Item[];
@@ -499,6 +499,72 @@ export function BotChat({ inline = false }: { inline?: boolean }) {
     setNote(undefined);
     setError(null);
   }
+  const [buying,setBuying] = useState(false);
+  const [amount,setAmount] = useState(250);
+  const [paying,setPaying] = useState(false);
+  const [creditNote,setCreditNote] = useState("");
+  const purchase = useRef("");
+  const low = Boolean(month && month.available < 0.5);
+  const money = (czk:number) => new Intl.NumberFormat(t("cs-CZ","en-GB"), {
+    style:"currency",currency:"CZK",minimumFractionDigits:0,maximumFractionDigits:2,
+  }).format(czk);
+  const cost = (usd:number) => money(usd * (month?.czkPerUsd ?? 25));
+
+  async function buyCredit() {
+    if (paying || !month?.canBuy) return;
+    setPaying(true);
+    setError(null);
+    try {
+      purchase.current ||= crypto.randomUUID();
+      const response = await fetch(apiUrl,{method:"POST",headers:{"content-type":"application/json"},
+        body:JSON.stringify({op:"credit",action:String(amount*100),value:purchase.current})});
+      const result = await response.json();
+      if (!response.ok || !result.data?.url) throw Error(result.message || t("Platbu nelze otevřít.","Unable to open checkout."));
+      const url = new URL(result.data.url);
+      if (url.origin !== "https://checkout.stripe.com") throw Error(t("Neplatná platební adresa.","Invalid payment address."));
+      window.location.assign(url.href);
+    } catch (err) {
+      setError((err as Error).message);
+      setPaying(false);
+    }
+  }
+
+  useEffect(() => {
+    if (!apiUrl) return;
+    const url = new URL(window.location.href);
+    const id = url.searchParams.get("aiCredit");
+    if (!id || (id!=="cancel" && !/^[a-f0-9-]{36}$/.test(id))) return;
+    setOpen(true);
+    const finish = () => {
+      url.searchParams.delete("aiCredit");
+      window.history.replaceState(window.history.state,"",url.href);
+    };
+    if (id==="cancel") {
+      setCreditNote(t("Platbu jste nedokončili. Kredit se nezměnil.","Checkout cancelled. Your credit is unchanged."));
+      finish();
+      return;
+    }
+    let active=true;
+    let timer:ReturnType<typeof setTimeout>;
+    const confirm = async (attempt:number) => {
+      setCreditNote(t("Ověřujeme platbu…","Confirming payment…"));
+      try {
+        const res=await fetch(apiUrl,{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({op:"creditStatus",value:id})});
+        const result=await res.json();
+        if (!active) return;
+        if (res.ok && result.data?.paid) {
+          setCreditNote(t("Připsaný kredit","Credit added")+" · "+money(result.data.amount/100));
+          finish();
+          return;
+        }
+      } catch { /* The webhook can still confirm payment. */ }
+      if (!active) return;
+      if (attempt<5) timer=setTimeout(()=>void confirm(attempt+1),2500);
+      else setCreditNote(t("Čekáme na potvrzení platby. Neplaťte znovu, zkontrolujte zůstatek později.","Payment is pending. Please do not pay again. Check your balance later."));
+    };
+    void confirm(0);
+    return ()=>{active=false;clearTimeout(timer);};
+  },[apiUrl]);
   const running=active?.state==="running";
   const canCancel=active && ["collecting","preview","failed"].includes(active.state);
   async function cancelEdit() {
@@ -603,7 +669,7 @@ export function BotChat({ inline = false }: { inline?: boolean }) {
     setCanvas(true);
   } : undefined;
   const reviewUrl = openPreview ? undefined : annotationReviewUrl(review?.annotation_url);
-  const usageLabel = usage && new Intl.NumberFormat(t("cs-CZ","en-US"), { style: "currency", currency: "USD", minimumFractionDigits: 2, maximumFractionDigits: 4 }).format(usage.estimatedUsd);
+  const usageLabel = usage && cost(usage.estimatedUsd);
   const annotatableRequests = requests.flatMap(request => {
     const url = websiteUrl(request.annotation_url);
     return url ? [{ ...request, url: url.href }] : [];
@@ -822,13 +888,35 @@ export function BotChat({ inline = false }: { inline?: boolean }) {
           {confirmation ? <div className="mx-auto w-full max-w-3xl p-3 text-sm"><p>{t("Zveřejnit článek","Publish article")} „{confirmation.title}“?</p><div className="mt-2 flex flex-wrap items-center gap-2"><a className="underline" target="_blank" rel="noopener noreferrer" href={confirmation.preview}>{t("Náhled","Preview")}</a><Button disabled={sending} onClick={()=>void manage("publishArticle")}>{t("Potvrdit zveřejnění","Confirm publication")}</Button><Button disabled={sending} variant="ghost" onClick={()=>setConfirmation(undefined)}>{t("Zrušit","Cancel")}</Button></div></div> : active?.article && active.state==="done" && !active.published && canApprove && <Button className="mx-auto mb-2" variant="outline" disabled={sending} onClick={()=>void manage("prepareArticle")}>{t("Zveřejnit článek","Publish article")}</Button>}
           {note && <p role="status" className="border-t px-4 py-2 text-sm">{note}</p>}
           {active?.state === "running" && <p role="status" className="mx-auto flex w-[calc(100%_-_2rem)] max-w-[48rem] items-center gap-2 px-1 py-2 text-xs text-muted-foreground"><Loader2 aria-hidden className="size-4 animate-spin" />{active.stage === "planning" ? t("Zjišťuji, čeho se zadání týká","Identifying the requested change") : active.stage === "preview" ? t("Sestavuje se náhled", "Building the preview") : active.stage === "publishing" ? t("Ukládá se zkontrolovaný návrh","Saving the reviewed draft") : active.stage==="research"?t("Hledám podklady k článku","Researching the article"):active.stage==="writing"?t("Píšu koncept článku","Writing the draft"):active.stage==="checking"?t("Kontroluji návrh","Reviewing the draft"):active.stage==="rendering"?t("Vytvářím obrázek","Creating the image"):active.stage === "working" ? t("Připravuji úpravu","Preparing the change") : t("Čeká ve frontě","Waiting in the queue")}</p>}
-          <form
+          {creditNote && <div role="status" className="mx-4 mb-2 flex items-center justify-between gap-2 rounded-xl bg-muted px-3 py-2 text-sm">{creditNote}
+            <Button type="button" variant="ghost" size="sm" onClick={()=>setCreditNote("")}>{t("Zavřít","Close")}</Button>
+          </div>}
+          {buying && month?.canBuy ? <section className="mx-auto mb-4 w-[calc(100%_-_2rem)] max-w-[48rem] shrink-0 space-y-3 overflow-y-auto rounded-2xl border bg-background p-4 max-h-[72dvh]">
+            <div className="flex items-center justify-between"><h3 className="font-semibold">{t("Dobít kredit na AI úpravy","Add AI editing credit")}</h3>
+              <Button type="button" variant="ghost" size="sm" disabled={paying} onClick={()=>{setBuying(false);setError(null);}}>{t("Zpět","Back")}</Button></div>
+            <p className="text-sm text-muted-foreground">{t("Jednorázová platba pro tento web. Kredit se čerpá až po vyčerpání tarifu a převádí se do dalšího měsíce.","One-time payment for this site. Credit is used after your plan allowance and carries over to the next month.")}</p>
+            <fieldset className="grid gap-2 sm:grid-cols-3">
+              <legend className="sr-only">{t("Částka bez DPH","Amount before VAT")}</legend>
+              {[250,500,1000].map(value=><label key={value} className={cn("flex cursor-pointer items-center gap-2 rounded-xl border p-3 text-sm focus-within:ring-2",amount===value && "border-foreground bg-muted")}>
+                <input type="radio" name="credit" checked={amount===value} disabled={paying} onChange={()=>{setAmount(value);purchase.current="";}}/>
+                <span className="font-semibold tabular-nums">{money(value)}</span>
+              </label>)}
+            </fieldset>
+            <p className="text-sm tabular-nums">{money(amount)} + {money(amount*0.21)} {t("DPH (21 %)","VAT (21%)")}</p>
+            {error && <p role="alert" className="text-sm text-destructive"><ErrorText text={String(error)}/></p>}
+            <Button type="button" className="w-full" disabled={paying} onClick={()=>void buyCredit()}>{paying ? t("Otevírám Stripe…","Opening Stripe…") : t("Pokračovat k platbě","Continue to payment")+" · "+money(amount*1.21)}</Button>
+          </section> : <form
             className="mx-auto mb-4 max-h-[45dvh] w-[calc(100%_-_2rem)] max-w-[48rem] shrink-0 space-y-1 overflow-y-auto rounded-2xl border bg-background p-2 shadow-xs focus-within:border-muted-foreground/40 sm:mb-6"
             onSubmit={(e) => {
               e.preventDefault();
-              if(!running) void send();
+              if(!running && !low) void send();
             }}
           >
+            {low && !running && <div role="status" className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-muted p-3 text-sm">
+              <span className="min-w-40 flex-1">{t("Na další úpravu potřebujete alespoň 12,50 Kč. Zbývá","Each edit requires at least CZK 12.50. Available")} {cost(month!.available)}.
+                {!month?.canBuy && t(" Obraťte se na správce fakturace."," Contact the billing owner.")}</span>
+              {month?.canBuy && <Button type="button" onClick={()=>setBuying(true)}>{t("Dobít kredit","Add credit")}</Button>}
+            </div>}
             {error && (
               <p className="text-sm text-destructive" role="alert">
                 <ErrorText text={String(error)}/>
@@ -850,7 +938,7 @@ export function BotChat({ inline = false }: { inline?: boolean }) {
               onKeyDown={(e) => {
                 if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) {
                   e.preventDefault();
-                  if(!running) void send();
+                  if(!running && !low) void send();
                 }
               }}
               placeholder={t("Co chcete na webu upravit?", "What would you like to change?")}
@@ -900,11 +988,15 @@ export function BotChat({ inline = false }: { inline?: boolean }) {
                     <p className="font-medium">{t("Odhad spotřeby","Estimated usage")}</p>
                     {usageLabel && <p>{t("Tento chat","This chat")} · {usageLabel}</p>}
                     {month && <>
-                      <p>{t("Web tento měsíc","Site this month")} · {month.spent.toFixed(2)} / {month.limit} USD</p>
-                      <p>{t("Rezervováno","Reserved")} · {month.reserved.toFixed(2)} USD</p>
-                      <p>{t("Limit jednoho běhu","Per-run limit")} · {month.runMax} USD</p>
+                      <p>{t("Web tento měsíc","Site this month")} · {cost(month.spent)}</p>
+                      <p>{t("Zbývá v tarifu","Plan remaining")} · {cost(month.included)} / {cost(month.limit)}</p>
+                      <p>{t("Dokoupený kredit","Extra credit")} · {cost(month.extra)}</p>
+                      <p>{t("Rezervováno","Reserved")} · {cost(month.reserved)}</p>
+                      <p>{t("Limit jedné úpravy","Per-edit limit")} · {cost(month.runMax)}</p>
+                      <p className="font-semibold">{t("K dispozici","Available")} · {cost(month.available)}</p>
+                      {month.canBuy && <Button className="w-full" type="button" onClick={()=>setBuying(true)}>{t("Dobít kredit","Add credit")}</Button>}
                     </>}
-                    <p className="text-xs text-muted-foreground">{t("Částka se samostatně neúčtuje.","Not billed separately.")}</p>
+                    <p className="text-xs text-muted-foreground">{t("Částky bez DPH. Kredit se nedobíjí automaticky.","Amounts exclude VAT. No automatic top-ups.")}</p>
                   </PopoverContent>
                 </Popover>}
               </div>
@@ -913,12 +1005,12 @@ export function BotChat({ inline = false }: { inline?: boolean }) {
                   {sending ? <Loader2 className="animate-spin" /> : <Square aria-hidden className="size-3 fill-current" />}
                 </Button>
               ) : (
-                <Button key="send" type="submit" size="icon-sm" className="rounded-full shadow-none disabled:bg-foreground/10 disabled:text-muted-foreground disabled:opacity-100 max-sm:size-10" disabled={sending || readingImage || (!text.trim() && !image)} aria-label={t("Odeslat","Send")} title={t("Odeslat","Send")}>
+                <Button key="send" type="submit" size="icon-sm" className="rounded-full shadow-none disabled:bg-foreground/10 disabled:text-muted-foreground disabled:opacity-100 max-sm:size-10" disabled={low || sending || readingImage || (!text.trim() && !image)} aria-label={t("Odeslat","Send")} title={t("Odeslat","Send")}>
                   {sending ? <Loader2 className="animate-spin" /> : <ArrowUp aria-hidden strokeWidth={2.5} />}
                 </Button>
               )}
             </div>
-          </form>
+          </form>}
           </div>
           </div>
           </>}
