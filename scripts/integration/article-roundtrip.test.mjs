@@ -962,7 +962,8 @@ test('client invitation requires verified email and explicit consent and payment
     await client.getByRole('heading', { name: 'Ověřujeme platbu' }).waitFor();
     assert.equal((await db.query('select * from collaborator')).rows.length, 0);
     await confirmPayment();
-    await client.getByRole('link', { name: 'Otevřít stav webu' }).waitFor();
+    await client.waitForURL(origin + '/quality-fixture/stav-webu');
+    await client.getByRole('heading', { name: 'Platba potvrzena' }).waitFor();
     assert.equal((await db.query('select email from collaborator')).rows[0].email, email);
     assert.ok((await db.query('select terms_version from client_invitation')).rows[0].terms_version);
     await client.goto(origin + '/quality-fixture');
