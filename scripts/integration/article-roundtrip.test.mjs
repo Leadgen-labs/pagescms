@@ -907,7 +907,8 @@ test('client invitation requires verified email and explicit consent and payment
     const users = admin.getByRole('region', {name:'Uživatelé',exact:true});
     const tableBox = await permissions.boundingBox();
     assert.ok(tableBox.x + tableBox.width < (await users.boundingBox()).x);
-    const overview = await admin.context().newPage();
+    const overview = await browser.newPage({ viewport: { width: 1280, height: 900 } });
+    await overview.context().addCookies(await admin.context().cookies());
     await overview.goto(origin + '/quality-fixture');
     await overview.getByRole('heading', { name: 'Kavárna U Mlýna' }).waitFor();
     assert.equal(await overview.getByRole('button', { name: 'Pozvat klienta' }).count(), 0);
