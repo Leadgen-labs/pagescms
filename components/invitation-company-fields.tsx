@@ -130,6 +130,7 @@ export function InvitationCompanyFields({ initial, readOnly }: {
       {!readOnly && !manual && <p role="status" className="text-xs text-muted-foreground">
         {filling || search === "loading" ? t("Hledáme firmu v rejstříku…", "Looking up the company…")
           : search === "failed" ? t("Údaje se nepodařilo načíst. Můžete je doplnit ručně.", "Company details could not be loaded. You can fill them in manually.")
+          : selected && !values.address.trim() ? t("Sídlo se nepodařilo načíst. Doplňte ho ručně.", "The registered address could not be loaded. Enter it manually.")
           : search === "ready" && matches.length === 0 ? t("Žádná firma nenalezena. Údaje můžete zadat ručně.", "No company found. You can enter the details manually.")
           : t("Výběr doplní název, IČO, sídlo, zemi a dostupné DIČ.", "Selecting a result fills in the name, company ID, address, country and available VAT ID.")}
       </p>}

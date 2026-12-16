@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { requireAdminSession } from "@/lib/admin";
 import { hasAppOrigin } from "@/lib/base-url";
-import { toErrorResponse } from "@/lib/api-error";
+import { createHttpError, toErrorResponse } from "@/lib/api-error";
 
 const company = z.object({
   ico: z.string().regex(/^\d{8}$/),
@@ -13,10 +13,22 @@ const registrySuggestions = z.object({ companies: z.array(z.object({
   id: z.string().regex(/^\d{8}$/),
   name: z.string().min(1).max(200),
   note: z.string().optional().nullable(),
+  address: z.string().trim().min(1).max(300).optional(),
 })) });
 const registryOrigin = "https://virtalist.com";
 const registerUrl = "https://adisrws.mfcr.cz/dpr/axis2/services/rozhraniCRPDPH.rozhraniCRPDPHSOAP";
 const registerNs = "http://adis.mfcr.cz/rozhraniCRPDPH/";
+
+async function findRegistryMatch(ico: string, registry: "register" | "soletraders", includeAddress = false) {
+  const url = new URL(`/api/${registry}/suggest`, registryOrigin);
+  url.searchParams.set("q", ico);
+  url.searchParams.set("locale", "cs-CZ");
+  if (includeAddress) url.searchParams.set("include", "address");
+  const response = await fetch(url, { signal: AbortSignal.timeout(includeAddress ? 9000 : 4500), cache: "no-store" });
+  if (!response.ok) throw createHttpError("Registry lookup unavailable", 502);
+  const { companies } = registrySuggestions.parse(await response.json());
+  return companies.find(item => item.id === ico);
+}
 
 function normalizeCompanyName(value: string) {
   return value.toLocaleLowerCase("cs").normalize("NFD").replace(/\p{M}/gu, "").replace(/[^\p{L}\p{N}]+/gu, "");
@@ -62,16 +74,14 @@ export async function GET(request: Request) {
     const ico = params.get("ico");
     if (ico !== null) {
       if (!/^\d{8}$/.test(ico)) return Response.json({ error: "invalid_ico" }, { status: 400 });
-      const url = new URL("/api/register/suggest", registryOrigin);
-      url.search = new URLSearchParams({ q: ico, locale: "cs-CZ" }).toString();
-      const response = await fetch(url, { signal: AbortSignal.timeout(4500), cache: "no-store" });
-      if (!response.ok) return Response.json({ error: "company_unavailable" }, { status: 502 });
-      const { companies } = registrySuggestions.parse(await response.json());
-      const company = companies.find(item => item.id === ico);
+      const registeredCompany = await findRegistryMatch(ico, "register");
+      const company = registeredCompany ?? await findRegistryMatch(ico, "soletraders", true);
       if (!company) return Response.json({ error: "company_unavailable" }, { status: 404 });
 
       const prefix = "IČO " + ico + " · ";
-      const address = company.note?.startsWith(prefix) ? company.note.slice(prefix.length).trim() : "";
+      const address = registeredCompany?.note?.startsWith(prefix)
+        ? registeredCompany.note.slice(prefix.length).trim()
+        : company.address ?? "";
       const candidate = "CZ" + ico;
       const status = await vatStatus(candidate, company.name);
       const vat = status === "payer" || status === "identified" || status === "vat_group" ? candidate : "";
@@ -85,7 +95,12 @@ export async function GET(request: Request) {
     url.search = new URLSearchParams({ q: query, locale: "cs-CZ" }).toString();
     const response = await fetch(url, { signal: AbortSignal.timeout(4500), cache: "no-store" });
     if (!response.ok) return Response.json({ error: "lookup_unavailable" }, { status: 502 });
-    return Response.json(suggestions.parse(await response.json()));
+    const result = suggestions.parse(await response.json());
+    if (/^\d{8}$/.test(query) && !result.companies.some(item => item.ico === query)) {
+      const trader = await findRegistryMatch(query, "soletraders");
+      if (trader) return Response.json({ companies: [{ ico: trader.id, name: trader.name }] });
+    }
+    return Response.json(result);
   } catch (error) {
     return toErrorResponse(error);
   }

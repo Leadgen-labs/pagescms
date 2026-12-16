@@ -875,6 +875,20 @@ test('real CMS renders the Statamic interface across desktop and mobile', { time
   }
 });
 
+test('company lookup finds a sole trader and fills the registered address', { timeout: 90000 }, async t => {
+  const { request } = await startCms(t, { admin: true, client: true });
+  const cookies = await signIn(request, 'reader');
+  const endpoint = '/api/admin/client-company';
+  const results = await expectJson(await request(endpoint + '?q=10579541', { cookies }));
+  assert.deepEqual(results.companies, [{ ico: '10579541', name: 'Test Sole Trader' }]);
+
+  const details = await expectJson(await request(endpoint + '?ico=10579541', { cookies }));
+  assert.equal(details.name, 'Test Sole Trader');
+  assert.equal(details.ico, '10579541');
+  assert.equal(details.address, 'Testovací 1, 695 01 Hodonín');
+  assert.equal(details.country, 'CZ');
+});
+
 test('client invitation requires verified email and explicit consent and payment before website access', {
   timeout: 180000, skip: process.env.CMS_TEST_ONBOARDING !== '1',
 }, async t => {

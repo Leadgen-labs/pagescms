@@ -139,6 +139,18 @@ export function installProviderFixture({ origin, trace, legacy, pilot }) {
     const method = request.method;
     const path = decodeURIComponent(url.pathname);
     if (process.env.CMS_TEST_CLIENT === '1') {
+      if (url.origin === "https://virtalist.com" && url.searchParams.get("q") === "10579541") {
+        if (path === "/api/company-suggest" || path === "/api/register/suggest") {
+          return Response.json({ companies: [] });
+        }
+        if (path === "/api/soletraders/suggest") {
+          const address = url.searchParams.get("include") === "address"
+            ? { address: "Testovací 1, 695 01 Hodonín" } : {};
+          return Response.json({ companies: [{
+            id: "10579541", name: "Test Sole Trader", note: "IČO 10579541 · Hodonín · Živnostník", ...address,
+          }] });
+        }
+      }
       if (url.origin === "https://virtalist.com" && path === "/api/company-suggest") {
         if (url.searchParams.get("locale") !== "cs-CZ") return error(400, "Incorrect locale");
         const match = { ico: "00006947", name: "Test Company", city: "Praha" };
