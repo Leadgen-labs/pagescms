@@ -7,7 +7,6 @@ import { getConfig } from "@/lib/config-store";
 import { ConfigProvider } from "@/contexts/config-context";
 import { RepoLayout } from "@/components/repo/repo-layout";
 import { getServerSession } from "@/lib/session-server";
-import { pendingClientInvitation } from "@/lib/client-onboarding";
 import { getToken } from "@/lib/token";
 import { projectName } from "@/lib/project-name";
 import type { User } from "@/types/user";
@@ -54,11 +53,6 @@ export default async function Layout({
       ? `/sign-in?redirect=${encodeURIComponent(returnTo)}`
       : "/sign-in";
   if (!user) return redirect(signInUrl);
-
-  if (returnTo?.includes("payment=return")) {
-    const pending = await pendingClientInvitation(user, owner, repo);
-    if (pending) redirect("/client-onboarding/" + pending.id + "?payment=return");
-  }
 
   const decodedBranch = decodeURIComponent(branch);
 

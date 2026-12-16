@@ -2,6 +2,7 @@ import { canManageWebsiteAccess } from "@/lib/project-access";
 import { UiText } from "@/components/ui-text";
 import { redirect } from "next/navigation";
 import { headers } from "next/headers";
+import { pendingClientInvitation } from "@/lib/client-onboarding";
 import { getToken } from "@/lib/token";
 import { RepoProvider } from "@/contexts/repo-context";
 import { getServerSession } from "@/lib/session-server";
@@ -30,6 +31,11 @@ export default async function Layout({
       ? `/sign-in?redirect=${encodeURIComponent(returnTo)}`
       : "/sign-in";
   if (!user) return redirect(signInUrl);
+
+  if (new URLSearchParams(returnTo?.split("?")[1]).get("payment") === "return") {
+    const pending = await pendingClientInvitation(user, owner, repo);
+    if (pending) redirect("/client-onboarding/" + pending.id + "?payment=return");
+  }
 
   try {
     const { token } = await getToken(user, owner, repo);
