@@ -304,6 +304,7 @@ export function installProviderFixture({ origin, trace, legacy, pilot }) {
       const paid = existsSync(trace + '.paid');
       if (input.paymentReturn) log({ type: 'payment-return-probe' });
       return Response.json({ launch: { state: paid ? 'dns' : 'checkout', amount: 399, totalWithVat: 482.79, plan: 'standard',
+        offers: [{ tier: 'self', amount: 39900, baseAmount: 39900 }, { tier: 'portfolio', amount: 59900, baseAmount: 59900 }, { tier: 'managed', amount: 99900, baseAmount: 99900 }],
         domain: 'firma.cz', dns: paid ? 'CNAME www launch.example.test' : null,
         canCheckout: !paid, test: false, taxExclusive: true, adminPilot: false } });
     }

@@ -16,6 +16,8 @@ const requestSchema = z.object({
   domain: z.string().max(253).optional(),
   plan: z.enum(["standard", "recovery"]).optional(),
   paymentReturn: z.boolean().optional(),
+  tier: z.enum(["self", "portfolio", "managed"]).optional(),
+  expectedAmount: z.number().int().positive().optional(),
 });
 
 export async function POST(request: Request, { params }: { params: Promise<{ id: string }> }) {

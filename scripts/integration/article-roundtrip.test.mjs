@@ -967,6 +967,9 @@ test('client invitation requires verified email and explicit consent and payment
     await client.getByRole('heading', { name: 'Nastavení DNS' }).waitFor();
     await client.getByText('firma.cz', { exact: true }).waitFor();
     await client.getByText(/482,79\sKč/).waitFor();
+    await client.getByRole('radio', { name: 'Portfolio', exact: true }).check();
+    assert.ok(await client.getByRole('radio', { name: 'Portfolio', exact: true }).isChecked());
+    await fits(client);
     assert.equal((await db.query('select * from collaborator')).rows.length, 0);
     assert.equal(await client.getByText('Otevřít administraci').count(), 0);
     const privateEntry = origin + '/api/' + owner + '/' + repo + '/main/entries/' + encodeURIComponent(localizedPaths.en) + '?name=blog-en';

@@ -3,16 +3,20 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { LoaderCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { ClientLaunchOffers, type LaunchOffer, type LaunchTier } from "@/components/webs/client-launch";
+import { PortfolioMembers } from "@/components/webs/portfolio-members";
 import { Input } from "@/components/ui/input";
 import { useLanguage } from "@/contexts/language-context";
 
 type Launch = {
+  offers?: LaunchOffer[];
   state: string;
   amount: number;
   plan: "standard" | "recovery";
   canSetPrice: boolean;
   canCheckout: boolean;
   canManage: boolean;
+  canManagePortfolio?: boolean;
   taxExclusive?: boolean;
   totalWithVat?: number;
   test: boolean;
@@ -24,7 +28,9 @@ type Launch = {
   trialUntil: string | null;
 };
 
-async function request(endpoint: string, input: { op: string; domain?: string; plan?: string; paymentReturn?: boolean }, signal?: AbortSignal) {
+type LaunchRequest = { op: string; domain?: string; plan?: string; paymentReturn?: boolean; tier?: LaunchTier; expectedAmount?: number };
+
+async function request(endpoint: string, input: LaunchRequest, signal?: AbortSignal) {
   const res = await fetch(endpoint, {
     method: "POST",
     headers: { "content-type": "application/json" },
@@ -52,6 +58,7 @@ export function MobilutLaunch({ base, invitationId, termsAccepted = false, initi
   const { language, t } = useLanguage();
   const [unavailable, setUnavailable] = useState(false);
   const [launch, setLaunch] = useState<Launch>();
+  const [tier, setTier] = useState<LaunchTier>("self");
   const [domain, setDomain] = useState("");
   const [open, setOpen] = useState(false);
   const [checked, setChecked] = useState<{ domain: string; mode: "zone" | "cname" }>();
@@ -137,7 +144,7 @@ export function MobilutLaunch({ base, invitationId, termsAccepted = false, initi
     };
   }, [endpoint, pending, unavailable, paymentReturn, verifyingPayment]);
 
-  async function submit(input: { op: string; domain?: string; plan?: string }) {
+  async function submit(input: LaunchRequest) {
     setBusy(true);
     setError("");
     try {
@@ -199,13 +206,14 @@ export function MobilutLaunch({ base, invitationId, termsAccepted = false, initi
     </div>
   </section>;
   const launchInProgress = launch?.state === "paid" || launch?.state === "dns";
-  if (statusOnly && (launch?.state === "active" || (websiteLive && !launchInProgress))) {
+  if (statusOnly && (launch?.state === "active" || (websiteLive && !launch))) {
     return <section className="cms-panel space-y-1 p-5 sm:p-6" aria-labelledby="website-live-title">
       <h2 id="website-live-title" className="text-lg font-semibold">{t("Web běží", "Website is live")}</h2>
       <p className="text-sm text-muted-foreground">{t(
         "DNS je nastavené a web odpovídá přes HTTPS. Administrace je k dispozici.",
         "DNS is configured and the website responds over HTTPS. The admin is available.",
       )}</p>
+      {launch?.canManagePortfolio && <PortfolioMembers endpoint={endpoint} />}
     </section>;
   }
   if (statusOnly && launchInProgress) return <section className="cms-panel space-y-4 p-5 sm:p-6" aria-labelledby="launch-dns-title">
@@ -225,7 +233,7 @@ export function MobilutLaunch({ base, invitationId, termsAccepted = false, initi
         ? t("Připravujeme DNS záznamy pro tuto doménu. Jakmile budou připravené, zobrazí se tady.", "We’re preparing the DNS records for this domain. They’ll appear here when ready.")
         : t("U starší objednávky chybí doména. Doplní ji správce Mobilutu.", "This older order is missing a domain. A Mobilut administrator will add it.")}</p>}
   </section>;
-  if (statusOnly && !launchInProgress) return null;
+  if (statusOnly && (!launch || !["past_due", "paused", "suspending", "ended"].includes(launch.state))) return null;
   if (invitationId && unavailable) return <section className="cms-panel space-y-2 p-5" role="status">
     <h2 className="text-lg font-semibold">{t("Připravujeme spuštění webu", "Preparing your website launch")}</h2>
     <p className="text-sm text-muted-foreground">{t(
@@ -235,6 +243,22 @@ export function MobilutLaunch({ base, invitationId, termsAccepted = false, initi
   </section>;
   if (!launch) return error ? <p role="status" className="text-sm text-muted-foreground">{errorMessage}</p>
     : invitationId ? <p role="status" className="cms-panel p-5 text-sm text-muted-foreground">{t("Načítáme údaje ke spuštění webu…", "Loading website launch details…")}</p> : null;
+
+  const offer = launch.offers?.find(option => option.tier === tier) ?? launch.offers?.[0];
+  if (!statusOnly && invitationId && termsAccepted && launch.canCheckout && launch.domain && offer) {
+    return <ClientLaunchOffers offers={launch.offers!} available={!busy} tier={offer.tier} onTierChange={setTier}
+      billingCountry={launch.totalWithVat != null ? "CZ" : undefined}>
+      <Button className="w-full" disabled={busy} onClick={() => void submit({
+        op: "checkout", plan: launch.plan, tier: offer.tier, expectedAmount: offer.amount,
+      })}>
+        {busy ? t("Otevíráme Stripe…", "Opening Stripe…") : t("Pokračovat k platbě", "Continue to payment")}
+      </Button>
+      {launch.test && <p className="mt-2 text-sm">{t("Testovací platby", "Test payments")}</p>}
+      {error && <p role="alert" className="mt-2 text-sm text-destructive">
+        {errors[error] ?? t("Platbu se nepodařilo otevřít.", "Could not open Checkout.")}
+      </p>}
+    </ClientLaunchOffers>;
+  }
 
   const labels: Record<string, string> = {
     active: t("Web běží", "Website is live"),
@@ -286,7 +310,7 @@ export function MobilutLaunch({ base, invitationId, termsAccepted = false, initi
         }}>{(invitationId && launch.domain) || launch.state === "checkout"
           ? busy ? t("Otevíráme Stripe…", "Opening Stripe…") : t("Pokračovat k platbě", "Continue to payment")
           : t("Spustit web", "Launch website")}</Button>}
-      {!statusOnly && !invitationId && launch.canManage && <Button variant="outline" className="w-full sm:w-auto" disabled={busy} onClick={() => void submit({ op: "portal" })}>{t("Spravovat předplatné", "Manage subscription")}</Button>}
+      {!invitationId && launch.canManage && <Button variant="outline" className="w-full sm:w-auto" disabled={busy} onClick={() => void submit({ op: "portal" })}>{t("Spravovat předplatné", "Manage subscription")}</Button>}
     </div>
     {!statusOnly && checkoutEnabled && launch.canCheckout && open && <form className="max-w-xl space-y-3" onSubmit={checkout}>
       {!launch.adminPilot && <div className="space-y-1.5">

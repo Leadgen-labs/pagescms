@@ -873,6 +873,12 @@
           "primaryKey": false,
           "notNull": false
         },
+        "monthly_price": {
+          "name": "monthly_price",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
         "domain": {
           "name": "domain",
           "type": "text",

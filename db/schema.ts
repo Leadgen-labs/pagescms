@@ -98,6 +98,7 @@ export const clientInvitationTable = pgTable("client_invitation", {
   vat: text("vat").notNull(),
   address: text("address").notNull(),
   billingCountry: text("billing_country"),
+  monthlyPrice: integer("monthly_price"),
   domain: text("domain"),
   invitedBy: text("invited_by").notNull(),
   createdAt: timestamp("created_at").notNull().defaultNow(),

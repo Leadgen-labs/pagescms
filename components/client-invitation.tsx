@@ -72,6 +72,14 @@ export function ClientInvitation({ owner, repo }: { owner: string; repo: string 
               <option value="cs">Čeština</option><option value="en">English</option>
             </select>
           </label>
+          <label className="grid gap-1 text-sm">{t("Měsíční cena za samostatné úpravy bez DPH", "Self-managed monthly price excluding VAT")}
+            <select className="h-9 rounded-md border bg-background px-2" name="monthlyPrice"
+              disabled={Boolean(invite?.acceptedAt)} defaultValue={String(invite?.monthlyPrice ?? "")}>
+              <option value="">{t("Cena projektu", "Project price")}</option>
+              <option value="29900">{t("Zvýhodněný web · 299 Kč", "Special rate · CZK 299")}</option>
+              <option value="31920">{t("Sleva z pozvánky 20 % · 319,20 Kč", "20% invitation discount · CZK 319.20")}</option>
+            </select>
+          </label>
           {invite?.acceptedAt ? <p>{invite.acceptedAt.toLocaleString(language)} · {invite.termsVersion}</p> : <>
             {invite && <p className="text-sm">{t("Platnost do", "Valid until")} {invite.expiresAt.toLocaleString(language)}. {t("Nová pozvánka zneplatní původní odkaz.", "Resending invalidates the old link.")}</p>}
             <DialogFooter>

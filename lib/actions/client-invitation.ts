@@ -26,6 +26,7 @@ const details = z.object({
   vat: z.string().trim().max(40),
   address: z.string().trim().min(1).max(300),
   billingCountry: z.string().trim().toUpperCase().refine(isBillingCountry),
+  monthlyPrice: z.enum(["", "29900", "31920"]).transform(value => value ? Number(value) : undefined).optional(),
   domain: z.string().trim().toLowerCase().max(253)
     .transform(value => value.replace(/\.$/, ""))
     .refine(value => /^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z][a-z0-9-]{1,62}$/.test(value)).optional(),
@@ -67,7 +68,7 @@ export async function inviteClient(owner: string, repo: string, previous: string
   const billing = await callWebsBot("/api/mobilut/orders/cms", {
     op: "prepare_invite", repo: repoAccess.ownerLogin + "/" + repoAccess.repoName, branch: "main",
     email: input.email, admin: true, locale: input.language, sandbox: clientInvitationSandbox(),
-    domain: input.domain, billingCountry: input.billingCountry,
+    domain: input.domain, billingCountry: input.billingCountry, monthlyPrice: input.monthlyPrice,
   }).catch(() => null);
   if (billing?.data.error === "domain_unavailable" || billing?.data.error === "domain_changed") {
     return { checkoutNotReady: true, domainUnavailable: true };
@@ -78,7 +79,8 @@ export async function inviteClient(owner: string, repo: string, previous: string
   const site = await invitationSiteName(owner, repo);
   const id = randomUUID();
   const values = {
-    ...input, domain: billing.data.launch.domain, site, id, owner: repoAccess.ownerLogin, repo: repoAccess.repoName,
+    ...input, monthlyPrice: input.monthlyPrice ?? null, domain: billing.data.launch.domain,
+    site, id, owner: repoAccess.ownerLogin, repo: repoAccess.repoName,
     repoId: repoAccess.repoId, invitedBy: user.id, createdAt: new Date(),
     expiresAt: new Date(Date.now() + 7 * 86400000),
   };
