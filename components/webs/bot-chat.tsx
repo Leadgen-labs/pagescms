@@ -407,10 +407,10 @@ export function BotChat({ inline = false }: { inline?: boolean }) {
         return null;
       }
       if (!res.ok || json?.status !== "success") throw new Error(json?.message || "Bot teď neodpovídá, zkuste to prosím za chvíli.");
-      setAvailable(true);
       const data = json.data as ChatResponse;
       if(research) {researchByThread.current.delete(requestedThread);setTopics(prev=>({...prev,[requestedThread]:""}));}
       if (requestedThread !== threadRef.current || (seq!==sequence.current && payload.op==="poll")) return data;
+      setAvailable(true);
       misses.current=0;
       setOffline(false);
       if(payload.op!=="poll") setConfirmation(data.confirmation);
