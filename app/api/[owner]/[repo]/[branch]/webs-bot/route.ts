@@ -1,4 +1,4 @@
-import { createHmac } from "crypto";
+import { callWebsBot } from "@/lib/webs/bot";
 import { getToken } from "@/lib/token";
 import { createHttpError, toErrorResponse } from "@/lib/api-error";
 import { requireApiUserSession } from "@/lib/session-server";
@@ -19,10 +19,6 @@ export async function POST(
   context: { params: Promise<{ owner: string, repo: string, branch: string }> }
 ) {
   try {
-    const botUrl = (process.env.WEBS_BOT_URL ?? "").replace(/\/+$/, "");
-    const secret = process.env.WEBS_BOT_SECRET ?? "";
-    if (!botUrl || !secret) throw createHttpError("Chat s botem není zapnutý.", 404);
-
     const params = await context.params;
     const sessionResult = await requireApiUserSession();
     if ("response" in sessionResult) return sessionResult.response;
@@ -35,7 +31,7 @@ export async function POST(
     if (!token) throw createHttpError("Token not found", 401);
     if (!user.email) throw createHttpError("Účet nemá e-mail.", 403);
 
-    const body = JSON.stringify({
+    const { status, data: json } = await callWebsBot("/cms/chat", {
       ...(data.op === "save" ? { settings: data.settings } : {}),
       ...(data.op === "suggest" ? { suggestion: data.suggestion } : {}),
       ...(data.op === "forget" ? { conversation: data.conversation } : {}),
@@ -47,18 +43,7 @@ export async function POST(
       ...(typeof data.action === "string" ? { action: data.action } : {}),
       ...(typeof data.value === "string" ? { value: data.value } : {}),
     });
-    const timestamp = String(Math.floor(Date.now() / 1000));
-    const signature = createHmac("sha256", secret).update(`${timestamp}.${body}`).digest("hex");
-
-    const res = await fetch(`${botUrl}/cms/chat`, {
-      method: "POST",
-      headers: { "content-type": "application/json", "x-webs-timestamp": timestamp, "x-webs-signature": signature },
-      body,
-      signal: AbortSignal.timeout(25000),
-    });
-    const json: any = await res.json().catch(() => null);
-    if (!res.ok) throw createHttpError(json?.error || "Bot teď neodpovídá, zkuste to prosím za chvíli.", res.status === 401 ? 502 : res.status);
-
+    if (status !== 200) throw createHttpError(json?.error || "Bot teď neodpovídá, zkuste to prosím za chvíli.", status);
     return Response.json({ status: "success", data: json }, { headers: { "cache-control": "no-store" } });
   } catch (error: any) {
     console.error(error);
