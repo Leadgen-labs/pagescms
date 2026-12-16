@@ -13,15 +13,16 @@ export function ClientInvitation({ owner, repo }: { owner: string; repo: string 
   const { t, language } = useLanguage();
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [invite, setInvite] = useState<Awaited<ReturnType<typeof getClientInvitation>>>();
+  const [details, setDetails] = useState<Awaited<ReturnType<typeof getClientInvitation>>>();
+  const invite = details?.invitation;
   const [error, setError] = useState("");
 
   async function change(next: boolean) {
     setOpen(next);
     if (!next) return;
     setError("");
-    setInvite(undefined);
-    try { setInvite(await getClientInvitation(owner, repo)); }
+    setDetails(undefined);
+    try { setDetails(await getClientInvitation(owner, repo)); }
     catch { setError(t("Pozvánku se nepodařilo načíst.", "Could not load invitation.")); }
   }
 
@@ -54,16 +55,18 @@ export function ClientInvitation({ owner, repo }: { owner: string; repo: string 
           ? t("Klient již přijal obchodní podmínky.", "The client has accepted the terms.")
           : t("Klient ověří e-mail, zkontroluje údaje a potvrdí obchodní podmínky. Přístup správce získá po potvrzení platby.", "The client verifies their email, reviews the details and accepts the terms. Manager access unlocks after payment.")}</DialogDescription>
       </DialogHeader>
-      {invite === undefined ? !error && t("Načítání…", "Loading…") :
+      {details === undefined ? !error && t("Načítání…", "Loading…") :
         <form className="grid gap-3" onSubmit={event => { event.preventDefault(); void submit(new FormData(event.currentTarget)); }}>
           <label className="grid gap-1 text-sm">{t("E-mail klienta", "Client email")}
             <Input required type="email" name="email" maxLength={254} defaultValue={invite?.email} readOnly={Boolean(invite?.acceptedAt)} />
           </label>
           <InvitationCompanyFields initial={invite} readOnly={Boolean(invite?.acceptedAt)} />
-          <label className="grid gap-1 text-sm">{t("Doména webu", "Website domain")}
+          {details.domain ? <p className="break-all text-sm">
+            {t("Doména webu", "Website domain")} <strong>{details.domain}</strong>
+          </p> : <label className="grid gap-1 text-sm">{t("Doména webu", "Website domain")}
             <Input required name="domain" inputMode="url" maxLength={253} placeholder="firma.cz" autoCapitalize="none"
-              spellCheck={false} defaultValue={invite?.domain ?? ""} readOnly={Boolean(invite?.acceptedAt)} />
-          </label>
+              spellCheck={false} readOnly={Boolean(invite?.acceptedAt)} />
+          </label>}
           <label className="grid gap-1 text-sm">{t("Jazyk pozvánky", "Invitation language")}
             <select className="h-9 rounded-md border bg-background px-2" name="language" disabled={!!invite?.acceptedAt} defaultValue={invite?.language ?? language}>
               <option value="cs">Čeština</option><option value="en">English</option>

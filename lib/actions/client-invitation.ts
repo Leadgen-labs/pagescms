@@ -28,7 +28,7 @@ const details = z.object({
   billingCountry: z.string().trim().toUpperCase().refine(isBillingCountry),
   domain: z.string().trim().toLowerCase().max(253)
     .transform(value => value.replace(/\.$/, ""))
-    .refine(value => /^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z][a-z0-9-]{1,62}$/.test(value)),
+    .refine(value => /^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z][a-z0-9-]{1,62}$/.test(value)).optional(),
 });
 
 async function admin(owner: string, repo: string) {
@@ -38,10 +38,19 @@ async function admin(owner: string, repo: string) {
 }
 
 export async function getClientInvitation(owner: string, repo: string) {
-  await admin(owner, repo);
-  return await db.query.clientInvitationTable.findFirst({
-    where: and(sql`lower(${invites.owner}) = lower(${owner})`, sql`lower(${invites.repo}) = lower(${repo})`),
-  }) ?? null;
+  const user = await admin(owner, repo);
+  const [invitation, project] = await Promise.all([
+    db.query.clientInvitationTable.findFirst({
+      where: and(sql`lower(${invites.owner}) = lower(${owner})`, sql`lower(${invites.repo}) = lower(${repo})`),
+    }),
+    callWebsBot<{ domain: string | null }>("/cms/overview", {
+      op: "configured_domain", repo: `${owner}/${repo}`, email: user.email, admin: true,
+    }, { preferWorker: true }),
+  ]);
+  if (project.status !== 200 || (project.data.domain !== null && typeof project.data.domain !== "string")) {
+    throw new Error("Could not verify the project's configured domain.");
+  }
+  return { invitation: invitation ?? null, domain: project.data.domain ?? invitation?.domain ?? null };
 }
 
 export async function cancelClientInvitation(owner: string, repo: string, id: string) {
@@ -63,11 +72,13 @@ export async function inviteClient(owner: string, repo: string, previous: string
   if (billing?.data.error === "domain_unavailable" || billing?.data.error === "domain_changed") {
     return { checkoutNotReady: true, domainUnavailable: true };
   }
-  if (billing?.status !== 200 || !canInviteClient(billing.data.launch)) return { checkoutNotReady: true };
+  if (billing?.status !== 200 || !canInviteClient(billing.data.launch) || typeof billing.data.launch?.domain !== "string") {
+    return { checkoutNotReady: true };
+  }
   const site = await invitationSiteName(owner, repo);
   const id = randomUUID();
   const values = {
-    ...input, site, id, owner: repoAccess.ownerLogin, repo: repoAccess.repoName,
+    ...input, domain: billing.data.launch.domain, site, id, owner: repoAccess.ownerLogin, repo: repoAccess.repoName,
     repoId: repoAccess.repoId, invitedBy: user.id, createdAt: new Date(),
     expiresAt: new Date(Date.now() + 7 * 86400000),
   };

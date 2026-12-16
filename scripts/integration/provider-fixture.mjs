@@ -276,6 +276,7 @@ export function installProviderFixture({ origin, trace, legacy, pilot }) {
     }
     if (url.origin === botOrigin && path === '/cms/overview' && method === 'POST') {
       const { op } = await request.json();
+      if (op === 'configured_domain') return Response.json({ domain: 'firma.cz' });
       if (op === 'navigation') return Response.json({ url: fixtureSite.url, defaultLocale: 'cs', routes: ['/', '/kontakt/'] });
       if (op === 'all') {
         log({type:'portfolio-overview'});
@@ -295,8 +296,8 @@ export function installProviderFixture({ origin, trace, legacy, pilot }) {
       const input = JSON.parse(await request.text());
       if (input.email !== 'client@example.test' || input.repo !== owner + '/' + repo) return error(404, 'No fixture order');
       if (input.op === 'prepare_invite' && input.admin && input.sandbox === false) {
-        if (input.domain !== 'firma.cz' || input.billingCountry !== 'CZ') return error(400, 'Billing details required');
-        return Response.json({ launch: { state: 'ready', canCheckout: true, test: false, adminPilot: false } });
+        if (input.domain || input.billingCountry !== 'CZ') return error(400, 'Billing details required');
+        return Response.json({ launch: { state: 'ready', domain: 'firma.cz', canCheckout: true, test: false, adminPilot: false } });
       }
       if (input.admin) return error(404, 'No fixture order');
       if (input.op !== 'status') return error(400, 'Fixture accepts status only');

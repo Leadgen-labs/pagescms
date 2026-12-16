@@ -930,7 +930,8 @@ test('client invitation requires verified email and explicit consent and payment
     assert.equal(await admin.locator('input[name=company]').inputValue(), 'Test Company');
     assert.equal(await admin.locator('input[name=address]').inputValue(), 'Praha, Česká republika');
     assert.equal(await admin.getByLabel('Fakturační země').inputValue(), 'CZ');
-    await admin.getByLabel('Doména webu').fill('firma.cz');
+    await admin.getByRole('dialog').getByText('firma.cz', { exact: true }).waitFor();
+    assert.equal(await admin.locator('input[name=domain]').count(), 0);
     await admin.locator('input[name=email]').fill('unprepared@example.test');
     await admin.locator('[role=dialog] button[type=submit]').click();
     await admin.getByText('Pro tento web a e-mail klienta zatím není připravená platba. Pozvánka nebyla odeslána.', { exact: true }).waitFor();
@@ -963,6 +964,8 @@ test('client invitation requires verified email and explicit consent and payment
     await consent.check();
     await client.locator('button[type=submit]').click();
     await client.getByRole('button', { name: 'Pokračovat k platbě' }).waitFor();
+    await client.getByRole('heading', { name: 'Nastavení DNS' }).waitFor();
+    await client.getByText('firma.cz', { exact: true }).waitFor();
     await client.getByText(/482,79\sKč/).waitFor();
     assert.equal((await db.query('select * from collaborator')).rows.length, 0);
     assert.equal(await client.getByText('Otevřít administraci').count(), 0);
@@ -1033,7 +1036,7 @@ test('client invitation requires verified email and explicit consent and payment
       assert.equal(await client.getByText('Uživatelé a přístupy', { exact: true }).count(), 0);
       assert.equal((await client.request.get(origin + '/api/collaborators/' + owner + '/' + repo)).status(), 403);
       for (const path of ['/webs-submissions','/webs-bot','/mobilut-launch','/webs-overview','/files/nastaveni%2Ffirma.json']) {
-        assert.equal((await send(api + path,{ op: path === '/webs-bot' ? 'poll' : 'list', type: 'content', name: 'firma' })).status(),403,path);
+        assert.equal((await send(api + path,{ op: path === '/webs-bot' ? 'poll' : 'list',type:'content',name:'firma' })).status(),403,path);
       }
       assert.equal((await client.request.delete(file, {headers:{origin}})).status(),403);
       await client.goto(origin + '/quality-fixture/collection/blog-en/edit/' + encodeURIComponent(localizedPaths.en));
