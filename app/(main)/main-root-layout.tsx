@@ -4,7 +4,6 @@ import Link from "next/link";
 import { LayoutDashboard, ShieldCheck, UsersRound } from "lucide-react";
 import { LanguageSwitcher } from "@/components/webs/language-switcher";
 import { AdminButton } from "@/components/admin-button";
-import { About } from "@/components/about";
 import { CmsChrome } from "@/components/cms-chrome";
 import { useLanguage } from "@/contexts/language-context";
 import { Sidebar, SidebarContent, SidebarGroup, SidebarGroupLabel, SidebarInset, SidebarMenu, SidebarMenuButton, SidebarMenuItem, SidebarProvider, SidebarTrigger, useSidebar } from "@/components/ui/sidebar";
@@ -60,9 +59,9 @@ export function MainRootLayout({
 
   return <div className="cms-project flex min-h-svh">
     <CmsChrome section={section === "account" ? t("Nastavení účtu", "Account settings") : t("Moje weby", "My websites")} actions={
-      <><div className="hidden items-center gap-2 sm:flex"><About /><LanguageSwitcher /><AdminButton /></div></>
+      <><div className="hidden items-center gap-2 sm:flex"><LanguageSwitcher /><AdminButton /></div></>
     } />
-    <div className="flex flex-wrap items-center justify-end gap-2 px-3 py-2 sm:hidden"><About /><LanguageSwitcher /><AdminButton /></div>
+    <div className="flex flex-wrap items-center justify-end gap-2 px-3 py-2 sm:hidden"><LanguageSwitcher /><AdminButton /></div>
     <main className="cms-workspace mx-2 flex-1"><div className="cms-page">{children}</div></main>
   </div>;
 }
