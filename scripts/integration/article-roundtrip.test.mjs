@@ -908,6 +908,9 @@ test('client invitation requires verified email and explicit consent and payment
     const tableBox = await permissions.boundingBox();
     assert.ok(tableBox.x + tableBox.width < (await users.boundingBox()).x);
     await admin.goto(origin + '/quality-fixture');
+    await admin.getByRole('heading', { name: 'Kavárna U Mlýna' }).waitFor();
+    assert.equal(await admin.getByRole('button', { name: 'Pozvat klienta' }).count(), 0);
+    await admin.goto(origin + '/quality-fixture/pristupy');
     await admin.getByRole('button', { name: 'Pozvat klienta' }).click();
     const email = 'client@example.test';
     const companySearch = admin.getByRole('searchbox', { name: 'Vyhledat firmu podle názvu nebo IČO' });
