@@ -1033,7 +1033,7 @@ test('client invitation requires verified email and explicit consent and payment
       assert.equal(await client.getByText('Uživatelé a přístupy', { exact: true }).count(), 0);
       assert.equal((await client.request.get(origin + '/api/collaborators/' + owner + '/' + repo)).status(), 403);
       for (const path of ['/webs-submissions','/webs-bot','/mobilut-launch','/webs-overview','/files/nastaveni%2Ffirma.json']) {
-        assert.equal((await send(api + path,{ op:'list',type:'content',name:'firma' })).status(),403,path);
+        assert.equal((await send(api + path,{ op: path === '/webs-bot' ? 'poll' : 'list', type: 'content', name: 'firma' })).status(),403,path);
       }
       assert.equal((await client.request.delete(file, {headers:{origin}})).status(),403);
       await client.goto(origin + '/quality-fixture/collection/blog-en/edit/' + encodeURIComponent(localizedPaths.en));
