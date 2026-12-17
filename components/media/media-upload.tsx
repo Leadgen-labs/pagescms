@@ -9,6 +9,7 @@ import { toast } from "@/components/localized-toast";
 import { getSchemaByName } from "@/lib/schema";
 import { cn } from "@/lib/utils";
 import { requireApiSuccess } from "@/lib/api-client";
+import { managedMediaImageType, MEDIA_SIZE_LIMIT } from "@/lib/webs/media-image";
 import type { FileSaveData } from "@/types/api";
 
 interface MediaUploadContextValue {
@@ -75,6 +76,10 @@ function MediaUploadRoot({ children, path, onUpload, media, extensions, multiple
         );
 
         const uploadPromise = (async () => {
+          const fullPath = joinPathSegments([path ?? "", uploadFilename]);
+          if (file.size > MEDIA_SIZE_LIMIT && managedMediaImageType(config.owner, config.repo, fullPath)) {
+            throw new Error(ui("The image must be at most 8 MiB."));
+          }
           const content = await new Promise<string>((resolve, reject) => {
             const reader = new FileReader();
             reader.onload = () => {
@@ -85,7 +90,6 @@ function MediaUploadRoot({ children, path, onUpload, media, extensions, multiple
             reader.readAsDataURL(file);
           });
 
-          const fullPath = joinPathSegments([path ?? "", uploadFilename]);
           const response = await fetch(`/api/${config.owner}/${config.repo}/${encodeURIComponent(config.branch)}/files/${encodeURIComponent(fullPath)}`, {
             method: "POST",
             headers: { "Content-Type": "application/json" },
@@ -104,14 +108,17 @@ function MediaUploadRoot({ children, path, onUpload, media, extensions, multiple
           return data.data as FileSaveData;
         })();
 
-        await toast.promise(uploadPromise, {
+        toast.promise(uploadPromise, {
           loading: `Uploading ${file.name}`,
           success: (savedEntry) => {
             onUpload?.(savedEntry);
             return `Uploaded ${file.name}`;
           },
-          error: (error: unknown) => error instanceof Error ? error.message : ui("Upload failed"),
+          error: (error: unknown) => error instanceof Error ? ui(error.message) : ui("Upload failed"),
         });
+        // The toast observes the promise. Await the upload itself so a batch
+        // doesn't send and decode every full-size image at once.
+        await uploadPromise.catch(() => undefined);
       }
     } catch (error) {
       console.error(error);

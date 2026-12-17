@@ -5,6 +5,9 @@ import { useConfig } from "@/contexts/config-context";
 import { Entry } from "@/components/entry/entry";
 import { DocumentTitle, formatRepoBranchTitle } from "@/components/document-title";
 import { getSchemaByName } from "@/lib/schema";
+import { ReusableBlockEditor } from "@/components/webs/reusable-block-editor";
+import { ManagedSiteEditor } from "@/components/webs/managed-site-editor";
+import type { Field } from "@/types/field";
 
 export default function Page({
   params
@@ -28,7 +31,11 @@ export default function Page({
       <DocumentTitle
         title={formatRepoBranchTitle(schema.label || schema.name, config.owner, config.repo, config.branch)}
       />
-      <Entry name={resolvedParams.name} path={schema.path} title={schema.label || schema.name}/>
+      {config.repo.startsWith("webs-obsah-") && ["navigace-webu","kontakt-pole"].includes(schema.name) && schema.list && schema.format === "json"
+        ? <ManagedSiteEditor key={schema.name} name={schema.name} path={schema.path} />
+        : config.repo.startsWith("webs-obsah-") && ["opakovatelne-bloky", "bannery-clanku"].includes(schema.name) && schema.list && schema.format === "json"
+        ? <ReusableBlockEditor key={schema.name} name={schema.name} path={schema.path} textField={schema.fields?.find((field: Field) => field.name === "text")} />
+        : <Entry name={resolvedParams.name} path={schema.path} title={schema.label || schema.name}/>}
     </>
   );
 }

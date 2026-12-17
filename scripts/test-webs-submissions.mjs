@@ -70,7 +70,7 @@ test("Only a CMS manager can begin and finish calendar OAuth; the verifier stays
  assert.equal((await denied.callback(req)).status,303);
  assert.equal(denied.calls.length,0);
  const returned=await allowed.callback(req);
- assert.equal(returned.headers.get("location"),"https://cms.mobilut.com/leadgen-labs/webs-obsah-leadgenia/main/submissions?bookingGoogle=connected");
+ assert.equal(returned.headers.get("location"),"https://cms.mobilut.com/leadgen-labs/webs-obsah-leadgenia/main/submissions/settings?bookingGoogle=connected");
  const submitted=JSON.parse(allowed.calls.at(-1).options.body);
  assert.deepEqual(submitted.args,{resource:"person",state,verifier,code:"only-once"});
  assert.equal(submitted.cmsRole,"manager");

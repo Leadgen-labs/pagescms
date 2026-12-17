@@ -662,8 +662,8 @@ const updateFileCache = async (
 
       case 'add':
       case 'modify':
-        if (operation.content === undefined || !operation.sha) {
-          throw new Error('Content and SHA are required for add/modify operations');
+        if (!operation.sha || (context === 'collection' && operation.content === undefined)) {
+          throw new Error('Add/modify requires a SHA and, for collections, file content');
         }
 
         if (shouldPreserveSingleFolder) {

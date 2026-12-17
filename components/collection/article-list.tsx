@@ -37,9 +37,10 @@ import {
 } from "./article-list-model";
 
 const PAGE_SIZE = 25;
-const FILTERS: ArticleFilter[] = ["all", "draft", "scheduled", "published"];
+const FILTERS: ArticleFilter[] = ["all", "draft", "private", "scheduled", "published"];
 const STATUS_STYLE = {
   draft: { icon: CircleDashed, classes: "bg-muted text-foreground" },
+  private: { icon: CircleDashed, classes: "bg-muted text-foreground" },
   scheduled: { icon: CalendarClock, classes: "bg-amber-50 text-amber-900 dark:bg-amber-950 dark:text-amber-200" },
   published: { icon: CircleCheck, classes: "bg-emerald-50 text-emerald-900 dark:bg-emerald-950 dark:text-emerald-200" },
 } satisfies Record<ArticleStatus, { icon: typeof CircleDashed; classes: string }>;
@@ -90,11 +91,13 @@ export function ArticleList({
   const filterLabels = {
     all: t("Všechny", "All"),
     draft: t("Koncepty", "Drafts"),
+    private: t("Soukromé", "Private"),
     scheduled: t("Naplánované", "Scheduled"),
     published: t("K vydání", "Set to publish"),
   };
   const statusLabels = {
     draft: t("Koncept", "Draft"),
+    private: t("Soukromé", "Private"),
     scheduled: t("Naplánováno", "Scheduled"),
     published: t("Zveřejnění nastaveno", "Set to publish"),
   };
@@ -215,7 +218,8 @@ export function ArticleList({
               <TableHeader className="bg-muted/45">
                 <TableRow>
                   <TableHead scope="col" className="px-4">{t("Nadpis", "Title")}</TableHead>
-                  <TableHead scope="col" className="hidden w-44 @min-[680px]/list:table-cell">{t("Stav v redakci", "Editorial status")}</TableHead>
+                  <TableHead scope="col" className="hidden w-[22%] @min-[680px]/list:table-cell">{t("Slug", "Slug")}</TableHead>
+                  <TableHead scope="col" className="hidden w-34 @min-[680px]/list:table-cell">{t("Stav", "Status")}</TableHead>
                   <TableHead scope="col" className="hidden w-40 @min-[680px]/list:table-cell">{t("Datum vydání", "Publication date")}</TableHead>
                   <TableHead scope="col" className="w-15 text-right"><span className="sr-only">{t("Akce", "Actions")}</span></TableHead>
                 </TableRow>
@@ -225,7 +229,7 @@ export function ArticleList({
                   if (row.type === "dir") {
                     return (
                       <TableRow key={row.path}>
-                        <TableCell colSpan={4} className="px-4 py-2">
+                        <TableCell colSpan={5} className="px-4 py-2">
                           <Button type="button" variant="ghost" className="h-11 max-w-full justify-start px-2" onClick={() => onFolder(row.path)}>
                             <Folder aria-hidden className="text-muted-foreground" /><span className="truncate">{row.title}</span>
                           </Button>
@@ -254,11 +258,12 @@ export function ArticleList({
                               {row.title}
                             </Link>
                             <div className="mb-1 flex flex-wrap items-center gap-2 text-xs text-muted-foreground @min-[680px]/list:hidden">
-                              {status}{date}
+                              <code className="basis-full break-all">{row.slug}</code>{status}{date}
                             </div>
                           </div>
                         </div>
                       </TableCell>
+                      <TableCell className="hidden whitespace-normal break-all text-muted-foreground @min-[680px]/list:table-cell"><code className="text-xs">{row.slug}</code></TableCell>
                       <TableCell className="hidden @min-[680px]/list:table-cell">{status}</TableCell>
                       <TableCell className="hidden text-muted-foreground @min-[680px]/list:table-cell">{date ?? "—"}</TableCell>
                       <TableCell className="pr-3 text-right">

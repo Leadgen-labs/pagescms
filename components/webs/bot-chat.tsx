@@ -189,7 +189,7 @@ export function BotChat({ inline = false }: { inline?: boolean }) {
   if (!enabledRepo || (!available && !open)) return null;
   const annotatableRequests = requests.filter(request => request.annotation_url);
   const pageRequests = annotationPath ? annotatableRequests.filter(request => request.annotation_path === annotationPath) : [];
-  const annotationRequests = pageRequests.length ? pageRequests : annotatableRequests;
+  const annotationRequests = annotationPath ? pageRequests : annotatableRequests;
 
   return (
     <>
@@ -214,8 +214,15 @@ export function BotChat({ inline = false }: { inline?: boolean }) {
             <div className="space-y-2 overflow-auto p-4" aria-live="polite">
               {error ? <p role="alert" className="text-sm text-destructive">{error}</p> : available === null ? (
                 <p className="text-sm text-muted-foreground">{t("Načítají se náhledy…", "Loading previews…")}</p>
-              ) : !annotatableRequests.length ? (
-                <p className="text-sm text-muted-foreground">{t("Pro tento web teď není připravený náhled k anotování.", "No preview is ready for annotations on this website.")}</p>
+              ) : !annotationRequests.length ? (
+                <div className="space-y-2">
+                  <p className="text-sm text-muted-foreground">{annotationPath
+                    ? t("Pro tuto stránku není připravený náhled k anotování.", "No preview is ready for annotations on this page.")
+                    : t("Pro tento web není připravený náhled k anotování.", "No preview is ready for annotations on this website.")}</p>
+                  {annotationPath && annotatableRequests.length > 0 && <Button type="button" variant="outline" onClick={() => setAnnotationPath(undefined)}>
+                    {t("Všechny náhledy webu", "All website previews")}
+                  </Button>}
+                </div>
               ) : annotationRequests.map((request, index) => (
                 <Button key={request.id} asChild variant="outline" className="w-full justify-between">
                   <a href={request.annotation_url} target="_blank" rel="noreferrer">

@@ -24,8 +24,10 @@ import {
   Code,
   Image as ImageIcon,
   List,
+  ListTree,
   ListOrdered,
   Minus,
+  Palette,
   Plus,
   Redo2,
   RemoveFormatting,
@@ -41,10 +43,15 @@ import {
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import SlashCommands from "./slash-command/commands";
 import { requestImageAndInsert } from "./slash-command/suggestion";
-import { ArticleBlocks } from "./article-blocks";
+import { ArticleBlocks, openArticleInserter } from "./article-blocks";
+import { articleInsertionBoundary, changeSelectedArticleColumn, selectedArticleColumnCount } from "./article-block-operations";
+import { ArticleOutline } from "./article-outline";
+import { ArticleColumn, ArticleColumns } from "./article-columns";
 import { ArticleRecommendation } from "./article-recommendation";
+import { TextTone, textTones } from "./text-tone";
 import type {
   ImagePickerContext,
   ImagePickerFileResult,
@@ -171,8 +178,10 @@ type ActiveState = {
   strike: boolean;
   code: boolean;
   link: boolean;
+  tone: string;
   canUndo: boolean;
   canRedo: boolean;
+  selectedColumnCount: number;
 };
 
 const defaultActiveState: ActiveState = {
@@ -183,8 +192,10 @@ const defaultActiveState: ActiveState = {
   strike: false,
   code: false,
   link: false,
+  tone: "",
   canUndo: false,
   canRedo: false,
+  selectedColumnCount: 0,
 };
 
 type UploadableImageAttrs = {
@@ -280,6 +291,11 @@ export function Editor({
   const [showLinkInput, setShowLinkInput] = useState(false);
   const [showTableActions, setShowTableActions] = useState(false);
   const [showAltInput, setShowAltInput] = useState(false);
+  const [showBlockOutline, setShowBlockOutline] = useState(false);
+  const [toneOpen,setToneOpen] = useState(false);
+  const toneSelection = useRef<{doc:ProseMirrorNode;from:number;to:number} | null>(null);
+  const toneApplied = useRef(false);
+  const outlineToggle = useRef<HTMLButtonElement>(null);
   const [isInTable, setIsInTable] = useState(false);
   const [isOnImage, setIsOnImage] = useState(false);
   const [linkUrl, setLinkUrl] = useState("");
@@ -297,6 +313,21 @@ export function Editor({
   const editorLabel = articleToolbar ? ui("Article body") : undefined;
   const articleBlockOptions = useRef({ onRequestImage, enableImages, imageFallback, insertArticleImage });
   articleBlockOptions.current = { onRequestImage, enableImages, imageFallback, insertArticleImage };
+  const blockControls = {
+    labels: () => ({
+      add: currentUi("Add article block"), up: currentUi("Move block up"), down: currentUi("Move block down"),
+      remove: currentUi("Remove block"), duplicate: currentUi("Duplicate block"), search: currentUi("Search blocks"),
+      empty: currentUi("No matching blocks"), layout: currentUi("Choose column layout"),
+      choices: {
+        text: currentUi("Text"), heading: currentUi("Heading 2"), heading3: currentUi("Heading 3"),
+        bullet: currentUi("Bulleted list"), ordered: currentUi("Numbered list"), quote: currentUi("Quote"),
+        ...(articleBlockOptions.current.enableImages ? { image: currentUi("Image") } : {}),
+        table: currentUi("Table"), recommendation: currentUi("Recommendation"), columns: currentUi("Columns"),
+        code: currentUi("Code block"), separator: currentUi("Separator"),
+      },
+    }),
+    image: (position: () => number | undefined) => { void articleBlockOptions.current.insertArticleImage(position); },
+  };
 
   const editor = useEditor({
     extensions: [
@@ -318,6 +349,7 @@ export function Editor({
       TableRow,
       TableHeader,
       TableCell,
+      TextTone,
       Placeholder.configure({
         placeholder: ({
           node,
@@ -336,20 +368,9 @@ export function Editor({
       }),
       Markdown,
       ArticleRecommendation,
-      ...(articleToolbar ? [ArticleBlocks.configure({
-        labels: () => ({
-          add: currentUi("Add article block"),
-          up: currentUi("Move block up"),
-          down: currentUi("Move block down"),
-          choices: {
-            text: currentUi("Text"), heading: currentUi("Heading 2"),
-            bullet: currentUi("Bulleted list"), ordered: currentUi("Numbered list"), quote: currentUi("Quote"),
-            ...(articleBlockOptions.current.enableImages ? { image: currentUi("Image") } : {}),
-            table: currentUi("Table"), recommendation: currentUi("Recommendation"),
-          },
-        }),
-        image: position => { void articleBlockOptions.current.insertArticleImage(position); },
-      })] : []),
+      ArticleColumn,
+      ArticleColumns,
+      ...(articleToolbar ? [ArticleBlocks.configure(blockControls)] : []),
       SlashCommands.configure({
         onRequestImage: enableImages ? (onRequestImage ?? null) : null,
         onInsertLocalImageFile: ({ file, alt, title }) => {
@@ -359,6 +380,7 @@ export function Editor({
           });
         },
         enableImages,
+        editorialBlocks: articleToolbar,
         imageSlashFallback: imageFallback === "prompt-url" ? "prompt-url" : "none",
       }),
     ],
@@ -470,8 +492,10 @@ export function Editor({
         strike: currentEditor.isActive("strike"),
         code: currentEditor.isActive("code"),
         link: currentEditor.isActive("link"),
+        tone: currentEditor.getAttributes("websTone").tone ?? "",
         canUndo: articleToolbar && currentEditor.can().undo(),
         canRedo: articleToolbar && currentEditor.can().redo(),
+        selectedColumnCount: articleToolbar ? selectedArticleColumnCount(currentEditor) : 0,
       };
     },
   }) as ActiveState | null) ?? defaultActiveState;
@@ -982,6 +1006,17 @@ export function Editor({
         <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 rounded-lg border bg-[var(--editorial-work,var(--muted))] px-2 py-1.5 xl:sticky xl:top-[4.25rem] xl:z-10"
           role="group" aria-label={ui("Text formatting")}>
           <div className="flex items-center gap-0.5 border-r pr-1.5">
+            <Button type="button" size="icon" className="size-9" aria-label={ui("Open block inserter")} title={ui("Open block inserter")}
+              aria-haspopup="dialog" aria-expanded="false" onMouseDown={event => event.preventDefault()} onClick={event => {
+                const doc = editor.state.doc;
+                const pos = articleInsertionBoundary(editor);
+                openArticleInserter(editor, event.currentTarget, () => editor.state.doc === doc ? pos : undefined, blockControls);
+              }}><Plus aria-hidden="true" /></Button>
+            <Button ref={outlineToggle} type="button" variant={showBlockOutline ? "secondary" : "ghost"} size="icon" className="size-9"
+              aria-label={ui("Block list")} title={ui("Block list")} aria-expanded={showBlockOutline}
+              onClick={() => setShowBlockOutline(value => !value)}><ListTree aria-hidden="true" /></Button>
+          </div>
+          <div className="flex items-center gap-0.5 border-r pr-1.5">
             <Button type="button" variant="ghost" size="icon" className="size-9" disabled={!activeState.canUndo}
               onMouseDown={(event) => event.preventDefault()} onClick={() => editor.chain().focus().undo().run()} aria-label={ui("Undo")} title={ui("Undo")}>
               <Undo2 aria-hidden="true" />
@@ -991,6 +1026,12 @@ export function Editor({
               <Redo2 aria-hidden="true" />
             </Button>
           </div>
+          {!!activeState.selectedColumnCount && <div className="flex items-center gap-1 border-r pr-1.5">
+            <Button type="button" size="sm" variant="ghost" disabled={activeState.selectedColumnCount >= 3}
+              onMouseDown={event => event.preventDefault()} onClick={() => changeSelectedArticleColumn(editor, "add")}>{ui("Add column")}</Button>
+            <Button type="button" size="sm" variant="ghost" disabled={activeState.selectedColumnCount <= 2}
+              onMouseDown={event => event.preventDefault()} onClick={() => changeSelectedArticleColumn(editor, "remove")}>{ui("Remove column")}</Button>
+          </div>}
           <select
             value={activeState.blockType}
             onChange={(event) => setBlockType(event.target.value as BlockType)}
@@ -1003,6 +1044,7 @@ export function Editor({
             ...inlineActions.slice(0, 3),
             { label: "Bulleted list", icon: List, run: () => editor.chain().focus().toggleBulletList().run(), pressed: activeState.blockType === "bulletList" },
             { label: "Numbered list", icon: ListOrdered, run: () => editor.chain().focus().toggleOrderedList().run(), pressed: activeState.blockType === "orderedList" },
+            { label: "Insert table", icon: TableIcon, run: () => { if (!editor.isActive("table")) editor.chain().focus().insertTable({rows:3,cols:3,withHeaderRow:true}).run(); } },
             { label: "Link", icon: LinkIcon, run: openLinkInput, pressed: activeState.link || showLinkInput },
             ...(enableImages && onRequestImage ? [{
               label: "Image",
@@ -1027,6 +1069,26 @@ export function Editor({
               <Icon aria-hidden="true" />
             </Button>
           ))}
+          <Popover open={toneOpen} onOpenChange={open=>{
+            if (open) { const {doc,selection:{from,to}}=editor.state;toneSelection.current={doc,from,to};toneApplied.current=false; }
+            setToneOpen(open);
+          }}>
+            <PopoverTrigger asChild><Button type="button" size="icon" variant={activeState.tone ? "secondary" : "ghost"} aria-label={ui("Text color")} title={ui("Text color")} onMouseDown={event=>event.preventDefault()}><Palette aria-hidden="true" /></Button></PopoverTrigger>
+            <PopoverContent align="start" className="w-36 space-y-0.5 p-1" onCloseAutoFocus={event=>{if(toneApplied.current)event.preventDefault();}}>
+              {["",...Object.keys(textTones)].map(key=>{
+                const color=Object.hasOwn(textTones,key) ? textTones[key as keyof typeof textTones] : null;
+                return <Button key={key} type="button" size="sm" variant="ghost" className="w-full justify-start" aria-pressed={activeState.tone===key} onClick={()=>{
+                  const range=toneSelection.current;
+                  const command=editor.chain();
+                  if (range && range.doc===editor.state.doc) command.setTextSelection({from:range.from,to:range.to});
+                  if (color) command.setMark("websTone",{tone:key});else command.unsetMark("websTone");
+                  toneApplied.current=true;command.focus().run();setToneOpen(false);
+                }}>
+                  <span className="size-3 rounded-sm border" style={color ? {background:color.hex} : undefined} aria-hidden="true" />{ui(color?.en ?? "Default color")}
+                </Button>;
+              })}
+            </PopoverContent>
+          </Popover>
         </div>
       )}
       <BubbleMenu
@@ -1223,7 +1285,13 @@ export function Editor({
           ) : null}
         </div>
       </BubbleMenu>
-      <EditorContent editor={editor} />
+      <div className={cn("min-w-0", articleToolbar && showBlockOutline && "mt-2 grid min-w-0 items-start gap-3 lg:grid-cols-[minmax(10rem,14rem)_minmax(0,1fr)]")}>
+        {articleToolbar && showBlockOutline && <ArticleOutline editor={editor} onClose={() => {
+          setShowBlockOutline(false);
+          outlineToggle.current?.focus();
+        }} />}
+        <EditorContent editor={editor} className="min-w-0" />
+      </div>
     </div>
   );
 }

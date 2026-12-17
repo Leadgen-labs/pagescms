@@ -91,6 +91,7 @@ type NavItem = {
   label: string;
   href: string;
   icon: React.ReactNode;
+  active?: boolean;
 };
 
 type NavigationNode = {
@@ -366,7 +367,11 @@ export function RepoSidebar({ editorial = false, siteUrl, visualEditorUrl }: {
     const items: NavItem[] = [];
     if (user?.isAdmin) items.push({key:"superadmin",label:ui("Superadmin overview"),href:"/admin/weby",icon:<LayoutDashboard className="size-4"/>});
     if (config.repo.startsWith("webs-obsah-")) items.push({key:"prehled",label:t("Přehled webu", "Website overview"),href:`/${config.owner}/${config.repo}/${encodeURIComponent(config.branch)}/prehled`,icon:<LayoutDashboard className="size-4"/>});
-    if (config.repo.startsWith("webs-obsah-")) items.push({key:"submissions",label:t("Formuláře a poptávky", "Forms and enquiries"),href:`/${config.owner}/${config.repo}/${encodeURIComponent(config.branch)}/submissions`,icon:<Database className="size-4"/>});
+    if (config.repo.startsWith("webs-obsah-")) {
+      const base=`/${config.owner}/${config.repo}/${encodeURIComponent(config.branch)}/submissions`;
+      items.push({key:"submissions",label:t("Přijaté poptávky", "Received enquiries"),href:base,icon:<Database className="size-4"/>},
+        {key:"form-catalog",label:t("Formuláře", "Forms"),href:`${base}/forms`,icon:<FileText className="size-4"/>});
+    }
 
     const configObject = (config.object as any) ?? {};
 
@@ -579,8 +584,8 @@ export function RepoSidebar({ editorial = false, siteUrl, visualEditorUrl }: {
     );
   }
 
-  const renderNavigationGroup = (label: string, nodes: NavigationNode[]) => {
-    if (nodes.length === 0) return null;
+  const renderNavigationGroup = (label: string, nodes: NavigationNode[], extra: NavItem[] = []) => {
+    if (nodes.length === 0 && !extra.length) return null;
 
     return (
       <SidebarGroup>
@@ -588,6 +593,11 @@ export function RepoSidebar({ editorial = false, siteUrl, visualEditorUrl }: {
         <SidebarGroupContent>
           <SidebarMenu>
             {nodes.map((node) => renderNavigationNode(node, `${label}-${node.name}`))}
+            {extra.map(item => <SidebarMenuItem key={item.key}>
+              <SidebarMenuButton asChild isActive={item.active || pathname === item.href}>
+                <Link href={publicProjectPath(item.href)} onClick={handleNavigation}>{item.icon}<span>{item.label}</span></Link>
+              </SidebarMenuButton>
+            </SidebarMenuItem>)}
           </SidebarMenu>
         </SidebarGroupContent>
       </SidebarGroup>
@@ -603,8 +613,8 @@ export function RepoSidebar({ editorial = false, siteUrl, visualEditorUrl }: {
         <SidebarGroupContent>
           <SidebarMenu>
             {items.map((item) => {
-              const isActive =
-                pathname === item.href || pathname.startsWith(`${item.href}/`);
+              const isActive = (pathname === item.href || pathname.startsWith(`${item.href}/`)) &&
+                (item.key !== "submissions" || !pathname.startsWith(`${item.href}/forms`));
               return (
                 <SidebarMenuItem key={item.key}>
                   <SidebarMenuButton asChild isActive={isActive}>
@@ -627,6 +637,18 @@ export function RepoSidebar({ editorial = false, siteUrl, visualEditorUrl }: {
     ...contentNavigation.filter((node) => node.type === "collection" && /^(blog|redakcni-stranky)-/.test(node.name)),
     ...contentNavigation.filter((node) => node.type === "group" && node.name === "stranky"),
   ] : [];
+  const projectBase = config ? `/${config.owner}/${config.repo}/${encodeURIComponent(config.branch)}` : "";
+  const configuredGroup = contentNavigation.find(node => node.type === "group" && node.name === "nastaveni");
+  const configuredSettings = configuredGroup?.items ?? [];
+  const blockRoute = configuredSettings.find(node => node.name === "opakovatelne-bloky")
+    ?? configuredSettings.find(node => node.name === "bannery-clanku");
+  const websiteTools: NavItem[] = [
+    {key:"stav-webu",label:t("Stav webu","Website status"),href:`${projectBase}/stav-webu`,icon:<LayoutDashboard className="size-4" />},
+    ...(configuredSettings.some(node => ["nastaveni-web","nastaveni-firma"].includes(node.name))
+      ? [{key:"nastaveni-webu",label:t("Nastavení webu","Website settings"),href:`${projectBase}/nastaveni-webu`,icon:<Settings className="size-4" />}] : []),
+    ...(configuredSettings.some(node => node.name === "navigace-webu")
+      ? [{key:"navigace-webu",label:t("Navigace","Navigation"),href:`${projectBase}/file/navigace-webu`,icon:<ListVideo className="size-4" />}] : []),
+  ];
   const groups = [
     editorial && renderFlatGroup(t("Web", "Website"), adminItems.filter(item => item.key === "prehled"), <>
             {siteUrl && <SidebarMenuItem>
@@ -644,15 +666,20 @@ export function RepoSidebar({ editorial = false, siteUrl, visualEditorUrl }: {
             {visualEditorUrl && <SidebarMenuItem>
               <SidebarMenuButton asChild isActive={publicProjectPath(pathname) === visualEditorUrl}>
                 <Link href={visualEditorUrl} onClick={handleNavigation}>
-                  <PencilLine aria-hidden="true" /><span>{t("Vizuální úpravy", "Visual editor")}</span>
+                  <PencilLine aria-hidden="true" /><span>{t("Upravit na webu", "Edit on website")}</span>
                 </Link>
               </SidebarMenuButton>
             </SidebarMenuItem>}
     </>),
-    renderNavigationGroup(t("Obsah", "Content"), editorial ? editorialNavigation : contentNavigation),
+    renderNavigationGroup(t("Obsah", "Content"), editorial ? editorialNavigation : contentNavigation, editorial && blockRoute ? [{
+      key:"opakovatelne-bloky",label:t("Opakovatelné bloky","Reusable blocks"),href:`${projectBase}/file/${blockRoute.name}`,icon:<FileStack className="size-4" />,
+      active:pathname === `${projectBase}/file/bannery-clanku`,
+    }] : []),
     renderNavigationGroup(t("Soubory", "Files"), mediaNavigation),
-    editorial && renderFlatGroup(t("Poptávky", "Enquiries"), adminItems.filter((item) => item.key === "submissions")),
-    editorial && renderNavigationGroup(t("Nastavení obsahu", "Content settings"), contentNavigation.filter((node) => !editorialNavigation.includes(node))),
+    editorial && renderFlatGroup(t("Poptávky", "Enquiries"), adminItems.filter((item) => item.key === "submissions" || item.key === "form-catalog")),
+    editorial && renderFlatGroup(t("Správa webu", "Website management"), websiteTools),
+    editorial && renderNavigationGroup(t("Nastavení obsahu", "Content settings"), contentNavigation.filter((node) => !editorialNavigation.includes(node) && node.name !== "nastaveni")),
+    editorial && renderNavigationGroup(t("Nástroje webu", "Website tools"), configuredSettings.filter(node => !["nastaveni-web","nastaveni-firma","nastaveni-stranky","opakovatelne-bloky","bannery-clanku","navigace-webu","kontakt-pole"].includes(node.name))),
     rootActions.length > 0 && config
       ? (
         <SidebarGroup key="Actions">
@@ -670,7 +697,7 @@ export function RepoSidebar({ editorial = false, siteUrl, visualEditorUrl }: {
         </SidebarGroup>
       )
       : null,
-    renderFlatGroup(t("Správa", "Admin"), editorial ? adminItems.filter((item) => item.key !== "prehled" && item.key !== "submissions") : adminItems),
+    renderFlatGroup(t("Správa", "Admin"), editorial ? adminItems.filter((item) => item.key !== "prehled" && item.key !== "submissions" && item.key !== "form-catalog") : adminItems),
   ].filter(Boolean);
 
   return (

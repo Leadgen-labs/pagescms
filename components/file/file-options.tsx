@@ -38,6 +38,7 @@ export function FileOptions({
   portalProps,
   onDelete,
   onRename,
+  extraActions,
   children
 }: {
   path: string;
@@ -49,6 +50,7 @@ export function FileOptions({
   portalProps?: any;
   onDelete?: (path: string) => void;
   onRename?: (path: string, newPath: string) => void;
+  extraActions?: React.ReactNode;
   children: React.ReactNode;
 }) {
   const { config } = useConfig();
@@ -116,6 +118,7 @@ export function FileOptions({
             {children}
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end" portalProps={portalProps}>
+            {extraActions}
             <DropdownMenuItem asChild>
               <a href={`https://github.com/${config.owner}/${config.repo}/blob/${encodeURIComponent(config.branch)}/${path}`} target="_blank">
                 <UiText text={"View on GitHub"} /> <ArrowUpRight className="size-3 text-muted-foreground ml-auto" />

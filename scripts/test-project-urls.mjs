@@ -92,3 +92,11 @@ test('export/import short URLs reach the original authorized project route', () 
     assert.equal(rewritten.headers.get('x-middleware-request-x-return-to'), short + '?tab=content');
   }
 });
+
+test('form catalog and shared application submissions preserve project and filter',()=>{
+  const details=proxy(new NextRequest('https://cms.mobilut.com/kesek/submissions/forms/pujcka'));
+  assert.equal(details.headers.get('x-middleware-rewrite'),'https://cms.mobilut.com'+base+'/submissions/forms/pujcka');
+  const history=proxy(new NextRequest('https://cms.mobilut.com/kesek/submissions?form=zadost'));
+  assert.equal(history.headers.get('x-middleware-rewrite'),'https://cms.mobilut.com'+base+'/submissions?form=zadost');
+  assert.equal(history.headers.get('x-middleware-request-x-return-to'),'/kesek/submissions?form=zadost');
+});
