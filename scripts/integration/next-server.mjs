@@ -20,7 +20,7 @@ process.env.BASE_URL = origin;
 installProviderFixture({ origin, trace: process.env.CMS_TEST_TRACE,
   legacy: process.env.CMS_TEST_LEGACY === '1', pilot: process.env.CMS_TEST_PILOT === '1' });
 const app = next({ dev: true, hostname: 'localhost', port, httpServer: server,
-  conf: { distDir: process.env.CMS_TEST_DIST_DIR, devIndicators: false } });
+  conf: { distDir: process.env.CMS_TEST_DIST_DIR, devIndicators: false, experimental: { turbopackFileSystemCacheForDev: false } } });
 await app.prepare();
 handle = app.getRequestHandler();
 process.send(origin);

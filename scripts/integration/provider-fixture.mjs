@@ -157,6 +157,9 @@ export function installProviderFixture({ origin, trace, legacy, pilot }) {
         return Response.json({ id: 'test' });
       }
       if (url.hostname === 'api.github.com' && path === repoPath + '/installation') return Response.json({ id: 9 });
+      if (url.hostname === 'api.github.com' && path.toLowerCase() === '/orgs/' + owner.toLowerCase() + '/installation') {
+        return Response.json({ id: 9 });
+      }
       if (url.hostname === 'api.github.com' && path === '/app/installations/9/access_tokens') {
         return Response.json({ token: 'fixture-editor', expires_at: new Date(Date.now() + 3600000).toISOString() });
       }
@@ -276,6 +279,7 @@ export function installProviderFixture({ origin, trace, legacy, pilot }) {
     }
     if (url.origin === botOrigin && path === '/cms/overview' && method === 'POST') {
       const { op } = await request.json();
+      if (op === 'configured_domain') return Response.json({ domain: 'firma.cz' });
       if (op === 'navigation') return Response.json({ url: fixtureSite.url, defaultLocale: 'cs', routes: ['/', '/kontakt/'] });
       if (op === 'all') {
         log({type:'portfolio-overview'});
@@ -295,13 +299,17 @@ export function installProviderFixture({ origin, trace, legacy, pilot }) {
       const input = JSON.parse(await request.text());
       if (input.email !== 'client@example.test' || input.repo !== owner + '/' + repo) return error(404, 'No fixture order');
       if (input.op === 'prepare_invite' && input.admin && input.sandbox === false) {
-        return Response.json({ launch: { state: 'ready', canCheckout: true, test: false, adminPilot: false } });
+        if (input.domain || input.billingCountry !== 'CZ') return error(400, 'Billing details required');
+        return Response.json({ launch: { state: 'ready', domain: 'firma.cz', canCheckout: true, test: false, adminPilot: false } });
       }
       if (input.admin) return error(404, 'No fixture order');
       if (input.op !== 'status') return error(400, 'Fixture accepts status only');
       const paid = existsSync(trace + '.paid');
-      return Response.json({ launch: { state: paid ? 'paid' : 'checkout', amount: 1490, plan: 'standard',
-        canCheckout: !paid, canSetDomain: paid, domainAfterPayment: true, test: false, adminPilot: false } });
+      if (input.paymentReturn) log({ type: 'payment-return-probe' });
+      return Response.json({ launch: { state: paid ? 'dns' : 'checkout', amount: 399, totalWithVat: 482.79, plan: 'standard',
+        offers: [{ tier: 'self', amount: 39900, baseAmount: 39900 }, { tier: 'portfolio', amount: 59900, baseAmount: 59900 }, { tier: 'managed', amount: 99900, baseAmount: 99900 }],
+        domain: 'firma.cz', dns: paid ? 'CNAME www launch.example.test' : null,
+        canCheckout: !paid, test: false, taxExclusive: true, adminPilot: false } });
     }
 
     if (url.origin === botOrigin && path === '/cms/article' && method === 'POST') {

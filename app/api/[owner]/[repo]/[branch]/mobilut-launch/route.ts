@@ -21,13 +21,14 @@ export async function POST(request: Request, context: { params: Promise<{ owner:
     if (raw.length > 2000) throw createHttpError("Požadavek je příliš dlouhý.", 413);
     let input;
     try { input = JSON.parse(raw); } catch { throw createHttpError("Neplatný požadavek.", 400); }
-    if (!["status", "price", "domain", "checkout", "portal"].includes(input?.op)) {
+    if (!["status", "price", "domain", "checkout", "portal", "portfolio_members", "portfolio_assign", "portfolio_remove"].includes(input?.op)) {
       throw createHttpError("Neplatný požadavek.", 400);
     }
     const { status, data } = await callWebsBot("/api/mobilut/orders/cms", {
       op: input?.op,
       domain: input?.domain,
       plan: input?.plan,
+      member: input?.member,
       repo: `${owner}/${repo}`,
       branch,
       email: session.user.email,
