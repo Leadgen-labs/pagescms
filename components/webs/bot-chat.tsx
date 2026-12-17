@@ -4,7 +4,7 @@ import { capture, combine, selectArea, type Mark, type Selection } from "./annot
 import { ErrorText } from "@/components/error-text";
 import { UiText } from "@/components/ui-text";
 import { useLanguage } from "@/contexts/language-context";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { Popover, PopoverTrigger, PopoverContent } from "@/components/ui/popover";
 import { Archive, ArchiveRestore, Camera, BarChart3, Check, CircleCheck, MousePointerClick, ExternalLink, Loader2, MessageCircle, Paperclip, Plus, ArrowUp, Square, Ellipsis, Trash2 } from "lucide-react";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -83,7 +83,7 @@ type ChatResponse = {
   screenshots?:string[];
   annotations?: {id:string; title:string; description:string; path:string|null}[];
   threads?: Thread[];
-  month?: {spent:number;reserved:number;limit:number;runMax:number;extra:number;included:number;available:number;canBuy:boolean;czkPerUsd:number;capped:boolean};
+  month?: {spent:number;reserved:number;limit:number;runMax:number;maxEditUsd?:number;extra:number;included:number;available:number;canBuy:boolean;czkPerUsd:number;capped:boolean};
   sources?: {title:string;url:string}[];
   usage?: { runs: number; estimatedUsd: number } | null;
   history?: Item[];
@@ -329,6 +329,7 @@ export function BotChat({ inline = false }: { inline?: boolean }) {
   const [annotationPath, setAnnotationPath] = useState<string>();
   const [annotationReview, setAnnotationReview] = useState<string>();
   const [canApprove, setCanApprove] = useState<boolean>();
+  const [savingLimit, setSavingLimit] = useState(false);
   const [items, setItems] = useState<Item[]>([]);
   const [requests, setRequests] = useState<OpenRequest[]>([]);
   const [secure,setSecure]=useState(false);
@@ -439,7 +440,7 @@ export function BotChat({ inline = false }: { inline?: boolean }) {
 
   // Dotazování na nové zprávy: často při otevřeném panelu, jinak jen občas.
   useEffect(() => {
-    if (!enabledRepo || !apiUrl || available === false || sending) return;
+    if (!enabledRepo || !apiUrl || available === false || sending || savingLimit) return;
     let alive = true;
     let timer: ReturnType<typeof setTimeout>;
     let polling=false;
@@ -467,7 +468,7 @@ export function BotChat({ inline = false }: { inline?: boolean }) {
       alive = false;
       clearTimeout(timer);
     };
-  }, [apiUrl, available, call, enabledRepo, open, sending, thread, active?.state]);
+  }, [apiUrl, available, call, enabledRepo, open, sending, savingLimit, thread, active?.state]);
 
   useEffect(() => {
     if (open) setUnread(0);
@@ -512,6 +513,9 @@ export function BotChat({ inline = false }: { inline?: boolean }) {
   }
   const [buying,setBuying] = useState(false);
   const [usageOpen, setUsageOpen] = useState(false);
+  const editLimitId = useId();
+  const [editLimit, setEditLimit] = useState<string | null>(null);
+  const [limitError, setLimitError] = useState("");
   const [amount,setAmount] = useState(100);
   const [paying,setPaying] = useState(false);
   const [creditNote,setCreditNote] = useState("");
@@ -521,6 +525,28 @@ export function BotChat({ inline = false }: { inline?: boolean }) {
     style:"currency",currency:"CZK",minimumFractionDigits:0,maximumFractionDigits:2,
   }).format(czk);
   const cost = (usd:number) => money(usd * (month?.czkPerUsd ?? 25));
+
+  async function updateEditLimit() {
+    if (savingLimit || editLimit === null || !month?.maxEditUsd) return;
+    const entered = editLimit.trim().replace(",", ".");
+    const amount = Math.round(Number(entered) * 100);
+    if (!/^\d+(?:\.\d{1,2})?$/.test(entered) || amount % month.czkPerUsd !== 0 ||
+        amount < month.czkPerUsd * 50 || amount > month.maxEditUsd * month.czkPerUsd * 100) {
+      setLimitError(t("Zadejte částku v uvedeném rozmezí po 0,25 Kč.", "Enter an amount in the displayed range, in steps of CZK 0.25."));
+      return;
+    }
+    setSavingLimit(true);
+    setLimitError("");
+    try {
+      const result = await call({op: "editLimit", value: String(amount)});
+      if (!result?.month) throw new Error(t("Strop se nepodařilo uložit.", "Could not save the limit."));
+      setEditLimit(null);
+    } catch (error) {
+      setLimitError(error instanceof Error ? error.message : t("Strop se nepodařilo uložit.", "Could not save the limit."));
+    } finally {
+      setSavingLimit(false);
+    }
+  }
 
   async function buyCredit() {
     if (paying || !month?.canBuy) return;
@@ -1003,11 +1029,14 @@ export function BotChat({ inline = false }: { inline?: boolean }) {
                 </Popover>}
               </>}
               <div className="ml-auto min-w-0">
-                {(month || usageLabel) && <Popover open={usageOpen} onOpenChange={setUsageOpen}>
+                {(month || usageLabel) && <Popover open={usageOpen} onOpenChange={(open) => {
+                  setUsageOpen(open);
+                  if (!open && !savingLimit) { setEditLimit(null); setLimitError(""); }
+                }}>
                   <PopoverTrigger asChild>
                     <Button type="button" variant="ghost" size="sm" className="max-w-full gap-1.5 rounded-full text-xs font-medium tabular-nums sm:text-sm" aria-label={t("Odhad spotřeby","Estimated usage")} title={t("Odhad spotřeby","Estimated usage")}><BarChart3 aria-hidden /><span className="truncate">{usageLabel ?? t("Spotřeba","Usage")}</span></Button>
                   </PopoverTrigger>
-                  <PopoverContent side="top" align="end" className="max-w-[90vw] space-y-2 text-sm tabular-nums">
+                  <PopoverContent side="top" align="end" className="max-h-[70dvh] max-w-[90vw] space-y-2 overflow-y-auto text-sm tabular-nums">
                     <p className="font-medium">{t("Odhad spotřeby","Estimated usage")}</p>
                     {usageLabel && <p>{t("Tento chat","This chat")} · {usageLabel}</p>}
                     {month && <>
@@ -1015,7 +1044,31 @@ export function BotChat({ inline = false }: { inline?: boolean }) {
                       <p>{t("Zbývá v tarifu","Plan remaining")} · {cost(month.included)} / {cost(month.limit)}</p>
                       <p>{t("Dokoupený kredit","Extra credit")} · {cost(month.extra)}</p>
                       <p>{t("Rezervováno na běžící úpravy","Reserved for edits in progress")} · {cost(month.reserved)}</p>
-                      <p>{t("Limit jedné úpravy","Per-edit limit")} · {cost(month.runMax)}</p>
+                      <div className="flex items-center justify-between gap-2">
+                        <p>{t("Limit jedné úpravy","Per-edit limit")} · {cost(month.runMax)}</p>
+                        {canApprove && (month.maxEditUsd ?? 0) > 0.5 && editLimit === null && <button
+                          type="button" className="shrink-0 underline underline-offset-4 hover:text-muted-foreground"
+                          aria-label={t("Změnit limit jedné úpravy","Change per-edit limit")}
+                          onClick={() => setEditLimit(String(Math.round(month.runMax * month.czkPerUsd * 100) / 100))}
+                        >{t("Změnit","Change")}</button>}
+                      </div>
+                      {editLimit !== null && month.maxEditUsd && <div className="space-y-2 rounded-md border p-2">
+                        <label className="block text-xs" htmlFor={editLimitId}>{t("Strop pro další úpravy webu (Kč)","Limit for future edits on this site (CZK)")}</label>
+                        <div className="flex items-center gap-2">
+                          <input
+                            id={editLimitId}
+                            className="h-8 min-w-0 flex-1 rounded-md border bg-background px-2"
+                            inputMode="decimal" value={editLimit} disabled={savingLimit} aria-invalid={Boolean(limitError)} autoFocus
+                            onChange={(event) => setEditLimit(event.target.value)}
+                            onKeyDown={(event) => {
+                              if (event.key === "Enter") { event.preventDefault(); void updateEditLimit(); }
+                            }}
+                          />
+                          <Button type="button" size="sm" disabled={savingLimit} onClick={() => void updateEditLimit()}>{t("Uložit","Save")}</Button>
+                        </div>
+                        <p className="text-xs text-muted-foreground">{cost(0.5)} – {cost(month.maxEditUsd)}</p>
+                        {limitError && <p role="alert" className="text-xs text-destructive">{limitError}</p>}
+                      </div>}
                       <p className="font-semibold">{t("K dispozici","Available")} · {cost(month.available)}</p>
                       <button type="button" className="font-medium underline underline-offset-4 hover:text-muted-foreground" onClick={() => {setUsageOpen(false); setBuying(true);}}>{t("Dobít kredit","Add credit")}</button>
                     </>}
