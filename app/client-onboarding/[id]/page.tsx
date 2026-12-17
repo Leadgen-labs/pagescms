@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { MobilutLaunch } from "@/components/webs/mobilut-launch";
 import { OnboardingWebsitePreview } from "@/components/webs/onboarding-website-preview";
 import { clientSession, TERMS_VERSION } from "@/lib/client-onboarding";
+import { mobilutTermsUrl } from "@/lib/mobilut-terms";
 import { acceptClientInvitation } from "@/lib/actions/client-invitation";
 import { publicProjectPath } from "@/lib/project-url";
 import { fetchClientWebsitePreview } from "@/lib/webs/client-website-preview";
@@ -81,9 +82,12 @@ export default async function Page({ params, searchParams }: {
                   <label className="flex items-start gap-3 border-t pt-4 text-sm">
                     <input type="checkbox" className="mt-0.5 size-4 shrink-0 accent-primary" name="terms" value={version} required />
                     <span>{en ? "I agree to the " : "Souhlasím s "}
-                      <a className="underline underline-offset-2" href={terms} target="_blank" rel="noreferrer">
+                      <a className="underline underline-offset-2" href={mobilutTermsUrl(invite.language)} target="_blank" rel="noreferrer">
                         {en ? "Mobilut Terms of Service" : "obchodními podmínkami Mobilutu"}
-                      </a>.
+                      </a>{" ("}
+                      <a className="underline underline-offset-2" href={terms} target="_blank" rel="noreferrer">
+                        {en ? "version for this invitation" : "znění pro tuto pozvánku"}
+                      </a>{")."}
                     </span>
                   </label>
                   <Button type="submit">{en ? "Accept invitation and continue" : "Přijmout pozvánku a pokračovat"}</Button>

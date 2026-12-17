@@ -3,6 +3,7 @@
 import { Check } from "lucide-react";
 import type { ReactNode } from "react";
 import { useLanguage } from "@/contexts/language-context";
+import { mobilutTermsUrl } from "@/lib/mobilut-terms";
 import styles from "./client-launch.module.css";
 
 export type LaunchTier = "self" | "portfolio" | "managed";
@@ -124,9 +125,12 @@ function ClientLaunchSummary({ termsHref, confirmed, onChange }: {
         <input type="checkbox" checked={confirmed} onChange={event => onChange(event.target.checked)} />
         <span>
           {t("Souhlasím s ", "I agree to the ")}
-          <a href={termsHref ?? (language === "en" ? "https://mobilut.com/en/general-terms-of-service/" : "https://mobilut.com/obchodni-podminky/")} target="_blank" rel="noreferrer">
+          <a href={mobilutTermsUrl(language)} target="_blank" rel="noreferrer">
             {t("obchodními podmínkami", "Terms of Service")}
           </a>
+          {termsHref && <>{" ("}<a href={termsHref} target="_blank" rel="noreferrer">
+            {t("znění pro tuto pozvánku", "version for this invitation")}
+          </a>{")"}</>}
           {t(" a beru na vědomí ", " and acknowledge the ")}
           <a href={language === "en" ? "https://mobilut.com/en/privacy-policy/" : "https://mobilut.com/ochrana-osobnich-udaju/"} target="_blank" rel="noreferrer">
             {t("informace o zpracování údajů", "information on data processing")}
