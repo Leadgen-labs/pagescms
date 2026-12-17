@@ -996,22 +996,17 @@ function StandardEntry({
     // TODO: should we use a custom error class with code?
     // TODO: errors show no header (unlike collection and media). Consider standardizing templates.
     if (error === "Not found") {
-      const isSettingsPage = path === ".pages.yml";
       return (
         <div className="absolute inset-0 p-4 md:p-6 flex items-center justify-center">
           <Empty className="max-w-[420px] flex-none">
             <EmptyHeader>
-              <EmptyTitle>{isSettingsPage ? ui("Configuration not found") : ui("File not found")}</EmptyTitle>
+              <EmptyTitle>{ui("File not found")}</EmptyTitle>
               <EmptyDescription>
-                {isSettingsPage
-                  ? ui("The configuration file \".pages.yml\" does not exist yet.")
-                  : `The file "${path ?? schema?.path ?? "unknown"}" does not exist yet.`}
+                {`The file "${path ?? schema?.path ?? "unknown"}" does not exist yet.`}
               </EmptyDescription>
             </EmptyHeader>
             <EmptyContent>
-              {isSettingsPage ? (
-                <EmptyCreate type="settings"><UiText text={"Create configuration file"} /></EmptyCreate>
-              ) : canCreate ? (
+              {canCreate ? (
                 <EmptyCreate type="content" name={schema?.name ?? name}><UiText text={"Create file"} /></EmptyCreate>
               ) : null}
             </EmptyContent>
@@ -1026,13 +1021,6 @@ function StandardEntry({
               <EmptyTitle><UiText text={"Something went wrong"} /></EmptyTitle>
               <EmptyDescription><ErrorText text={String(error)}/></EmptyDescription>
             </EmptyHeader>
-            <EmptyContent>
-              <Link
-                className="inline-flex items-center justify-center rounded-md bg-primary px-3 py-2 text-sm font-medium text-primary-foreground shadow-xs hover:bg-primary/90"
-                href={`/${config.owner}/${config.repo}/${encodeURIComponent(config.branch)}/configuration`}
-              >
-                <UiText text={"Go to configuration"} /> </Link>
-            </EmptyContent>
           </Empty>
         </div>
       );

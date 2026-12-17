@@ -19,7 +19,7 @@ const EmptyCreate = ({
   onCreate
 }: {
   children: React.ReactNode;
-  type: "content" | "media" | "settings";
+  type: "content" | "media";
   name?: string;
   onCreate?: (path: string) => void;
 }) => {
@@ -35,38 +35,30 @@ const EmptyCreate = ({
   let toCreate = "";
   let redirectTo = `/${config.owner}/${config.repo}/${encodeURIComponent(config.branch)}`;
 
-  if (type === "settings") {
-    path = ".pages.yml";
-    toCreate = "configuration file";
-    redirectTo = `${redirectTo}/configuration`;
-  } else if (type === "content" || type === "media") {
-    if (!name) throw new Error(`"name" is required.`);
-    const schema = getSchemaByName(config.object, name, type);
-    if (!schema) throw new Error(`Schema not found for ${name}.`);
+  if (!name) throw new Error(`"name" is required.`);
+  const schema = getSchemaByName(config.object, name, type);
+  if (!schema) throw new Error(`Schema not found for ${name}.`);
 
-    if (type === "media") {
-      path = `${schema.input}/.gitkeep`;
-      toCreate = "media folder";
-      redirectTo = `${redirectTo}/media/${schema.name}`;
-    } else {
-      if (schema.type === "file") {
-        path = schema.path;
-        toCreate = "file";
-        if (schema.list) {
-          // Root-level list files must serialize as an array.
-          content = [];
-        } else if (schema.fields && schema.fields.length) {
-          // TODO: this will still not pass validation for patterns/required fields
-          content = initializeState(schema.fields, {});
-        }
-      } else {
-        path = `${schema.path}/.gitkeep`;
-        toCreate = "collection folder";
-      }
-      redirectTo = `${redirectTo}/${schema.type}/${schema.name}`;
-    }
+  if (type === "media") {
+    path = `${schema.input}/.gitkeep`;
+    toCreate = "media folder";
+    redirectTo = `${redirectTo}/media/${schema.name}`;
   } else {
-    throw new Error(`Invalid type "${type}".`);
+    if (schema.type === "file") {
+      path = schema.path;
+      toCreate = "file";
+      if (schema.list) {
+        // Root-level list files must serialize as an array.
+        content = [];
+      } else if (schema.fields && schema.fields.length) {
+        // TODO: this will still not pass validation for patterns/required fields
+        content = initializeState(schema.fields, {});
+      }
+    } else {
+      path = `${schema.path}/.gitkeep`;
+      toCreate = "collection folder";
+    }
+    redirectTo = `${redirectTo}/${schema.type}/${schema.name}`;
   }
 
   const handleCreate = async () => {

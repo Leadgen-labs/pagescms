@@ -21,8 +21,7 @@ import { useConfig } from "@/contexts/config-context";
 import { useRepo } from "@/contexts/repo-context";
 import { useUser } from "@/contexts/user-context";
 import { projectName } from "@/lib/project-name";
-import { canManageRepoTools, hasGithubIdentity } from "@/lib/authz-shared";
-import { isCacheEnabled, isConfigEnabled } from "@/lib/config";
+import { hasGithubIdentity } from "@/lib/authz-shared";
 import { getRootActions } from "@/lib/actions";
 import { getSchemaByName } from "@/lib/schema";
 import { resolveContentOperations } from "@/lib/operations";
@@ -370,7 +369,6 @@ export function RepoSidebar({ editorial = false }: {
 
   const adminItems = useMemo<NavItem[]>(() => {
     if (!config) return [];
-    const canManageRepo = canManageRepoTools(user, config);
 
     const items: NavItem[] = [];
     if (user?.isAdmin) items.push({key:"superadmin",label:ui("Superadmin overview"),href:"/admin/weby",icon:<LayoutDashboard className="size-4"/>});
@@ -381,41 +379,12 @@ export function RepoSidebar({ editorial = false }: {
         {key:"form-catalog",label:t("Formuláře", "Forms"),href:`${base}/forms`,icon:<FileText className="size-4"/>});
     }
 
-    const configObject = (config.object as any) ?? {};
-
-    if (canManageRepo && isCacheEnabled(configObject)) {
-      items.push({
-        key: "admin-cache",
-        label: ui("Cache"),
-        href: `/${config.owner}/${config.repo}/${encodeURIComponent(config.branch)}/cache`,
-        icon: <Database className="size-4" />,
-      });
-    }
-
-    if (canManageRepo) {
-      items.push({
-        key: "admin-actions",
-        label: t("Akce", "Actions"),
-        href: `/${config.owner}/${config.repo}/${encodeURIComponent(config.branch)}/actions`,
-        icon: <ListVideo className="size-4" />,
-      });
-    }
-
     if (canManageAccess) {
       items.push({
         key: "admin-collaborators",
         label: ui("Uživatelé a přístupy"),
         href: `/${config.owner}/${config.repo}/${encodeURIComponent(config.branch)}/collaborators`,
         icon: <Users className="size-4" />,
-      });
-    }
-
-    if (canManageRepo && isConfigEnabled(configObject)) {
-      items.push({
-        key: "admin-configuration",
-        label: t("Konfigurace", "Configuration"),
-        href: `/${config.owner}/${config.repo}/${encodeURIComponent(config.branch)}/configuration`,
-        icon: <Settings className="size-4" />,
       });
     }
 
@@ -721,10 +690,9 @@ export function RepoSidebar({ editorial = false }: {
       <RepoActionButtons actions={websiteActions} owner={config.owner} repo={config.repo} refName={config.branch} contextType="repo" layout="sidebar" />
     </SidebarGroupContent>
   </SidebarGroup> : null;
-  const repoTools = adminItems.filter(item => item.key.startsWith("admin-") && item.key !== "admin-collaborators");
   const extraContent = renderNavigationGroup(t("Nastavení obsahu", "Content settings"), otherEditorialNavigation);
   const extraSettings = renderNavigationGroup(t("Nástroje webu", "Website tools"), configuredSettings.filter(node => !["nastaveni-web","nastaveni-firma","nastaveni-stranky","opakovatelne-bloky","bannery-clanku","navigace-webu","kontakt-pole","presmerovani"].includes(node.name)));
-  const advanced = [extraContent, extraSettings, actionGroup, renderFlatGroup(t("Repozitář", "Repository"), repoTools)].filter(Boolean);
+  const advanced = [extraContent, extraSettings, actionGroup].filter(Boolean);
   const groups = [
     editorial && contentLanguage,
     editorial && renderFlatGroup("", adminItems.filter(item => item.key === "prehled")),
@@ -738,7 +706,7 @@ export function RepoSidebar({ editorial = false }: {
     !inlineMedia && renderNavigationGroup(editorial ? t("Média", "Media") : t("Soubory", "Files"), mediaNavigation),
     editorial && !role && renderFlatGroup(t("Poptávky", "Enquiries"), adminItems.filter((item) => item.key === "submissions" || item.key === "form-catalog")),
     editorial && renderFlatGroup(t("Správa webu", "Website management"), role ? websiteTools.filter(item => item.key === "mcp-server") : websiteTools),
-    editorial && !role && advanced.length > 0 && <details className="cms-nav-advanced" open={repoTools.some(item => pathname.startsWith(item.href)) || undefined}>
+    editorial && !role && advanced.length > 0 && <details className="cms-nav-advanced">
       <summary>{t("Pokročilé nástroje", "Advanced tools")}</summary>
       <div>{advanced.map((group, index) => <Fragment key={index}>{group}</Fragment>)}</div>
     </details>,

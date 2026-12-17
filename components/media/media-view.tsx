@@ -4,7 +4,6 @@ import { ErrorText } from "@/components/error-text";
 import { ui, useUi } from "@/components/use-ui";
 import { UiText } from "@/components/ui-text";
 import { Fragment, memo, type ReactNode, startTransition, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useConfig } from "@/contexts/config-context";
 import { RepoActionButtons } from "@/components/repo/repo-action-buttons";
@@ -24,7 +23,7 @@ import { MediaUpload} from "./media-upload";
 import { MediaDetail } from "./media-detail";
 import { useLanguage } from "@/contexts/language-context";
 import { Thumbnail } from "@/components/thumbnail";
-import { Button, buttonVariants } from "@/components/ui/button";
+import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -667,15 +666,8 @@ const MediaView = ({
       <Empty className="absolute inset-0 border-0 rounded-none">
         <EmptyHeader>
           <EmptyTitle><UiText text={"Media not configured"} /></EmptyTitle>
-          <EmptyDescription><UiText text={"No media folder is configured for this repository."} /></EmptyDescription>
+          <EmptyDescription><UiText text={"This website has no media library."} /></EmptyDescription>
         </EmptyHeader>
-        <EmptyContent>
-          <Link
-            className={buttonVariants({ variant: "default" })}
-            href={`/${config.owner}/${config.repo}/${encodeURIComponent(config.branch)}/configuration`}
-          >
-            <UiText text={"Open configuration"} /> </Link>
-        </EmptyContent>
       </Empty>
     );
   }

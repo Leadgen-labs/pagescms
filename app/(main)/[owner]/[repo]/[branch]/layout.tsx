@@ -78,7 +78,7 @@ export default async function Layout({
   } catch (error: any) {
     if (error.status === 404) {
       if (error.response?.data?.message === "Not Found") {
-        // Let downstream pages (especially /configuration via Entry) handle missing .pages.yml.
+        // Let the website page handle missing content configuration.
       } else {
         // We assume the branch is not valid
         errorMessage = (
