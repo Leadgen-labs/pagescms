@@ -35,6 +35,7 @@ export async function POST(
     if (!user.email) throw createHttpError("Účet nemá e-mail.", 403);
 
     const { status, data: json } = await callWebsBot("/cms/chat", {
+      ...(data.op === "credit" && data.billing ? {billing:data.billing,branch:params.branch} : {}),
       ...(data.op === "save" ? { settings: data.settings } : {}),
       ...(data.op === "suggest" ? { suggestion: data.suggestion } : {}),
       ...(["archive","restore","forget"].includes(data.op) ? { conversation: data.conversation } : {}),

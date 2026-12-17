@@ -319,6 +319,7 @@ export function BotChat({ inline = false }: { inline?: boolean }) {
   const { t } = useLanguage();
   const { config } = useConfig();
   const enabledRepo = Boolean(config?.repo?.startsWith(CONTENT_REPO_PREFIX));
+  const creditPage = config ? `/${config.owner}/${config.repo}/${encodeURIComponent(config.branch)}/ai-kredit` : "";
   const apiUrl = config ? `/api/${config.owner}/${config.repo}/${encodeURIComponent(config.branch)}/webs-bot` : "";
   const storageKey = config ? `webs-bot-chat:${config.owner}/${config.repo}` : "";
 
@@ -511,16 +512,12 @@ export function BotChat({ inline = false }: { inline?: boolean }) {
     setNote(undefined);
     setError(null);
   }
-  const [buying,setBuying] = useState(false);
   const [usageOpen, setUsageOpen] = useState(false);
   const editLimitId = useId();
   const [editLimit, setEditLimit] = useState<string | null>(null);
   const [limitError, setLimitError] = useState("");
-  const [amount,setAmount] = useState(100);
-  const [paying,setPaying] = useState(false);
   const [creditNote,setCreditNote] = useState("");
-  const purchase = useRef("");
-  const low = Boolean(month && month.available < 0.5);
+  const low = Boolean(month && month.available < 0.4);
   const money = (czk:number) => new Intl.NumberFormat(t("cs-CZ","en-GB"), {
     style:"currency",currency:"CZK",minimumFractionDigits:0,maximumFractionDigits:2,
   }).format(czk);
@@ -531,7 +528,7 @@ export function BotChat({ inline = false }: { inline?: boolean }) {
     const entered = editLimit.trim().replace(",", ".");
     const amount = Math.round(Number(entered) * 100);
     if (!/^\d+(?:\.\d{1,2})?$/.test(entered) || amount % month.czkPerUsd !== 0 ||
-        amount < month.czkPerUsd * 50 || amount > month.maxEditUsd * month.czkPerUsd * 100) {
+        amount < month.czkPerUsd * 40 || amount > month.maxEditUsd * month.czkPerUsd * 100) {
       setLimitError(t("Zadejte částku v uvedeném rozmezí po 0,25 Kč.", "Enter an amount in the displayed range, in steps of CZK 0.25."));
       return;
     }
@@ -545,25 +542,6 @@ export function BotChat({ inline = false }: { inline?: boolean }) {
       setLimitError(error instanceof Error ? error.message : t("Strop se nepodařilo uložit.", "Could not save the limit."));
     } finally {
       setSavingLimit(false);
-    }
-  }
-
-  async function buyCredit() {
-    if (paying || !month?.canBuy) return;
-    setPaying(true);
-    setError(null);
-    try {
-      purchase.current ||= crypto.randomUUID();
-      const response = await fetch(apiUrl,{method:"POST",headers:{"content-type":"application/json"},
-        body:JSON.stringify({op:"credit",action:String(amount*100),value:purchase.current})});
-      const result = await response.json();
-      if (!response.ok || !result.data?.url) throw Error(result.message || t("Platbu nelze otevřít.","Unable to open checkout."));
-      const url = new URL(result.data.url);
-      if (url.origin !== "https://checkout.stripe.com") throw Error(t("Neplatná platební adresa.","Invalid payment address."));
-      window.location.assign(url.href);
-    } catch (err) {
-      setError((err as Error).message);
-      setPaying(false);
     }
   }
 
@@ -788,8 +766,8 @@ export function BotChat({ inline = false }: { inline?: boolean }) {
             </div>
           </> : <>
           <SheetHeader className="gap-1 border-b px-4 py-3 pr-10">
-            <SheetTitle className="sr-only">{t("Chat s botem","Website chat")}</SheetTitle>
-            <SheetDescription className="text-xs">{t("Popište úpravu nebo zadejte téma článku. Před zveřejněním návrh schválíte.","Describe a change or an article topic. Review the result before publishing.")}</SheetDescription>
+            <SheetTitle className="text-xl font-semibold tracking-tight sm:text-2xl">{t("Čím lepší zadání, tím lepší výsledek.","Better instructions lead to better results.")}</SheetTitle>
+            <SheetDescription className="text-sm">{t("AI se bude doptávat, ale zkuste vše dobře popsat.","AI will ask follow-up questions. Try to describe what you need in detail.")}</SheetDescription>
             <a className="mt-1 flex items-center gap-3 rounded-lg bg-primary/30 px-3 py-2 text-sm hover:bg-primary/50" href={reviewUrl ?? "#annotations"} target={reviewUrl ? "_blank" : undefined} rel="noreferrer" onClick={event=>{
               if(openPreview){event.preventDefault();openPreview();return;}
               if (!reviewUrl) {event.preventDefault();if(secure){if(!readingImage && !sending)setCanvas(true);return;}setAnnotationPath(undefined);setAnnotationReview(undefined);setAnnotations(true);}
@@ -936,25 +914,7 @@ export function BotChat({ inline = false }: { inline?: boolean }) {
           {creditNote && <div role="status" className="mx-4 mb-2 flex items-center justify-between gap-2 rounded-xl bg-muted px-3 py-2 text-sm">{creditNote}
             <Button type="button" variant="ghost" size="sm" onClick={()=>setCreditNote("")}>{t("Zavřít","Close")}</Button>
           </div>}
-          {buying ? <section className="mx-auto mb-4 w-[calc(100%_-_2rem)] max-w-[48rem] shrink-0 space-y-3 overflow-y-auto rounded-2xl border bg-background p-4 max-h-[72dvh]">
-            <div className="flex items-center justify-between"><h3 className="font-semibold">{t("Dobít kredit na AI úpravy","Add AI editing credit")}</h3>
-              <Button type="button" variant="ghost" size="sm" disabled={paying} onClick={()=>{setBuying(false);setError(null);}}>{t("Zpět","Back")}</Button></div>
-            {month?.canBuy ? <>
-            <p className="text-sm text-muted-foreground">{t("Jednorázová platba pro tento web. Dokoupený kredit se čerpá po vyčerpání tarifu a nepropadá na konci měsíce.","One-time payment for this site. Extra credit is used after your plan allowance and does not expire at the end of the month.")}</p>
-            <fieldset className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-              <legend className="sr-only">{t("Částka bez DPH","Amount before VAT")}</legend>
-              {[100,250,500,1000].map(value=><label key={value} className={cn("flex cursor-pointer items-center gap-2 rounded-xl border p-3 text-sm focus-within:ring-2",amount===value && "border-foreground bg-muted")}>
-                <input type="radio" name="credit" checked={amount===value} disabled={paying} onChange={()=>{setAmount(value);purchase.current="";}}/>
-                <span className="font-semibold tabular-nums">{money(value)}</span>
-              </label>)}
-            </fieldset>
-            <p className="text-sm tabular-nums">{money(amount)} + {money(amount*0.21)} {t("DPH (21 %)","VAT (21%)")}</p>
-            {error && <p role="alert" className="text-sm text-destructive"><ErrorText text={String(error)}/></p>}
-            <Button type="button" className="w-full" disabled={paying} onClick={()=>void buyCredit()}>{paying ? t("Otevírám Stripe…","Opening Stripe…") : t("Pokračovat k platbě","Continue to payment")+" · "+money(amount*1.21)}</Button>
-            </> : <p className="text-sm text-muted-foreground">{month?.capped
-              ? t("Dobití u tohoto webu nepovoluje jeho nastavení limitů úprav.","This site's edit limits prevent top-ups.")
-              : t("Dobití od 100 Kč bez DPH může zaplatit plátce aktivního českého předplatného. Pokud platby spravuje někdo jiný, požádejte ho o dobití.", "The payer of an active Czech subscription can add credit from CZK 100 before VAT. If someone else manages billing, ask them to top up.")}</p>}
-          </section> : <form
+          <form
             className="mx-auto mb-4 max-h-[45dvh] w-[calc(100%_-_2rem)] max-w-[48rem] shrink-0 space-y-1 overflow-y-auto rounded-2xl border bg-background p-2 shadow-xs focus-within:border-muted-foreground/40 sm:mb-6"
             onSubmit={(e) => {
               e.preventDefault();
@@ -962,9 +922,8 @@ export function BotChat({ inline = false }: { inline?: boolean }) {
             }}
           >
             {low && !running && <div role="status" className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-muted p-3 text-sm">
-              <span className="min-w-40 flex-1">{t("Na další úpravu potřebujete alespoň 12,50 Kč. Zbývá","Each edit requires at least CZK 12.50. Available")} {cost(month!.available)}.
-                {!month?.canBuy && t(" Obraťte se na správce fakturace."," Contact the billing owner.")}</span>
-              {month?.canBuy && <Button type="button" onClick={()=>setBuying(true)}>{t("Dobít kredit","Add credit")}</Button>}
+              <span className="min-w-40 flex-1">{t("Na další úpravu potřebujete alespoň 10 Kč. Zbývá","Each edit requires at least CZK 10. Available")} {cost(month!.available)}.</span>
+              <a className="font-medium underline underline-offset-4" href={creditPage}>{t("Dobít kredit","Add credit")}</a>
             </div>}
             {error && (
               <p className="text-sm text-destructive" role="alert">
@@ -1066,11 +1025,11 @@ export function BotChat({ inline = false }: { inline?: boolean }) {
                           />
                           <Button type="button" size="sm" disabled={savingLimit} onClick={() => void updateEditLimit()}>{t("Uložit","Save")}</Button>
                         </div>
-                        <p className="text-xs text-muted-foreground">{cost(0.5)} – {cost(month.maxEditUsd)}</p>
+                        <p className="text-xs text-muted-foreground">{cost(0.4)} – {cost(month.maxEditUsd)}</p>
                         {limitError && <p role="alert" className="text-xs text-destructive">{limitError}</p>}
                       </div>}
                       <p className="font-semibold">{t("K dispozici","Available")} · {cost(month.available)}</p>
-                      <button type="button" className="font-medium underline underline-offset-4 hover:text-muted-foreground" onClick={() => {setUsageOpen(false); setBuying(true);}}>{t("Dobít kredit","Add credit")}</button>
+                      <a className="font-medium underline underline-offset-4 hover:text-muted-foreground" href={creditPage}>{t("Dobít kredit","Add credit")}</a>
                     </>}
                     <p className="text-xs text-muted-foreground">{t("Bez DPH. Nedobíjí se automaticky. Obnoví se další měsíc.","Excludes VAT. No automatic top-ups. The plan allowance resets next month.")}</p>
                   </PopoverContent>
@@ -1086,7 +1045,7 @@ export function BotChat({ inline = false }: { inline?: boolean }) {
                 </Button>
               )}
             </div>
-          </form>}
+          </form>
           </div>
           </div>
           </>}
