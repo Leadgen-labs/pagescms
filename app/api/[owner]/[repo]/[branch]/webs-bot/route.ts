@@ -55,7 +55,7 @@ export async function POST(
     const raw = await request.text();
     if (raw.length > 840000) throw createHttpError("Příloha je příliš velká.", 413);
     const data = JSON.parse(raw || "null");
-    if (!["archive","restore","prepareArticle","publishArticle","poll", "send", "action", "available", "pages", "settings", "save", "suggest", "forget", "annotate", "screenshot", "credit", "creditStatus", "editLimit"].includes(data?.op)) throw createHttpError("Neplatná operace.", 400);
+    if (!["share","unshare","archive","restore","prepareArticle","publishArticle","poll", "send", "action", "available", "pages", "settings", "save", "suggest", "forget", "annotate", "screenshot", "credit", "creditStatus", "editLimit"].includes(data?.op)) throw createHttpError("Neplatná operace.", 400);
     if (["credit", "creditStatus", "editLimit"].includes(data.op) && !user.emailVerified) throw createHttpError("Ověřte svůj e-mail.", 403);
     const permission = data.op === "suggest" || data.op === "available" ? "edit" : "manage";
     const { token } = await getToken(user, params.owner, params.repo, permission);
@@ -69,7 +69,7 @@ export async function POST(
       ...checkout,
       ...(data.op === "save" ? { settings: data.settings } : {}),
       ...(data.op === "suggest" ? { suggestion: data.suggestion } : {}),
-      ...(["archive","restore","forget"].includes(data.op) ? { conversation: data.conversation } : {}),
+      ...(["share","unshare","archive","restore","forget"].includes(data.op) ? { conversation: data.conversation } : {}),
       ...(data.op === "send" && typeof data.research==="string" ? { research:data.research } : {}),
       ...(data.op === "send" && data.image ? { image: data.image } : {}),
       ...(data.op === "send" && data.annotation === true ? {annotation:true} : {}),
