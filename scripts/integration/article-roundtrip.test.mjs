@@ -119,13 +119,14 @@ async function signIn(request, account) {
 }
 
 test('repository administration pages are absent for signed-in website users and superadmins', { timeout: 120000 }, async t => {
-  const { request } = await startCms(t, { admin: true });
+  const { request } = await startCms(t, { admin: true, client: true });
   const base = `/${repo.replace(/^webs-obsah-/, '')}`;
   for (const account of ['editor', 'reader']) {
     const cookies = await signIn(request, account);
     const overview = await request(base, { cookies });
     assert.equal(overview.status, 200);
     const html = await overview.text();
+    assert.match(html, new RegExp(`href="${base}/pages/`), `${account} opened the website navigation`);
     assert.doesNotMatch(html, new RegExp(`href="${base}/(?:actions|cache|configuration|settings)"`));
     for (const section of ['actions', 'cache', 'configuration', 'settings']) {
       const response = await request(`${base}/${section}`, { cookies });
