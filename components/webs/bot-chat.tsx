@@ -924,7 +924,7 @@ export function BotChat({ inline = false }: { inline?: boolean }) {
           >
             {low && !running && <div role="status" className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-muted p-3 text-sm">
               <span className="min-w-40 flex-1">{t("Na další úpravu potřebujete alespoň 10 Kč. Zbývá","Each edit requires at least CZK 10. Available")} {cost(month!.available)}.</span>
-              <a className="font-medium underline underline-offset-4" href={creditPage}>{t("Dobít kredit","Add credit")}</a>
+              <Button asChild size="sm"><a href={creditPage}>{t("Dobít kredit","Add credit")}</a></Button>
             </div>}
             {error && (
               <p className="text-sm text-destructive" role="alert">
@@ -1030,7 +1030,7 @@ export function BotChat({ inline = false }: { inline?: boolean }) {
                         {limitError && <p role="alert" className="text-xs text-destructive">{limitError}</p>}
                       </div>}
                       <p className="font-semibold">{t("K dispozici","Available")} · {cost(month.available)}</p>
-                      <a className="font-medium underline underline-offset-4 hover:text-muted-foreground" href={creditPage}>{t("Dobít kredit","Add credit")}</a>
+                      <Button asChild size="sm" className="w-full"><a href={creditPage}>{t("Dobít kredit","Add credit")}</a></Button>
                     </>}
                     <p className="text-xs text-muted-foreground">{t("Bez DPH. Nedobíjí se automaticky. Obnoví se další měsíc.","Excludes VAT. No automatic top-ups. The plan allowance resets next month.")}</p>
                   </PopoverContent>
