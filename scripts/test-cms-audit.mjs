@@ -67,7 +67,7 @@ test('chat sending retains the draft on unavailable service and network failure'
  const code=ts.transpileModule(component.slice(start,end)+'\nreturn send;',{compilerOptions:{target:ts.ScriptTarget.ES2022}}).outputText;
  for(const call of [async()=>null,async()=>{throw Error('Network');}]){
   let text='Moje nové zadání',error=null;
-  const send=new Function('text','sending','setSending','setError','append','now','call','setText',code)(text,false,()=>{},value=>{error=value;},()=>{},()=>'',call,update=>{text=typeof update==='function'?update(text):update;});
+  const send=new Function('text','sending','image','readingImage','secure','setImage','setNote','setSending','setError','append','now','call','setText',code)(text,false,undefined,false,true,()=>{},()=>{},()=>{},value=>{error=value;},()=>{},()=>'',call,update=>{text=typeof update==='function'?update(text):update;});
   await send();assert.equal(text,'Moje nové zadání');assert.ok(error);
  }
 });
@@ -77,6 +77,6 @@ test('successful chat send does not erase a newer draft typed while waiting',asy
  const code=ts.transpileModule(component.slice(start,end)+'\nreturn send;',{compilerOptions:{target:ts.ScriptTarget.ES2022}}).outputText;
  let text='Původní zadání';
  const call=async()=>{text='Další rozepsané zadání';return {};};
- const send=new Function('text','sending','setSending','setError','append','now','call','setText',code)(text,false,()=>{},()=>{},()=>{},()=>'',call,update=>{text=typeof update==='function'?update(text):update;});
+ const send=new Function('text','sending','image','readingImage','secure','setImage','setNote','setSending','setError','append','now','call','setText',code)(text,false,undefined,false,true,()=>{},()=>{},()=>{},()=>{},()=>{},()=>'',call,update=>{text=typeof update==='function'?update(text):update;});
  await send();assert.equal(text,'Další rozepsané zadání');
 });

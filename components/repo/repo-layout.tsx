@@ -22,6 +22,7 @@ import {
   RepoHeaderProvider,
   useRepoHeaderState,
 } from "@/components/repo/repo-header-context";
+import { BotSuggestion } from "@/components/webs/bot-settings";
 import { BotChat } from "@/components/webs/bot-chat";
 import { CreateContent } from "@/components/webs/create-content";
 import { Button } from "@/components/ui/button";
@@ -143,7 +144,8 @@ export function RepoLayout({ children }: { children: React.ReactNode }) {
             )}
             {restricted ? <p className="p-5">{t("K této části webu nemáte přístup.", "You do not have access to this section.")}</p> : children}
           </div>
-          {!role && <BotChat inline={contentWorkspace} />}
+          {!role && <BotChat key={config?.repo} inline={contentWorkspace} />}
+          {role === "editor" && <BotSuggestion key={config?.repo} />}
         </SidebarInset>
         </div>
       </RepoHeaderProvider>

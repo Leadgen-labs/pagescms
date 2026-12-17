@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, type ReactNode } from "react";
+import { BotSettings } from "./bot-settings";
 import { useSettingFile } from "./use-setting-file";
 import { PageSeoFields, usePageSeo } from "./page-seo";
 import { Settings2 } from "lucide-react";
@@ -54,8 +55,9 @@ export function WebsiteSettings() {
   const [saved, setSaved] = useState("");
   const seo = usePageSeo();
   const seoTitle = t("Titulky a popisy stránek", "Page titles and descriptions");
+  const [botDirty,setBotDirty] = useState(false);
   const dirty = firm.dirty || brand.dirty || seo.dirty;
-  const { confirmation } = useUnsavedNavigation(dirty);
+  const { confirmation } = useUnsavedNavigation(dirty || botDirty);
   const firmTitle = t("Údaje o firmě", "Company details");
   const brandTitle = t("Výchozí titulky", "Default page titles");
   const fields = [
@@ -63,7 +65,7 @@ export function WebsiteSettings() {
     ["address", t("Adresa", "Address")], ["phone", t("Telefon", "Phone")], ["email", t("E-mail", "Email")],
     ["registry", t("Zápis v rejstříku", "Company register")],
   ];
-  return <form className="space-y-4" onSubmit={async event => {
+  return <><form className="space-y-4" onSubmit={async event => {
     event.preventDefault();
     if (!dirty || busy) return;
     setBusy(true); setSaved("");
@@ -121,5 +123,5 @@ export function WebsiteSettings() {
     </section></div>}
     </fieldset>
     {confirmation}
-  </form>;
+  </form><BotSettings onDirty={setBotDirty} /></>;
 }

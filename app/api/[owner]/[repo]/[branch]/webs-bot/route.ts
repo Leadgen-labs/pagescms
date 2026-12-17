@@ -1,4 +1,4 @@
-import { createHmac } from "crypto";
+import { callWebsBot } from "@/lib/webs/bot";
 import { getToken } from "@/lib/token";
 import { createHttpError, toErrorResponse } from "@/lib/api-error";
 import { requireApiUserSession } from "@/lib/session-server";
@@ -19,23 +19,29 @@ export async function POST(
   context: { params: Promise<{ owner: string, repo: string, branch: string }> }
 ) {
   try {
-    const botUrl = (process.env.WEBS_BOT_URL ?? "").replace(/\/+$/, "");
-    const secret = process.env.WEBS_BOT_SECRET ?? "";
-    if (!botUrl || !secret) throw createHttpError("Chat s botem není zapnutý.", 404);
-
     const params = await context.params;
     const sessionResult = await requireApiUserSession();
     if ("response" in sessionResult) return sessionResult.response;
     const user = sessionResult.user;
 
-    const { token } = await getToken(user, params.owner, params.repo, "manage");
+    const raw = await request.text();
+    if (raw.length > 840000) throw createHttpError("Příloha je příliš velká.", 413);
+    const data = JSON.parse(raw || "null");
+    if (!["archive","restore","prepareArticle","publishArticle","poll", "send", "action", "available", "pages", "settings", "save", "suggest", "forget", "annotate", "screenshot"].includes(data?.op)) throw createHttpError("Neplatná operace.", 400);
+    const permission = data.op === "suggest" || data.op === "available" ? "edit" : "manage";
+    const { token } = await getToken(user, params.owner, params.repo, permission);
     if (!token) throw createHttpError("Token not found", 401);
     if (!user.email) throw createHttpError("Účet nemá e-mail.", 403);
 
-    const data: any = await request.json().catch(() => ({}));
-    if (!["poll", "send", "action"].includes(data?.op)) throw createHttpError(`"op" must be "poll", "send" or "action".`, 400);
-
-    const body = JSON.stringify({
+    const { status, data: json } = await callWebsBot("/cms/chat", {
+      ...(data.op === "save" ? { settings: data.settings } : {}),
+      ...(data.op === "suggest" ? { suggestion: data.suggestion } : {}),
+      ...(["archive","restore","forget"].includes(data.op) ? { conversation: data.conversation } : {}),
+      ...(data.op === "send" && typeof data.research==="string" ? { research:data.research } : {}),
+      ...(data.op === "send" && data.image ? { image: data.image } : {}),
+      ...(data.op === "send" && data.annotation === true ? {annotation:true} : {}),
+      ...(["send","annotate"].includes(data.op) && data.page ? { page: data.page } : {}),
+      ...(typeof data.thread === "string" ? { thread: data.thread } : {}),
       repo: `${params.owner}/${params.repo}`,
       email: user.email,
       op: data.op,
@@ -43,19 +49,8 @@ export async function POST(
       ...(typeof data.action === "string" ? { action: data.action } : {}),
       ...(typeof data.value === "string" ? { value: data.value } : {}),
     });
-    const timestamp = String(Math.floor(Date.now() / 1000));
-    const signature = createHmac("sha256", secret).update(`${timestamp}.${body}`).digest("hex");
-
-    const res = await fetch(`${botUrl}/cms/chat`, {
-      method: "POST",
-      headers: { "content-type": "application/json", "x-webs-timestamp": timestamp, "x-webs-signature": signature },
-      body,
-      signal: AbortSignal.timeout(25000),
-    });
-    const json: any = await res.json().catch(() => null);
-    if (!res.ok) throw createHttpError(json?.error || "Bot teď neodpovídá, zkuste to prosím za chvíli.", res.status === 401 ? 502 : res.status);
-
-    return Response.json({ status: "success", data: json });
+    if (status !== 200) throw createHttpError(json?.error || "Bot teď neodpovídá, zkuste to prosím za chvíli.", status);
+    return Response.json({ status: "success", data: json }, { headers: { "cache-control": "no-store" } });
   } catch (error: any) {
     console.error(error);
     return toErrorResponse(error);

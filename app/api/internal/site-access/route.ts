@@ -3,12 +3,15 @@ import { and, eq, inArray, isNull, or, sql } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "@/db";
 import { collaboratorTable, revokedWebsiteTable, userTable } from "@/db/schema";
+import { hasAdminAccess } from "@/lib/admin";
+import { isContentRepoOwner } from "@/lib/webs/content-repositories";
 import { normalizeEmail } from "@/lib/collaborator-access";
 
 export const dynamic = "force-dynamic";
 
 const input = z.object({
   email: z.string().trim().email().max(200),
+  cmsChatSite: z.string().regex(/^[a-z0-9][a-z0-9-]{1,40}$/).optional(),
   owners: z.array(z.string().regex(/^[a-z0-9-]{1,39}$/i)).min(1).max(2),
 });
 
@@ -52,12 +55,17 @@ export async function POST(request: Request) {
     inArray(revokedWebsiteTable.owner, parsed.data.owners.map(owner => owner.toLowerCase())),
     eq(revokedWebsiteTable.email, email),
   ));
+  const owner = parsed.data.owners.find(isContentRepoOwner);
+  const scope = parsed.data.cmsChatSite;
+  const adminGrant = scope && owner && hasAdminAccess({ email }) && (await verifiedUserIds.limit(1)).length
+    ? [[(owner + "/webs-obsah-" + scope).toLowerCase(), "manager"]] : [];
   // Older connectors must never interpret restricted roles as approvals.
   return Response.json({
     repositories: grants.filter(g => g.role === "manager").map(({ owner, repo }) => `${owner}/${repo}`),
     roles: Object.fromEntries([
       ...revoked.map(r => [r.owner + "/" + r.repo, "revoked"]),
       ...grants.map(g => [(g.owner + "/" + g.repo).toLowerCase(), g.role]),
+      ...adminGrant,
     ]),
   }, {
     headers: { "cache-control": "no-store" },
