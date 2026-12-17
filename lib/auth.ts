@@ -16,6 +16,9 @@ import { render } from "@react-email/render";
 
 export const auth = betterAuth({
   baseURL: getBaseUrl(),
+  ...(process.env.NODE_ENV === "development" && process.env.CMS_TEST_CLIENT === "1" && new URL(getBaseUrl()).hostname === "localhost" ? {
+    advanced: { cookiePrefix: `mobilut-sandbox-${new URL(getBaseUrl()).port}` },
+  } : {}),
   secret: (process.env.AUTH_SECRET || process.env.BETTER_AUTH_SECRET) as string,
   user: {
     additionalFields: {

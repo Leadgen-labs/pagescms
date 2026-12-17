@@ -2,13 +2,17 @@
 
 import { useEffect, useState, type FormEvent } from "react";
 import { LoaderCircle } from "lucide-react";
+import type { StaticImageData } from "next/image";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useLanguage } from "@/contexts/language-context";
+import { ClientLaunchOffer, type LaunchOffer, type LaunchTier } from "@/components/webs/client-launch";
+import { acceptClientInvitation } from "@/lib/actions/client-invitation";
 
 type Launch = {
   state: string;
   amount: number;
+  offers?: LaunchOffer[];
   plan: "standard" | "recovery";
   canSetPrice: boolean;
   canCheckout: boolean;
@@ -24,7 +28,9 @@ type Launch = {
   trialUntil: string | null;
 };
 
-async function request(endpoint: string, input: { op: string; domain?: string; plan?: string }, signal?: AbortSignal) {
+type LaunchRequest = { op: string; domain?: string; plan?: string; tier?: LaunchTier; expectedAmount?: number };
+
+async function request(endpoint: string, input: LaunchRequest, signal?: AbortSignal) {
   const res = await fetch(endpoint, {
     method: "POST",
     headers: { "content-type": "application/json" },
@@ -37,13 +43,14 @@ async function request(endpoint: string, input: { op: string; domain?: string; p
   return data as { launch?: Launch; url?: string; adminUrl?: string; domain?: string; mode?: "zone" | "cname"; accessPending?: boolean };
 }
 
-export function MobilutLaunch({ base, invitationId, termsAccepted = false, initialPaymentReturn = false, statusOnly = false, websiteLive = false }: {
+export function MobilutLaunch({ base, invitationId, termsAccepted = false, initialPaymentReturn = false, statusOnly = false, websiteLive = false, client }: {
   base: string;
   invitationId?: string;
   termsAccepted?: boolean;
   initialPaymentReturn?: boolean;
   statusOnly?: boolean;
   websiteLive?: boolean;
+  client?: { title: string; preview?: string; previewStill?: StaticImageData; terms: { version: string; href: string } };
 }) {
   const endpoint = invitationId ? `/api/client-onboarding/${invitationId}` : `/api${base}/mobilut-launch`;
   const checkoutEnabled = !invitationId || termsAccepted;
@@ -52,6 +59,7 @@ export function MobilutLaunch({ base, invitationId, termsAccepted = false, initi
   const { language, t } = useLanguage();
   const [unavailable, setUnavailable] = useState(false);
   const [launch, setLaunch] = useState<Launch>();
+  const [tier, setTier] = useState<LaunchTier>("self");
   const [domain, setDomain] = useState("");
   const [open, setOpen] = useState(false);
   const [checked, setChecked] = useState<{ domain: string; mode: "zone" | "cname" }>();
@@ -136,10 +144,11 @@ export function MobilutLaunch({ base, invitationId, termsAccepted = false, initi
     };
   }, [endpoint, pending, unavailable]);
 
-  async function submit(input: { op: string; domain?: string; plan?: string }) {
+  async function submit(input: LaunchRequest, consent?: FormData) {
     setBusy(true);
     setError("");
     try {
+      if (invitationId && consent) await acceptClientInvitation(invitationId, consent);
       const result = await request(endpoint, input);
       if (result?.launch) setLaunch(result.launch);
       if (result?.domain && result.mode) setChecked({ domain: result.domain, mode: result.mode });
@@ -168,6 +177,7 @@ export function MobilutLaunch({ base, invitationId, termsAccepted = false, initi
   }
 
   const errors: Record<string, string> = {
+    terms_required: t("Před platbou potvrďte souhlas s podmínkami.", "Agree to the terms before continuing to payment."),
     domain_unavailable: t("Tato doména už je přiřazená jinému webu.", "That domain is assigned to another website."),
     invalid_domain: t("Zadejte doménu ve tvaru firma.cz.", "Enter a domain such as example.com."),
     price_changed: t("Cena se změnila. Zkontrolujte aktuální cenu před platbou.", "The price changed. Review the current price before paying."),
@@ -182,7 +192,7 @@ export function MobilutLaunch({ base, invitationId, termsAccepted = false, initi
     <p className="text-sm text-muted-foreground">{t("Připravujeme přístup do administrace.", "We’re preparing access to the admin.")}</p>
   </section>;
   if (verifyingPayment) return <section className="cms-panel px-5 py-10 text-center sm:py-14" aria-labelledby="payment-verification-title">
-    {!paymentWaitElapsed && <LoaderCircle aria-hidden className="mx-auto mb-6 size-24 text-primary motion-safe:animate-spin sm:size-28" />}
+    {!paymentWaitElapsed && <LoaderCircle aria-hidden className="mx-auto mb-6 size-24 text-brand-text motion-safe:animate-spin sm:size-28" />}
     <div role="status" aria-atomic="true">
       <h2 id="payment-verification-title" className="text-2xl font-semibold">
         {paymentWaitElapsed ? t("Platbu ještě ověřujeme", "We’re still verifying your payment") : t("Ověřujeme platbu", "Verifying your payment")}
@@ -215,6 +225,38 @@ export function MobilutLaunch({ base, invitationId, termsAccepted = false, initi
   </section>;
   if (!launch) return error ? <p role="status" className="text-sm text-muted-foreground">{errorMessage}</p>
     : invitationId ? <p role="status" className="cms-panel p-5 text-sm text-muted-foreground">{t("Načítáme údaje ke spuštění webu…", "Loading website launch details…")}</p> : null;
+
+  if (client && launch.canCheckout && launch.domainAfterPayment) {
+    const amount = Math.round(launch.amount * 100);
+    const offers: LaunchOffer[] = launch.offers?.length ? launch.offers : [{ tier: "self", amount, baseAmount: amount }];
+    const selected = offers.find(offer => offer.tier === tier) ?? offers[0];
+    return <ClientLaunchOffer title={client.title} preview={client.preview} previewStill={client.previewStill}
+      offers={offers} tier={selected.tier} onTierChange={setTier}>
+      <form className="mt-2 grid gap-3" onSubmit={event => {
+        event.preventDefault();
+        void submit({ op: "checkout", plan: launch.plan, tier: selected.tier, expectedAmount: selected.amount },
+          termsAccepted ? undefined : new FormData(event.currentTarget));
+      }}>
+        {launch.taxExclusive && <p className="text-sm">{t("Cena bez DPH. První platbu uhradíte při objednání.", "Price excluding VAT. The first payment is due at checkout.")}</p>}
+        {launch.test && <p className="text-sm">{t("Testovací platby", "Test payments")}</p>}
+        <Button type="submit" disabled={busy}>
+          {busy ? t("Otevíráme Stripe…", "Opening Stripe…") : t("Pokračovat k platbě", "Continue to payment")}
+        </Button>
+        {!termsAccepted && <label className="flex items-start gap-2 text-sm">
+          <input type="checkbox" name="terms" value={client.terms.version} defaultChecked required className="mt-0.5 size-4 shrink-0" />
+          <span>{t("Souhlasím s ", "I agree to the ")}
+            <a className="underline underline-offset-2" href={client.terms.href} target="_blank" rel="noreferrer">
+              {t("obchodními podmínkami", "the terms of service")}
+            </a>{" "}{t("a", "and")}{" "}
+            <a className="underline underline-offset-2" href="https://mobilut.com/ochrana-osobnich-udaju/" target="_blank" rel="noreferrer">
+              {t("zpracováním údajů", "the privacy policy")}
+            </a>.
+          </span>
+        </label>}
+        {error && <p role="alert" className="text-sm text-destructive">{errorMessage}</p>}
+      </form>
+    </ClientLaunchOffer>;
+  }
 
   const labels: Record<string, string> = {
     active: t("Web běží", "Website is live"),

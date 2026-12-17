@@ -21,12 +21,14 @@ for(const [file,component] of [['login','LoginEmailTemplate'],['invite','InviteE
   const template=load(`components/email/${file}.tsx`,{'@/components/email/theme':theme})[component];
   const html=await render(template({language,email:'test@example.com',otp:'123456',repoName:'Demo <script>alert(1)</script>',inviteUrl:'https://cms.example/sign-in?token=safe',repoUrl:'https://cms.example/demo',invitedByName:'Team <script>',invitedByUrl:'https://example.com'}));
   assert.ok(html.includes(`lang="${language}"`));assert.ok(!html.includes('<script>'));
+  assert.match(html, /background-color:#c8f169;color:#121311/);
   if(file==='login'){assert.ok(html.includes('123456'));assert.ok(html.includes(language==='cs'?'Kód platí 5 minut.':'This code will expire in 5 minutes.'));}
   else { assert.ok(html.includes(language==='cs'?'Dobrý den,':'Hello,')); assert.ok(html.includes(file==='invite'?'https://cms.example/sign-in?token=safe':'https://cms.example/demo')); assert.ok(html.includes('MCP server')); assert.ok(html.includes('/images/mobilut-email.png')); assert.ok(!html.includes('https://mcp.mobilut.com/mcp')); }
  });
 }
 test('email subjects and locale validation',()=>{
- assert.match(emailSubject('login','cs','123456'),/přihlašovací kód/);assert.match(emailSubject('login','en','123456'),/temporary code/);
+ assert.equal(emailSubject('login','cs','123456'),'Mobilut - Váš přihlašovací kód do administrace: 123456');
+ assert.equal(emailSubject('login','en','123456'),'Mobilut - Your temporary sign-in code is 123456');
  assert.match(emailSubject('invite','cs','Demo'),/Pozvánka/);assert.match(emailSubject('added','en','Demo'),/You were added/);
  assert.equal(isLanguage('de'),false);assert.equal(isLanguage('en'),true);
 });
@@ -96,8 +98,8 @@ test('internal signed lookup reaches its route without Origin while browser muta
 });
 
 for (const language of ['cs', 'en']) {
-  const { InviteEmailTemplate } = load('components/email/invite.tsx');
-  const { CollaboratorAddedEmailTemplate } = load('components/email/collaborator-added.tsx');
+  const { InviteEmailTemplate } = load('components/email/invite.tsx', {'@/components/email/theme':theme});
+  const { CollaboratorAddedEmailTemplate } = load('components/email/collaborator-added.tsx', {'@/components/email/theme':theme});
   const props = { language, repoName: 'Demo', email: 'demo@example.com', inviteUrl: 'https://cms.example/client-onboarding/demo', repoUrl: 'https://cms.example/demo' };
   for (const role of ['manager', 'editor', 'reader']) {
     test(`MCP banner respects ${role} access in ${language} for new and existing users`, async () => {

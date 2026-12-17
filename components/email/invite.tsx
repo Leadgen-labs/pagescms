@@ -1,10 +1,11 @@
 import * as React from "react";
 import { Body, Button, Container, Head, Heading, Html, Img, Link, Preview, Section, Text } from "@react-email/components";
+import { emailTheme } from "@/components/email/theme";
 import { getBaseUrl } from "@/lib/base-url";
 import type { InvitationLocale } from "@/lib/invitation-email";
 
 const paragraph: React.CSSProperties = { fontSize: "16px", lineHeight: "25px", margin: "16px 0" };
-const linkStyle: React.CSSProperties = { color: "#5b21b6", textDecoration: "underline" };
+const linkStyle: React.CSSProperties = { color: emailTheme.link, textDecoration: "underline" };
 
 export const InviteEmailTemplate = ({ repoName, inviteUrl, locale = "cs", language = locale, accessGranted = false, client = false, role = "manager" }: {
   email: string;
@@ -25,9 +26,9 @@ export const InviteEmailTemplate = ({ repoName, inviteUrl, locale = "cs", langua
     <Html lang={language}>
       <Head />
       <Preview>{client ? (en ? "Review your company details and accept the invitation." : "Zkontrolujte firemní údaje a přijměte pozvánku.") : role === "reader" ? (en ? "View website content in Mobilut." : "Prohlédněte si obsah webu v Mobilutu.") : en ? "Open the admin to manage your website." : "Otevřete administraci a spravujte svůj web."}</Preview>
-      <Body style={{ backgroundColor: "#f4f2ea", color: "#18181b", fontFamily: "Arial, sans-serif", margin: "0", padding: "16px 8px" }}>
+      <Body style={{ backgroundColor: emailTheme.paper, color: emailTheme.foreground, fontFamily: "Arial, sans-serif", margin: "0", padding: "16px 8px" }}>
         <Img src={new URL("/images/mobilut-email.png", baseUrl).href} alt="Mobilut" width="147" height="39" style={{ display: "block", margin: "8px auto 24px" }} />
-        <Container style={{ backgroundColor: "#ffffff", width: "100%", maxWidth: "560px", margin: "0 auto", padding: "28px 20px", borderRadius: "16px" }}>
+        <Container style={{ backgroundColor: emailTheme.background, width: "100%", maxWidth: "560px", margin: "0 auto", padding: "28px 20px", borderRadius: "16px" }}>
           <Text style={paragraph}>{en ? "Hello," : "Dobrý den,"}</Text>
           <Text style={paragraph}>
             {client
@@ -38,12 +39,12 @@ export const InviteEmailTemplate = ({ repoName, inviteUrl, locale = "cs", langua
               : en ? <>You now have access to manage <strong>{repoName}</strong> in Mobilut = a secure website you can manage from your phone.</> : <>právě jsme vám zpřístupnili správu webu <strong>{repoName}</strong> v nástroji Mobilut = bezpečný web, který můžete spravovat i z mobilu.</>}
           </Text>
           <Section style={{ margin: "24px 0" }}>
-            <Button href={inviteUrl} style={{ backgroundColor: "#009869", color: "#ffffff", fontSize: "16px", fontWeight: 700, lineHeight: "24px", padding: "14px 20px", borderRadius: "8px", textAlign: "center" }}>
+            <Button href={inviteUrl} style={{ backgroundColor: emailTheme.buttonBackground, color: emailTheme.buttonForeground, fontSize: "16px", fontWeight: 700, lineHeight: "24px", padding: "14px 20px", borderRadius: "999px", textAlign: "center" }}>
               {client ? (en ? "Review details and accept invitation" : "Zkontrolovat údaje a přijmout pozvánku") : en ? (accessGranted ? "Open the admin" : "Accept invitation and open the admin") : (accessGranted ? "Otevřít administraci" : "Přijmout pozvánku a otevřít administraci")}
             </Button>
           </Section>
           {client ? <Text style={paragraph}>{en ? "The link is valid for seven days." : "Odkaz platí sedm dní."}</Text> : <>
-          <Section style={{ backgroundColor: "#f4f2ea", padding: "16px", borderRadius: "10px" }}>
+          <Section style={{ backgroundColor: emailTheme.paper, padding: "16px", borderRadius: "10px" }}>
             <Heading as="h2" style={{ margin: "0", fontSize: "16px", lineHeight: "24px" }}>{role === "reader"
               ? en ? "✨ EXPLORE YOUR WEBSITE FROM YOUR AI CHAT" : "✨ PROHLÍŽEJTE SI WEB PŘÍMO ZE SVÉHO AI CHATU"
               : en ? "✨ MANAGE YOUR WEBSITE FROM YOUR AI CHAT" : "✨ SPRAVUJTE WEB PŘÍMO ZE SVÉHO AI CHATU"}</Heading>

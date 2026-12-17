@@ -952,15 +952,30 @@ test('client invitation requires verified email and explicit consent and payment
     const otp = (await mail()).subject.match(/\d{6}/)[0];
     assert.ok((await post('sign-in/email-otp', { email, otp })).ok());
     await client.goto(url);
-    await client.getByText('Test Company', { exact: false }).waitFor();
+    await client.getByRole('heading', { name: 'Potvrďte nasazení webu' }).waitFor();
+    assert.equal(await client.getByRole('link', { name: 'Zobrazit web' }).getAttribute('href'),
+      'https://site-chata-roudny.crimson-bonus-69e4.workers.dev/');
+    assert.equal(await client.getByText('Test Company', { exact: false }).count(), 0);
+    assert.equal(await client.getByRole('radio', { name: 'Samostatné úpravy' }).isChecked(), true);
+    const managedFeatures = client.getByText('Nejvyšší limit úprav přes AI bota', { exact: true });
+    await managedFeatures.scrollIntoViewIfNeeded();
+    const managedHitArea = await managedFeatures.boundingBox();
+    await client.mouse.click(managedHitArea.x + 10, managedHitArea.y + 5);
+    assert.equal(await client.getByRole('radio', { name: 'Plná správa' }).isChecked(), true);
     await fits(client);
     const consent = client.locator('[name=terms]');
-    assert.equal(await consent.isChecked(), false);
+    assert.equal(await consent.isChecked(), true);
+    assert.ok((await consent.boundingBox()).y > (await client.getByRole('button', { name: 'Pokračovat k platbě' }).boundingBox()).y);
+    await consent.uncheck();
     await client.locator('button[type=submit]').click();
     assert.equal((await db.query('select * from collaborator')).rows.length, 0);
     await consent.check();
+    const checkoutRequest = client.waitForResponse(response => response.url().endsWith('/api/client-onboarding/' + id)
+      && response.request().postDataJSON().op === 'checkout');
     await client.locator('button[type=submit]').click();
-    await client.getByRole('button', { name: 'Pokračovat k platbě' }).waitFor();
+    assert.equal((await checkoutRequest).status(), 200);
+    assert.ok((await events()).some(event => event.type === 'invitation-checkout' && event.tier === 'managed' && event.amount === 99900));
+    assert.equal(await client.getByRole('radio', { name: 'Plná správa' }).isChecked(), true);
     assert.equal((await db.query('select * from collaborator')).rows.length, 0);
     assert.equal(await client.getByText('Otevřít administraci').count(), 0);
     const privateEntry = origin + '/api/' + owner + '/' + repo + '/main/entries/' + encodeURIComponent(localizedPaths.en) + '?name=blog-en';

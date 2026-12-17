@@ -44,10 +44,10 @@ export const LoginEmailTemplate = ({
           <Container className="my-[40px] mx-auto p-[20px] max-w-[465px]">
             <Section className="mt-[24px]">
               <Img
-                src={`${baseUrl}/images/email-logo.png`}
-                width="42"
-                height="42"
-                alt="Pages CMS"
+                src={`${baseUrl}/images/mobilut-email.png`}
+                width="156"
+                height="41"
+                alt="Mobilut"
                 className="my-0 mx-auto"
               />
             </Section>
@@ -67,8 +67,8 @@ export const LoginEmailTemplate = ({
               <pre
                 className="inline-block rounded-lg border-0 text-[28px] font-medium"
                 style={{
-                  backgroundColor: emailTheme.muted,
-                  color: emailTheme.foreground,
+                  backgroundColor: emailTheme.buttonBackground,
+                  color: emailTheme.buttonForeground,
                   fontFamily:
                     'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace',
                   letterSpacing: "8px",

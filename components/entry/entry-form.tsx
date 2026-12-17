@@ -1357,7 +1357,7 @@ const EntryForm = ({
                 <h2 id="article-details-title" className="sr-only">{t("Nastavení", "Settings")}</h2>
                 {article.page && (filename || article.address) && <div className="cms-editor-address">{filename || <div className="space-y-1">
                   <p className="text-sm font-medium">{t("Adresa", "Address")}</p>
-                  <code className="block text-xs wrap-anywhere text-primary">{article.address}</code>
+                  <code className="block text-xs wrap-anywhere text-brand-text">{article.address}</code>
                 </div>}{filename && <code className="text-xs text-muted-foreground">{"/stranka/"}</code>}</div>}
                 {(visibilityFields.length > 0 || article.dateControl || namedFields([...metadataNames]).length > 0) && <details open className="cms-editor-disclosure">
                   <summary>{article.page ? t("Viditelnost, autor a datum", "Visibility, author and date") : t("Kategorie, autor a datum", "Category, author and date")}</summary>
@@ -1369,7 +1369,7 @@ const EntryForm = ({
                     {!article.page && filename}
                     {!article.page && !filename && article.address && <div className="space-y-1">
                       <p className="text-sm font-medium">{t("Adresa", "Address")}</p>
-                      <code className="block text-xs wrap-anywhere text-primary">{article.address}</code>
+                      <code className="block text-xs wrap-anywhere text-brand-text">{article.address}</code>
                     </div>}
                     {article.page && render(namedFields(["description"]))}
                     {render(otherFields)}
@@ -1426,7 +1426,7 @@ const EntryForm = ({
               </div>
               {templatePage.url && <div className="cms-editor-details cms-well" data-editor-metadata><aside className="cms-panel space-y-1">
                 <h2 className="text-sm font-medium">{t("Adresa", "Address")}</h2>
-                <a className="text-sm text-primary hover:underline wrap-anywhere" href={templatePage.url} target="_blank" rel="noreferrer">{new URL(templatePage.url).pathname}</a>
+                <a className="text-sm text-brand-text hover:underline wrap-anywhere" href={templatePage.url} target="_blank" rel="noreferrer">{new URL(templatePage.url).pathname}</a>
               </aside></div>}
             </div>
           </>

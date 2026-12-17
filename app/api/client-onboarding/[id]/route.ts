@@ -15,6 +15,8 @@ const requestSchema = z.object({
   op: z.enum(["status", "domain", "checkout"]),
   domain: z.string().max(253).optional(),
   plan: z.enum(["standard", "recovery"]).optional(),
+  tier: z.enum(["self", "portfolio", "managed"]).optional(),
+  expectedAmount: z.number().int().positive().optional(),
 });
 
 export async function POST(request: Request, { params }: { params: Promise<{ id: string }> }) {
@@ -41,6 +43,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   try {
     const { status, data } = await callWebsBot("/api/mobilut/orders/cms", {
       ...input, repo: `${invite.owner}/${invite.repo}`, branch: "main", email: invite.email, admin: false,
+      invitation: { id: invite.id, monthlyPrice: null },
     });
     if (input.op === "status" && status === 200 && invite.acceptedAt && isPaidClientLaunch(data.launch)) {
       const project = await verifyWebsiteInstallation(invite.owner, invite.repo, true).catch(() => null);

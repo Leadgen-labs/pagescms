@@ -298,9 +298,18 @@ export function installProviderFixture({ origin, trace, legacy, pilot }) {
         return Response.json({ launch: { state: 'ready', canCheckout: true, test: false, adminPilot: false } });
       }
       if (input.admin) return error(404, 'No fixture order');
+      if (input.op === 'checkout') {
+        log({type:'invitation-checkout',tier:input.tier,amount:input.expectedAmount});
+        return Response.json({});
+      }
       if (input.op !== 'status') return error(400, 'Fixture accepts status only');
       const paid = existsSync(trace + '.paid');
       return Response.json({ launch: { state: paid ? 'paid' : 'checkout', amount: 1490, plan: 'standard',
+        offers: [
+          { tier: 'self', amount: 39900, baseAmount: 39900 },
+          { tier: 'portfolio', amount: 59900, baseAmount: 59900 },
+          { tier: 'managed', amount: 99900, baseAmount: 99900 },
+        ],
         canCheckout: !paid, canSetDomain: paid, domainAfterPayment: true, test: false, adminPilot: false } });
     }
 
