@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useConfig } from "@/contexts/config-context";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { publicProjectPath } from "@/lib/project-url";
 
 const money = (value: number) => new Intl.NumberFormat("cs-CZ", { style: "currency", currency: "CZK" }).format(value);
 
@@ -89,7 +90,7 @@ export function AiCreditCheckout() {
   }
 
   return <main className="mx-auto w-full max-w-3xl space-y-5 px-4 py-6 sm:px-6">
-    <Link href={`${base}/prehled`} className="text-sm underline underline-offset-4">Zpět na přehled webu</Link>
+    <Link href={publicProjectPath(`${base}/prehled`)} className="text-sm underline underline-offset-4">Zpět na přehled webu</Link>
     <header className="space-y-2">
       <h1 className="text-2xl font-semibold tracking-tight">Dobít kredit na AI úpravy</h1>
       <p className="text-sm text-muted-foreground">Jednorázová platba pro tento web. Dokoupený kredit se čerpá po vyčerpání tarifu a nepropadá na konci měsíce.</p>

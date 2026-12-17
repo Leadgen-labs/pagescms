@@ -12,6 +12,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { useConfig } from "@/contexts/config-context";
 import { cn } from "@/lib/utils";
+import { publicProjectPath } from "@/lib/project-url";
 import { annotationPath as normalizeAnnotationPath, annotationReviewUrl, websiteUrl } from "@/lib/webs/site-navigation";
 
 const CONTENT_REPO_PREFIX = "webs-obsah-";
@@ -319,7 +320,7 @@ export function BotChat({ inline = false }: { inline?: boolean }) {
   const { t } = useLanguage();
   const { config } = useConfig();
   const enabledRepo = Boolean(config?.repo?.startsWith(CONTENT_REPO_PREFIX));
-  const creditPage = config ? `/${config.owner}/${config.repo}/${encodeURIComponent(config.branch)}/ai-kredit` : "";
+  const creditPage = config ? publicProjectPath(`/${config.owner}/${config.repo}/${encodeURIComponent(config.branch)}/ai-kredit`) : "";
   const apiUrl = config ? `/api/${config.owner}/${config.repo}/${encodeURIComponent(config.branch)}/webs-bot` : "";
   const storageKey = config ? `webs-bot-chat:${config.owner}/${config.repo}` : "";
 
@@ -766,7 +767,7 @@ export function BotChat({ inline = false }: { inline?: boolean }) {
             </div>
           </> : <>
           <SheetHeader className="gap-1 border-b px-4 py-3 pr-10">
-            <SheetTitle className="text-xl font-semibold tracking-tight sm:text-2xl">{t("Čím lepší zadání, tím lepší výsledek.","Better instructions lead to better results.")}</SheetTitle>
+            <SheetTitle className="cms-page-heading">{t("Čím lepší zadání, tím lepší výsledek.","Better instructions lead to better results.")}</SheetTitle>
             <SheetDescription className="text-sm">{t("AI se bude doptávat, ale zkuste vše dobře popsat.","AI will ask follow-up questions. Try to describe what you need in detail.")}</SheetDescription>
             <a className="mt-1 flex items-center gap-3 rounded-lg bg-primary/30 px-3 py-2 text-sm hover:bg-primary/50" href={reviewUrl ?? "#annotations"} target={reviewUrl ? "_blank" : undefined} rel="noreferrer" onClick={event=>{
               if(openPreview){event.preventDefault();openPreview();return;}
