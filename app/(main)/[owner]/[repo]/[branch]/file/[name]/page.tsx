@@ -3,7 +3,6 @@
 import { use, useMemo } from "react";
 import { useConfig } from "@/contexts/config-context";
 import { Entry } from "@/components/entry/entry";
-import { DocumentTitle, formatRepoBranchTitle } from "@/components/document-title";
 import { getSchemaByName } from "@/lib/schema";
 
 export default function Page({
@@ -25,9 +24,6 @@ export default function Page({
   
   return (
     <>
-      <DocumentTitle
-        title={formatRepoBranchTitle(schema.label || schema.name, config.owner, config.repo, config.branch)}
-      />
       <Entry name={resolvedParams.name} path={schema.path} title={schema.label || schema.name}/>
     </>
   );

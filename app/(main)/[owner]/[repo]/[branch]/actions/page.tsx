@@ -2,7 +2,6 @@
 
 import { UiText } from "@/components/ui-text";
 import { ActionsPage } from "@/components/actions/actions-page";
-import { DocumentTitle, formatRepoBranchTitle } from "@/components/document-title";
 import { useConfig } from "@/contexts/config-context";
 import { useUser } from "@/contexts/user-context";
 import { hasGithubIdentity } from "@/lib/authz-shared";
@@ -65,9 +64,6 @@ export default function Page() {
 
   return (
     <>
-      <DocumentTitle
-        title={formatRepoBranchTitle("Actions", config.owner, config.repo, config.branch)}
-      />
       <div className="flex w-full flex-1 flex-col">
         <ActionsPage
           owner={config.owner}

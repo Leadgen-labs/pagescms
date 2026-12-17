@@ -5,7 +5,6 @@ import { ui, useUi } from "@/components/use-ui";
 import { useMemo } from "react";
 import Link from "next/link";
 import { useConfig } from "@/contexts/config-context";
-import { DocumentTitle } from "@/components/document-title";
 import { RepoActionButtons } from "@/components/repo/repo-action-buttons";
 import { getRootActions } from "@/lib/actions";
 import { buttonVariants } from "@/components/ui/button";
@@ -48,7 +47,6 @@ export function ContentTransfer({ defaultTab = "content" }: { defaultTab?: strin
 
   return (
     <div className="mx-auto max-w-4xl space-y-6">
-      <DocumentTitle title={ui("Export a import")} />
       <header className="space-y-2">
         <h1 className="text-2xl font-semibold"><UiText text={"Export a import"}/></h1>
         <p className="text-muted-foreground"><UiText text={"Stáhněte data pro Excel nebo nahrajte změny zpět. Import nejdřív připraví náhled; použije se až po vaší kontrole a potvrzení."}/></p>

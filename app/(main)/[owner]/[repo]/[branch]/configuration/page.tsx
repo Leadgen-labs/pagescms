@@ -4,10 +4,6 @@ import { ui, useUi } from "@/components/use-ui";
 import { UiText } from "@/components/ui-text";
 import Link from "next/link";
 import { Entry } from "@/components/entry/entry";
-import {
-  DocumentTitle,
-  formatRepoBranchTitle,
-} from "@/components/document-title";
 import { useConfig } from "@/contexts/config-context";
 import { useUser } from "@/contexts/user-context";
 import { hasGithubIdentity } from "@/lib/authz-shared";
@@ -27,7 +23,7 @@ import { BookText } from "lucide-react";
 
 export default function Page() {
   const ui = useUi();
-  const { config, setConfig } = useConfig();
+  const { setConfig } = useConfig();
   const { user } = useUser();
 
   const handleSave = async (data: Record<string, any>) => {
@@ -48,16 +44,6 @@ export default function Page() {
 
   return (
     <>
-      {config && (
-        <DocumentTitle
-          title={formatRepoBranchTitle(
-            "Configuration",
-            config.owner,
-            config.repo,
-            config.branch,
-          )}
-        />
-      )}
       <Entry
         path=".pages.yml"
         onSave={handleSave}

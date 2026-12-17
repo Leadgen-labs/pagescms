@@ -2,7 +2,6 @@
 
 import { UiText } from "@/components/ui-text";
 import { CachePage } from "@/components/cache/cache-page";
-import { DocumentTitle, formatRepoBranchTitle } from "@/components/document-title";
 import { useConfig } from "@/contexts/config-context";
 import { useUser } from "@/contexts/user-context";
 import { hasGithubIdentity } from "@/lib/authz-shared";
@@ -39,9 +38,6 @@ export default function Page() {
 
   return (
     <>
-      <DocumentTitle
-        title={formatRepoBranchTitle("Cache", config.owner, config.repo, config.branch)}
-      />
       <CachePage owner={config.owner} repo={config.repo} branch={config.branch} />
     </>
   );

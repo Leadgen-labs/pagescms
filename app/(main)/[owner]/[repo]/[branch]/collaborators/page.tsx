@@ -2,7 +2,6 @@
 
 import { UiText } from "@/components/ui-text";
 import { Collaborators } from "@/components/collaborators";
-import { DocumentTitle, formatRepoBranchTitle } from "@/components/document-title";
 import { useConfig } from "@/contexts/config-context";
 import { useUser } from "@/contexts/user-context";
 import { hasGithubIdentity } from "@/lib/authz-shared";
@@ -25,9 +24,6 @@ export default function Page() {
 
   return (
     <div className="max-w-screen-sm mx-auto flex-1 flex flex-col h-full">
-      <DocumentTitle
-        title={formatRepoBranchTitle("Uživatelé a přístupy", config.owner, config.repo, config.branch)}
-      />
       <div className="flex flex-col relative flex-1">
         <Collaborators owner={config.owner} repo={config.repo} branch={config?.branch}/>
       </div>
