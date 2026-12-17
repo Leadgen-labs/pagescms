@@ -19,6 +19,8 @@
 .summaryHeader { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 6px 12px; margin-bottom: 12px; }
 .summaryHeader h2 { font-size: 20px; font-weight: 700; }
 .summaryHeader a { text-decoration: underline; text-underline-offset: 3px; font-size: 14px; }
+.termsConfirmation { display: flex; align-items: flex-start; gap: 8px; max-width: 470px; font-size: 14px; line-height: 1.45; }
+.termsConfirmation input { margin-top: 3px; width: 16px; height: 16px; flex: none; accent-color: var(--primary); }
 .summaryGrid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
 .summaryGrid li { min-width: 0; padding: 14px; border: 1px solid var(--border); border-radius: 10px; background: var(--card); font-size: 15px; line-height: 1.55; }
 .summaryGrid h3 { margin-bottom: 4px; font-size: 16px; font-weight: 700; }
@@ -27,6 +29,19 @@
 .dnsComparison :is(th, td) { padding: 10px 6px; border-bottom: 1px solid var(--border); text-align: left; vertical-align: top; overflow-wrap: anywhere; }
 .dnsComparison th:first-child { width: 15%; }
 .dnsComparison th:last-child { width: 28%; }
+.dnsHeader { display: flex; align-items: flex-start; gap: 12px; padding: 18px; border-radius: 16px; background: var(--muted); }
+.dnsIcon { display: grid; place-items: center; flex: none; width: 42px; height: 42px; border-radius: 12px; background: #e5f1e4; color: #0b6b40; }
+.dnsRecords { overflow: hidden; border: 1px solid var(--border); border-radius: 10px; }
+.dnsRecords li { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 12px; font-size: 14px; }
+.dnsRecords li + li { border-top: 1px solid var(--border); }
+.dnsScreenshot { width: fit-content; max-width: 100%; padding: 8px; border: 1px solid var(--border); border-radius: 12px; background: #fff; }
+.dnsScreenshot img { display: block; width: auto; height: auto; max-width: 100%; max-height: 340px; object-fit: contain; }
+.dnsBadge { display: inline-block; margin-bottom: 4px; padding: 3px 8px; border-radius: 999px; font-size: 12px; font-weight: 650; }
+.dnsBadge[data-status="preserved"] { background: #e5f1e4; color: #205333; }
+.dnsBadge[data-status="omitted"] { background: #fce8e7; color: #8a302c; }
+.dnsBadge[data-status="replaced"] { background: #feecd6; color: #824608; }
+.dnsBottom { display: grid; gap: 16px; }
+@media (min-width: 700px) { .dnsBottom { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 640px) {
   .dnsComparison, .dnsComparison tbody { display: block; }
   .dnsComparison thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }

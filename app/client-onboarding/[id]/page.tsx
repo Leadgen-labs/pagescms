@@ -65,7 +65,7 @@ export default async function Page({ params, searchParams }: {
             </p>
             <div className="cms-overview-grid items-start">
               <div className={invite.acceptedAt ? "cms-overview-wide" : undefined}>
-                <MobilutLaunch base={base} invitationId={id} termsAccepted={Boolean(invite.acceptedAt)} />
+                <MobilutLaunch base={base} invitationId={id} termsAccepted={Boolean(invite.acceptedAt)} termsHref={terms} />
               </div>
               {!invite.acceptedAt && <div className="cms-well">
                 <form action={acceptClientInvitation.bind(null, id)} className="cms-panel cms-overview-panel grid gap-4">

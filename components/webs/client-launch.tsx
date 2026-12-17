@@ -8,11 +8,14 @@ import styles from "./client-launch.module.css";
 export type LaunchTier = "self" | "portfolio" | "managed";
 export type LaunchOffer = { tier: LaunchTier; amount: number; baseAmount: number };
 
-export function ClientLaunchOffers({ offers, available, tier, onTierChange, children }: {
+export function ClientLaunchOffers({ offers, available, tier, onTierChange, termsHref, termsConfirmed, onTermsChange, children }: {
   offers: LaunchOffer[];
   available: boolean;
   tier: LaunchTier;
   onTierChange: (tier: LaunchTier) => void;
+  termsHref?: string;
+  termsConfirmed: boolean;
+  onTermsChange: (confirmed: boolean) => void;
   children: ReactNode;
 }) {
   const { language, t } = useLanguage();
@@ -59,11 +62,15 @@ export function ClientLaunchOffers({ offers, available, tier, onTierChange, chil
         </section>;
       })}
     </fieldset>
-    <ClientLaunchSummary />
+    <ClientLaunchSummary termsHref={termsHref} confirmed={termsConfirmed} onChange={onTermsChange} />
   </>;
 }
 
-function ClientLaunchSummary() {
+function ClientLaunchSummary({ termsHref, confirmed, onChange }: {
+  termsHref?: string;
+  confirmed: boolean;
+  onChange: (confirmed: boolean) => void;
+}) {
   const { language, t } = useLanguage();
   const items = [
     [
@@ -113,9 +120,19 @@ function ClientLaunchSummary() {
   return <section className={styles.summary} aria-labelledby="launch-summary-title">
     <div className={styles.summaryHeader}>
       <h2 id="launch-summary-title">{t("Mobilut ve zkratce", "Mobilut at a glance")}</h2>
-      <a href={language === "en" ? "https://mobilut.com/en/general-terms-of-service/" : "https://mobilut.com/obchodni-podminky/"} target="_blank" rel="noreferrer">
-        {t("Úplné znění podmínek", "Full terms of service")}
-      </a>
+      <label className={styles.termsConfirmation}>
+        <input type="checkbox" checked={confirmed} onChange={event => onChange(event.target.checked)} />
+        <span>
+          {t("Souhlasím s ", "I agree to the ")}
+          <a href={termsHref ?? (language === "en" ? "https://mobilut.com/en/general-terms-of-service/" : "https://mobilut.com/obchodni-podminky/")} target="_blank" rel="noreferrer">
+            {t("obchodními podmínkami", "Terms of Service")}
+          </a>
+          {t(" a beru na vědomí ", " and acknowledge the ")}
+          <a href={language === "en" ? "https://mobilut.com/en/privacy-policy/" : "https://mobilut.com/ochrana-osobnich-udaju/"} target="_blank" rel="noreferrer">
+            {t("informace o zpracování údajů", "information on data processing")}
+          </a>.
+        </span>
+      </label>
     </div>
     <ul className={styles.summaryGrid}>{items.map(([title, description]) => <li key={title}>
       <h3>{title}</h3>

@@ -6,7 +6,7 @@ import { CmsChrome } from "@/components/cms-chrome";
 import { OtpVerificationForm } from "@/components/otp-verification-form";
 import { Button } from "@/components/ui/button";
 import type { LaunchTier } from "@/components/webs/client-launch";
-import { ClientLaunchDns, type ClientDnsGuide } from "@/components/webs/client-launch-dns";
+import { ClientLaunchDns, type DnsComparisonRow } from "@/components/webs/client-launch-dns";
 import { MobilutLaunch, type Launch } from "@/components/webs/mobilut-launch";
 import { OnboardingWebsitePreview } from "@/components/webs/onboarding-website-preview";
 import { SiteOverviewHeader } from "@/components/webs/site-overview-header";
@@ -30,32 +30,22 @@ const launch: Launch = {
   canSetPrice: false, canCheckout: true, canManage: false, taxExclusive: true,
   test: false, adminPilot: false, domain, dns: null, deadline: null, trialUntil: null,
 };
-const dnsGuide: ClientDnsGuide = {
-  registrar: "VEDOS / WEDOS",
-  adminUrl: "https://client.wedos.com/",
-  guideUrl: "https://kb.vedos.cz/domeny/dns-servery/",
-  screenshotUrl: "https://kb.vedos.cz/wp-content/uploads/2025/03/Dom-NSSET-obr2N2-6923815.png",
-  steps: [
-    "Otevřete Domény, vyberte svou doménu a zvolte Změna DNS serverů.",
-    "Pro doménu .cz vytvořte a nastavte nový NSSET s oběma servery. Pokud vám správce předal existující identifikátor NSSETu, můžete použít ten.",
-    "Odešlete změnu.",
-  ],
-  comparison: [
-    { record: "CNAME www", before: "puvodni-web.example.net", after: "novy-web.example.net", reason: "Směrování na nový web." },
-    { record: "AAAA @", before: "2001:db8::10", after: null, reason: "Adresa patřila původnímu webhostingu." },
-    { record: "CNAME obchod", before: "eshop.example.net", after: "eshop.example.net", reason: "Subdoména e-shopu zůstává u původní služby." },
-    { record: "MX @", before: "10 mx.example.net", after: "10 mx.example.net", reason: "Příjem pošty zůstává u současného poskytovatele." },
-    { record: "TXT @", before: "v=spf1 include:_spf.example.net ~all", after: "v=spf1 include:_spf.example.net ~all", reason: "Stávající pravidla pro odesílání pošty." },
-  ],
-};
+const comparison: DnsComparisonRow[] = [
+  { record: "CNAME www", before: "puvodni-web.example.net", after: "novy-web.example.net", reason: "Směrování na nový web." },
+  { record: "AAAA @", before: "2001:db8::10", after: null, reason: "Adresa patřila původnímu webhostingu." },
+  { record: "CNAME obchod", before: "eshop.example.net", after: "eshop.example.net", reason: "Subdoména e-shopu zůstává u původní služby." },
+  { record: "MX @", before: "10 mx.example.net", after: "10 mx.example.net", reason: "Příjem pošty zůstává u současného poskytovatele." },
+  { record: "TXT @", before: "v=spf1 include:_spf.example.net ~all", after: "v=spf1 include:_spf.example.net ~all", reason: "Stávající pravidla pro odesílání pošty." },
+];
 const currency = new Intl.NumberFormat("cs-CZ", { style: "currency", currency: "CZK" });
 const ignoreCheckout = () => {};
 
-export function OnboardingDemo({ site, email, invitation, initialStep }: {
+export function OnboardingDemo({ site, email, invitation, initialStep, termsHref }: {
   site: string;
   email: string;
   invitation: string;
   initialStep: Step;
+  termsHref: string;
 }) {
   const [step, setStep] = useState(initialStep);
   const [otp, setOtp] = useState("");
@@ -124,13 +114,13 @@ export function OnboardingDemo({ site, email, invitation, initialStep }: {
           <p className="mb-4 flex items-center gap-2 text-sm text-muted-foreground">
             <LockKeyhole className="size-4 shrink-0" aria-hidden />Administrace se odemkne po potvrzení platby.
           </p>
-          <MobilutLaunch base="" invitationId="ukazka" termsAccepted simulation={simulation} />
+          <MobilutLaunch base="" invitationId="ukazka" termsAccepted termsHref={termsHref} simulation={simulation} />
         </>}
         {step === "verifyPayment" && <MobilutLaunch base="" invitationId="ukazka" termsAccepted initialPaymentReturn
           simulation={{ launch: { ...launch, state: "checkout" }, onCheckout: ignoreCheckout }} />}
         {step === "dns" && <ClientLaunchDns domain={domain}
           records={{ type: "NS", host: domain, values: ["ns1.example.net", "ns2.example.net"] }}
-          instructions={null} guide={dnsGuide}>
+          instructions={null} registrar={{ name: "VEDOS / WEDOS", provider: "vedos" }} exampleComparison={comparison}>
           <Button onClick={() => setStep("live")}>Nasimulovat ověření DNS a HTTPS</Button>
         </ClientLaunchDns>}
         {(step === "live" || step === "renewal") && <>

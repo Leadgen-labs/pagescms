@@ -1,49 +1,52 @@
 "use client";
 
 import { useState, type ReactNode } from "react";
+import { Globe2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useLanguage } from "@/contexts/language-context";
+import { dnsGuides, getDnsGuide, type DnsProvider } from "@/lib/webs/dns-guides";
 import styles from "./client-launch.module.css";
 
 export type ClientDnsRecords = { type: "NS" | "CNAME"; host: string; values: string[] };
-type DnsComparisonRow = { record: string; before: string; after: string | null; reason: string };
-export type ClientDnsGuide = {
-  registrar: string;
-  steps: string[];
-  adminUrl: string;
-  guideUrl: string;
-  screenshotUrl: string;
-  comparison: DnsComparisonRow[];
-};
+export type DnsComparisonRow = { record: string; before: string; after: string | null; reason: string };
+export type DnsRegistrar = { name: string; provider: DnsProvider | null };
 
-export function ClientLaunchDns({ domain, records, instructions, guide, children }: {
+export function ClientLaunchDns({ domain, records, instructions, registrar, exampleComparison, children }: {
   domain: string | null;
   records?: ClientDnsRecords | null;
   instructions: string | null;
-  guide?: ClientDnsGuide;
+  registrar?: DnsRegistrar | null;
+  exampleComparison?: DnsComparisonRow[];
   children?: ReactNode;
 }) {
-  const { t } = useLanguage();
+  const { language, t } = useLanguage();
   const [copyStatus, setCopyStatus] = useState("");
+  const [pickedProvider, setPickedProvider] = useState<string | null>(null);
   const cname = records?.type === "CNAME";
+  const provider = pickedProvider ?? (!cname ? registrar?.provider : null) ?? "";
+  const guide = getDnsGuide(provider);
+  const isCz = (records?.host ?? domain)?.endsWith(".cz");
+  const guideUrl = guide && (cname ? guide.cname.guide : (isCz && guide.guideCz) || guide.guide);
+  const translate = (pair: readonly [string, string]) => pair[language === "en" ? 1 : 0];
   const labelledRecords = records && (cname
     ? [{ label: t("Název", "Name"), value: records.host },
       ...records.values.map(value => ({ label: t("Cíl CNAME", "CNAME target"), value }))]
     : records.values.map((value, index) => ({ label: `NS ${index + 1}`, value })));
-  const comparison = !cname ? guide?.comparison : undefined;
+  const comparison = !cname ? exampleComparison : undefined;
   const hasMail = comparison?.some(row => /^MX\s/.test(row.record) && !/^0\s+\.$/.test(row.before));
   const originalLabel = t("Původní DNS", "Original DNS");
   const preparedLabel = t("Připraveno v Cloudflare", "Prepared in Cloudflare");
   const outcomeLabel = t("Co se změní", "Changes");
-  const steps = guide?.steps ?? (cname ? [
-    t("Otevřete nastavení DNS u poskytovatele, který spravuje záznamy této domény.", "Open DNS settings with the provider that manages this domain."),
+  const steps = cname ? [
+    guide ? translate(guide.cname.navigation) :
+      t("Otevřete nastavení DNS u poskytovatele, který spravuje záznamy této domény.", "Open DNS settings with the provider that manages this domain."),
     t("Přidejte záznam CNAME s názvem a cílem uvedenými výše. Stávající záznam na stejném názvu nejdřív zkontrolujte.", "Add a CNAME with the name and target above. Check any existing record at the same name first."),
     t("Uložte změnu.", "Save your changes."),
-  ] : [
+  ] : guide ? [guide.navigation, isCz ? guide.cz : guide.other, guide.finish].map(translate) : [
     t("V administraci registrátora otevřete nastavení jmenných serverů pro svou doménu.", "Open nameserver settings for your domain at your registrar."),
     t("Použijte obě uvedené hodnoty. U domény .cz může registrátor vyžadovat vytvoření NSSETu.", "Use both values above. For a .cz domain, your registrar may require an NSSET."),
     t("Změnu uložte a potvrďte podle pokynů registrátora.", "Save and confirm the change as instructed by your registrar."),
-  ]);
+  ];
   async function copy(value: string) {
     try {
       await navigator.clipboard.writeText(value);
@@ -54,28 +57,31 @@ export function ClientLaunchDns({ domain, records, instructions, guide, children
   }
 
   return <section className="mx-auto grid w-full max-w-[980px] gap-4" aria-labelledby="launch-dns-title">
-    <header>
-      <h2 className="mb-2 text-2xl font-semibold" id="launch-dns-title">{t("Čekáme na DNS", "Waiting for DNS")}</h2>
-      <p className="text-sm text-muted-foreground">
-        {t("Platba je potvrzená.", "Payment is confirmed.")} {domain && <>
-          {t("Zbývá připojit doménu", "Connect the domain")} <strong>{domain}</strong>.
-        </>}
-      </p>
+    <header className={styles.dnsHeader}>
+      <span className={styles.dnsIcon}><Globe2 size={22} aria-hidden /></span>
+      <div className="min-w-0">
+        <h2 className="mb-1 text-2xl font-semibold" id="launch-dns-title">{t("Čekáme na DNS", "Waiting for DNS")}</h2>
+        <p className="break-words text-sm text-muted-foreground">
+          {t("Platba je potvrzená.", "Payment is confirmed.")} {domain && <>
+            {t("Zbývá připojit doménu", "Connect the domain")} <strong>{domain}</strong>.
+          </>}
+        </p>
+      </div>
     </header>
     <section className="cms-panel space-y-3 p-5" aria-labelledby="launch-dns-records">
       <h3 id="launch-dns-records" className="text-lg font-semibold">{records
         ? cname ? t("Přidejte záznam CNAME", "Add a CNAME record") : t("Nastavte jmenné servery", "Set up nameservers")
         : t("Pokyny k nastavení DNS", "DNS setup instructions")}</h3>
-      {guide && <p className="text-sm">{t("Registrátor domény", "Domain registrar")} · {guide.registrar}</p>}
+      {!cname && registrar && <p className="text-sm">{t("Registrátor domény", "Domain registrar")} · {registrar.name || getDnsGuide(registrar.provider)?.name}</p>}
       {instructions ? <p className="whitespace-pre-wrap break-words text-sm">{instructions}</p>
-        : !guide && <p className="text-sm text-muted-foreground">{records
+        : !exampleComparison && <p className="text-sm text-muted-foreground">{records
           ? t("Hodnoty jsou připravené. S přepnutím vyčkejte, až tu potvrdíme připravené nasazení.", "The values are ready. Wait for us to confirm the deployment here before changing your DNS.")
           : domain
             ? t("Připravujeme DNS záznamy pro tuto doménu. Jakmile budou připravené, zobrazí se tady.", "We’re preparing the DNS records for this domain. They’ll appear here when ready.")
             : t("U starší objednávky chybí doména. Doplní ji správce Mobilutu.", "This older order is missing a domain. A Mobilut administrator will add it.")}</p>}
-      {labelledRecords && <ul>
-        {labelledRecords.map(({ label, value }) => <li key={label + value} className="flex flex-wrap items-center justify-between gap-2 border-t py-2 text-sm">
-          <span className="min-w-0 break-words">{label} · <code>{value}</code></span>
+      {labelledRecords && <ul className={styles.dnsRecords}>
+        {labelledRecords.map(({ label, value }) => <li key={label + value}>
+          <span className="min-w-0 break-words"><span className="mr-3 font-semibold">{label}</span><code>{value}</code></span>
           <Button type="button" size="sm" variant="outline" aria-label={t(`Kopírovat ${label}`, `Copy ${label}`)}
             onClick={() => void copy(value)}>{t("Kopírovat", "Copy")}</Button>
         </li>)}
@@ -86,14 +92,29 @@ export function ClientLaunchDns({ domain, records, instructions, guide, children
       {copyStatus && <p role="status" className="break-words text-sm text-muted-foreground">{copyStatus}</p>}
     </section>
     {records && <section className="cms-panel space-y-3 p-5">
-      <h3 className="text-lg font-semibold">{guide ? t(`Postup u ${guide.registrar}`, `Instructions for ${guide.registrar}`)
-        : t("Jak změnu provést", "How to apply the change")}</h3>
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <h3 className="text-lg font-semibold">{guide ? t(`Postup u ${guide.name}`, `Instructions for ${guide.name}`)
+          : t("Jak změnu provést", "How to apply the change")}</h3>
+        <label className="grid gap-1 text-sm">
+          <span>{cname ? t("Kde spravujete DNS?", "Where do you manage DNS?") : t("Registrátor pro tento návod", "Registrar for this guide")}</span>
+          <select className="min-h-9 rounded-md border bg-background px-2" value={provider}
+            onChange={event => setPickedProvider(event.target.value)}>
+            <option value="">{t("Jiný / nevím", "Other / not sure")}</option>
+            {Object.entries(dnsGuides).map(([id, option]) => <option key={id} value={id}>{option.name}</option>)}
+          </select>
+        </label>
+      </div>
       <ol className="list-decimal space-y-2 pl-5 text-sm">{steps.map(step => <li key={step}>{step}</li>)}</ol>
       {guide && <div className="flex flex-wrap gap-x-4 gap-y-2 text-sm underline underline-offset-2">
-        <a href={guide.adminUrl} target="_blank" rel="noreferrer">{t("Otevřít administraci registrátora", "Open the registrar dashboard")}</a>
-        <a href={guide.guideUrl} target="_blank" rel="noreferrer">{t("Oficiální návod", "Official guide")}</a>
-        <a href={guide.screenshotUrl} target="_blank" rel="noreferrer">{t("Snímek administrace", "Dashboard screenshot")}</a>
+        {guide.admin && <a href={guide.admin} target="_blank" rel="noreferrer">{t("Otevřít administraci poskytovatele", "Open the provider dashboard")}</a>}
+        <a href={guideUrl} target="_blank" rel="noreferrer">{t("Oficiální návod", "Official guide")}</a>
       </div>}
+      {guide && !cname && <figure className={styles.dnsScreenshot}>
+        <a href={guide.screenshot} target="_blank" rel="noreferrer">
+          {/* eslint-disable-next-line @next/next/no-img-element -- Official help screenshot at its original aspect ratio. */}
+          <img src={`/images/dns-guides/${provider}.png`} alt={t(`Snímek nastavení DNS u ${guide.name}`, `Screenshot of DNS setup at ${guide.name}`)} />
+        </a>
+      </figure>}
     </section>}
     {Boolean(comparison?.length) && <section className="cms-panel space-y-3 p-5">
       <h3 id="launch-dns-comparison" className="text-lg font-semibold">{t("Původní a připravené DNS záznamy", "Original and prepared DNS records")}</h3>
@@ -108,13 +129,16 @@ export function ClientLaunchDns({ domain, records, instructions, guide, children
           <td data-heading={originalLabel}><code>{row.before}</code></td>
           <td data-heading={preparedLabel}><code>{row.after ?? t("Nevytváří se", "Not created")}</code></td>
           <td data-heading={outcomeLabel}>
-            <strong>{row.after === null ? t("Nepřevádí se", "Not carried over")
-              : row.before === row.after ? t("Zachováno", "Preserved") : t("Nahrazeno", "Replaced")}</strong>
+            <span className={styles.dnsBadge} data-status={row.after === null ? "omitted" : row.before === row.after ? "preserved" : "replaced"}>
+              {row.after === null ? t("Nepřevádí se", "Not carried over")
+                : row.before === row.after ? t("Zachováno", "Preserved") : t("Nahrazeno", "Replaced")}
+            </span>
             <p className="text-muted-foreground">{row.reason}</p>
           </td>
         </tr>)}</tbody>
       </table>
     </section>}
+    <div className={hasMail ? styles.dnsBottom : undefined}>
     {hasMail && <section className="cms-panel space-y-3 p-5">
       <h3 className="text-lg font-semibold">{t("Na doméně máte nastavenou poštu", "Email is configured for this domain")}</h3>
       <p className="text-sm">{t(
@@ -133,5 +157,6 @@ export function ClientLaunchDns({ domain, records, instructions, guide, children
       )}</p>
       {children}
     </section>
+    </div>
   </section>;
 }

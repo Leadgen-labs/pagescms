@@ -4,7 +4,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import { LoaderCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ClientLaunchOffers, type LaunchOffer, type LaunchTier } from "@/components/webs/client-launch";
-import { ClientLaunchDns, type ClientDnsRecords } from "@/components/webs/client-launch-dns";
+import { ClientLaunchDns, type ClientDnsRecords, type DnsRegistrar } from "@/components/webs/client-launch-dns";
 import { PortfolioMembers } from "@/components/webs/portfolio-members";
 import { Input } from "@/components/ui/input";
 import { useLanguage } from "@/contexts/language-context";
@@ -25,6 +25,7 @@ export type Launch = {
   domain: string | null;
   dns: string | null;
   dnsSetup?: ClientDnsRecords | null;
+  dnsRegistrar?: DnsRegistrar | null;
   deadline: string | null;
   trialUntil: string | null;
 };
@@ -44,10 +45,11 @@ async function request(endpoint: string, input: LaunchRequest, signal?: AbortSig
   return data as { launch?: Launch; url?: string; adminUrl?: string; domain?: string; mode?: "zone" | "cname"; accessPending?: boolean };
 }
 
-export function MobilutLaunch({ base, invitationId, termsAccepted = false, initialPaymentReturn = false, statusOnly = false, websiteLive = false, simulation }: {
+export function MobilutLaunch({ base, invitationId, termsAccepted = false, termsHref, initialPaymentReturn = false, statusOnly = false, websiteLive = false, simulation }: {
   base: string;
   invitationId?: string;
   termsAccepted?: boolean;
+  termsHref?: string;
   initialPaymentReturn?: boolean;
   statusOnly?: boolean;
   websiteLive?: boolean;
@@ -61,6 +63,8 @@ export function MobilutLaunch({ base, invitationId, termsAccepted = false, initi
   const [unavailable, setUnavailable] = useState(false);
   const [loadedLaunch, setLaunch] = useState<Launch>();
   const [tier, setTier] = useState<LaunchTier>("self");
+  const [termsChoice, setTermsChoice] = useState<boolean>();
+  const termsConfirmed = termsChoice ?? termsAccepted;
   const [domain, setDomain] = useState("");
   const [open, setOpen] = useState(false);
   const [checked, setChecked] = useState<{ domain: string; mode: "zone" | "cname" }>();
@@ -225,7 +229,8 @@ export function MobilutLaunch({ base, invitationId, termsAccepted = false, initi
       {launch?.canManagePortfolio && <PortfolioMembers endpoint={endpoint} />}
     </section>;
   }
-  if (statusOnly && launchInProgress) return <ClientLaunchDns domain={launch.domain} records={launch.dnsSetup} instructions={launch.dns}>
+  if (statusOnly && launchInProgress) return <ClientLaunchDns key={launch.dnsSetup?.host ?? launch.domain}
+    domain={launch.domain} records={launch.dnsSetup} instructions={launch.dns} registrar={launch.dnsRegistrar}>
     <Button variant="outline" type="button" disabled={busy} onClick={() => void submit({ op: "status" })}>
       {t("Obnovit stav", "Refresh status")}
     </Button>
@@ -244,8 +249,9 @@ export function MobilutLaunch({ base, invitationId, termsAccepted = false, initi
 
   const offer = launch.offers?.find(option => option.tier === tier) ?? launch.offers?.[0];
   if (!statusOnly && invitationId && termsAccepted && launch.canCheckout && launch.domain && offer) {
-    return <ClientLaunchOffers offers={launch.offers!} available={!busy} tier={offer.tier} onTierChange={setTier}>
-      <Button className="w-full" disabled={busy} onClick={() => void submit({
+    return <ClientLaunchOffers offers={launch.offers!} available={!busy} tier={offer.tier} onTierChange={setTier}
+      termsHref={termsHref} termsConfirmed={termsConfirmed} onTermsChange={setTermsChoice}>
+      <Button className="w-full" disabled={busy || !termsConfirmed} onClick={() => void submit({
         op: "checkout", plan: launch.plan, tier: offer.tier, expectedAmount: offer.amount,
       })}>
         {busy ? t("Otevíráme Stripe…", "Opening Stripe…") : t("Pokračovat k platbě", "Continue to payment")}

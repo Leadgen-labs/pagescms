@@ -5,6 +5,7 @@ import { requireApiUserSession } from "@/lib/session-server";
 import { hasAdminAccess } from "@/lib/admin";
 import { callWebsBot } from "@/lib/webs/bot";
 import { canReadSiteOverview } from "@/lib/webs/overview-access";
+import { getDnsRegistrar } from "@/lib/webs/dns-registrar";
 
 export async function POST(request: Request, context: { params: Promise<{ owner: string; repo: string; branch: string }> }) {
   try {
@@ -34,6 +35,11 @@ export async function POST(request: Request, context: { params: Promise<{ owner:
       email: session.user.email,
       admin: hasAdminAccess(session.user),
     });
+    const records = data.launch?.dnsSetup;
+    if (input.op === "status" && status === 200 && records?.type === "NS" &&
+      ["paid", "dns"].includes(data.launch?.state)) {
+      data.launch.dnsRegistrar = await getDnsRegistrar(records.host);
+    }
     return Response.json(data, { status, headers: { "cache-control": "no-store" } });
   } catch (error) {
     return toErrorResponse(error);
