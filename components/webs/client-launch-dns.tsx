@@ -21,6 +21,11 @@ export function ClientLaunchDns({ domain, records, instructions, registrar, exam
 }) {
   const { language, t } = useLanguage();
   const [copyStatus, setCopyStatus] = useState("");
+  const [record, setRecord] = useState("");
+  const subject = t("Kontrola DNS", "DNS review") + " – " + (domain ?? records?.host ?? "");
+  const question = t("Prosím o kontrolu a případné doplnění DNS záznamu před přepnutím domény.",
+    "Please check this DNS record and add it if needed before switching the domain.");
+  const supportLink = `mailto:info@mobilut.com?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(question + "\n\n" + record.trim())}`;
   const [pickedProvider, setPickedProvider] = useState<string | null>(null);
   const cname = records?.type === "CNAME";
   const provider = pickedProvider ?? (!cname ? registrar?.provider : null) ?? "";
@@ -91,6 +96,19 @@ export function ClientLaunchDns({ domain, records, instructions, registrar, exam
       </Button>}
       {copyStatus && <p role="status" className="break-words text-sm text-muted-foreground">{copyStatus}</p>}
     </section>
+    {!exampleComparison && domain && <details className="cms-panel space-y-3 p-5">
+      <summary className="cursor-pointer font-semibold">{t("Chybí vám DNS záznam nebo potřebujete poradit?", "Missing a DNS record or need help?")}</summary>
+      <p className="text-sm">{t(
+        "Napište nám, kterou službu používáte, nebo vložte typ, název a hodnotu záznamu. Úplný export DNS můžete přiložit v e-mailu. Hesla ani soukromé klíče neposílejte.",
+        "Tell us which service you use or enter the record type, name and value. You can attach a full DNS export in your email. Please keep passwords and private keys private.",
+      )}</p>
+      <label className="grid gap-2 text-sm">{t("Záznam nebo dotaz", "Record or question")}
+        <textarea className="min-h-28 w-full rounded-md border bg-background p-3" maxLength={800}
+          value={record} onChange={event => setRecord(event.target.value)} />
+      </label>
+      <Button asChild variant="outline"><a href={supportLink}>{t("Otevřít e-mail podpoře", "Open email to support")}</a></Button>
+      <p className="break-words text-sm text-muted-foreground">{t("Požadavek odešlete v e-mailové aplikaci na", "Send the request from your email app to")} info@mobilut.com.</p>
+    </details>}
     {records && <section className="cms-panel space-y-3 p-5">
       <div className={styles.dnsGuideHeading}>
         <h3 className="text-lg font-semibold">{guide ? t(`Postup u ${guide.name}`, `Instructions for ${guide.name}`)
