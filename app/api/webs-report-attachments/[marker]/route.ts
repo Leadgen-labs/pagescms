@@ -30,6 +30,7 @@ export async function GET(request: Request, context: { params: Promise<{ marker:
       return new Response(null, { status: 204, headers: {
         ...headers,
         "x-webs-attachment-proof": createHmac("sha256", secret).update("webs-attachment-reader-v1:" + nonce).digest("hex"),
+        "x-webs-jpeg-proof": createHmac("sha256", secret).update("webs-jpeg-reader-v1:" + nonce).digest("hex"),
         "x-webs-archive-proof": createHmac("sha256", secret).update("webs-archive-reader-v1:" + nonce).digest("hex"),
       } });
     } catch { return unavailable(); }
@@ -74,7 +75,15 @@ export async function GET(request: Request, context: { params: Promise<{ marker:
       return previewPage(marker, archive.status === 200 ? archive.data : undefined, fallback || undefined);
     }
     const image = await callWebsBot("/cms/issue-report", { op: "attachment-read", ...identity });
-    if (image.status !== 200 || typeof image.data.png !== "string") return unavailable();
+    if (image.status !== 200) return unavailable();
+    if (typeof image.data.jpeg === "string") {
+      const bytes = Buffer.from(image.data.jpeg, "base64");
+      if (bytes.length > 600000 || bytes[0] !== 255 || bytes[1] !== 216 || bytes[2] !== 255) return unavailable();
+      return new Response(Uint8Array.from(bytes), {
+        headers: { ...headers, "content-type": "image/jpeg", "content-disposition": 'inline; filename="anotace.jpg"' },
+      });
+    }
+    if (typeof image.data.png !== "string") return unavailable();
     return new Response(Uint8Array.from(Buffer.from(image.data.png, "base64")), {
       headers: { ...headers, "content-type": "image/png", "content-disposition": 'inline; filename="webs-report.png"' },
     });
