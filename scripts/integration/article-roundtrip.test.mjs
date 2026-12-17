@@ -118,6 +118,23 @@ async function signIn(request, account) {
   return cookie();
 }
 
+test('repository administration pages are absent for signed-in website users and superadmins', { timeout: 120000 }, async t => {
+  const { request } = await startCms(t, { admin: true });
+  const base = `/${repo.replace(/^webs-obsah-/, '')}`;
+  for (const account of ['editor', 'reader']) {
+    const cookies = await signIn(request, account);
+    const overview = await request(base, { cookies });
+    assert.equal(overview.status, 200);
+    const html = await overview.text();
+    assert.doesNotMatch(html, new RegExp(`href="${base}/(?:actions|cache|configuration|settings)"`));
+    for (const section of ['actions', 'cache', 'configuration', 'settings']) {
+      const response = await request(`${base}/${section}`, { cookies });
+      assert.equal(response.status, 404, `${account} opened ${section}`);
+      await response.body?.cancel();
+    }
+  }
+});
+
 test('portfolio summary batches, caches, refreshes and checks admin permissions', { timeout: 90000 }, async t => {
   const { request, events } = await startCms(t, { admin: true });
   const path = '/api/webs/dashboard';

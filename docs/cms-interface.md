@@ -17,6 +17,20 @@ Nekopíruje ilustrační záznamy ani nefunkční ovládání z prototypu.
 - Vizuální editor skutečného webu si zachovává vlastní plátno a stávající
   omezení na pilotní stránku. Změna stylů CMS toto omezení nemění.
 
+## Správa webu a repozitáře
+
+Pages CMS slouží uživatelům ke správě webu a obsahu. Obrazovky pro GitHub
+Actions, úpravu `.pages.yml` a správu cache repozitáře patří do vývojářských
+a provozních nástrojů. V CMS se nesmí zobrazit žádné roli včetně správce webu
+a superadmina. Pravidlo platí i pro přímé adresy a odkazy v chybových hláškách.
+
+Redesign z 11. prosince 2026 přesunul stávající repozitářové nástroje do sekce
+**Pokročilé nástroje → Repozitář** (`a469be5`). Úprava přístupů z 16. prosince
+2026 je u spravovaných webů ponechala globálním adminům (`0e6d059`).
+Oprava odstraňuje menu a stránky `actions`, `configuration`, `cache`
+a starý odkaz `settings`. Odstraňuje také přesměrování a odkazy na editor
+konfigurace při chybě načtení.
+
 ## Vizuální úpravy a jejich rozsah
 
 Vizuální plátno na pilotní české úvodní stránce používá HTML skutečného webu.
