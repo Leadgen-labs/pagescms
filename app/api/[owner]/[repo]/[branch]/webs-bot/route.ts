@@ -2,6 +2,34 @@ import { callWebsBot } from "@/lib/webs/bot";
 import { getToken } from "@/lib/token";
 import { createHttpError, toErrorResponse } from "@/lib/api-error";
 import { requireApiUserSession } from "@/lib/session-server";
+import { db } from "@/db";
+import { clientInvitationTable } from "@/db/schema";
+import { and, eq, sql } from "drizzle-orm";
+
+async function creditBillingProfile(owner: string, repo: string) {
+  const [record] = await db.select({
+    name: clientInvitationTable.company,
+    address: clientInvitationTable.address,
+    ico: clientInvitationTable.registration,
+    dic: clientInvitationTable.vat,
+    country: clientInvitationTable.billingCountry,
+  }).from(clientInvitationTable).where(and(
+    eq(sql`lower(${clientInvitationTable.owner})`,owner.toLowerCase()),
+    eq(sql`lower(${clientInvitationTable.repo})`,repo.toLowerCase()),
+  )).limit(1);
+  if (!record) return undefined;
+  const name=record.name.trim().slice(0,140);
+  const ico=record.ico.trim();
+  const dic=record.dic.trim().toUpperCase();
+  const address=record.address.trim().match(/^(.{3,140})[,\n]+\s*(\d{3} ?\d{2})\s+([^,\n]{2,100})(?:,\s*(?:CZ|Česko|Česká republika))?$/i);
+  return {
+    ...(name ? {name} : {}),
+    ...(/^\d{8}$/.test(ico) ? {ico} : {}),
+    ...(/^CZ\d{8,10}$/.test(dic) ? {dic} : {}),
+    ...(/^[A-Z]{2}$/.test(record.country??"") ? {country:record.country} : {}),
+    ...(address ? {street:address[1].trim(),postal:address[2],city:address[3].trim()} : {}),
+  };
+}
 
 /**
  * Chat s botem agentury webs (úprava instance). Ověří přihlášení a přístup
@@ -34,8 +62,11 @@ export async function POST(
     if (!token) throw createHttpError("Token not found", 401);
     if (!user.email) throw createHttpError("Účet nemá e-mail.", 403);
 
+    const checkout = data.op === "credit"
+      ? {billing:await creditBillingProfile(params.owner,params.repo),branch:params.branch}
+      : {};
     const { status, data: json } = await callWebsBot("/cms/chat", {
-      ...(data.op === "credit" && data.billing ? {billing:data.billing,branch:params.branch} : {}),
+      ...checkout,
       ...(data.op === "save" ? { settings: data.settings } : {}),
       ...(data.op === "suggest" ? { suggestion: data.suggestion } : {}),
       ...(["archive","restore","forget"].includes(data.op) ? { conversation: data.conversation } : {}),

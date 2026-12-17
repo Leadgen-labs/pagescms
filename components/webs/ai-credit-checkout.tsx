@@ -64,19 +64,15 @@ export function AiCreditCheckout() {
   async function checkout(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (pending || checking || !api) return;
-    const fields = new FormData(event.currentTarget);
-    const billing = Object.fromEntries(["name", "street", "city", "postal", "ico", "dic"].map(key => [key, String(fields.get(key) ?? "").trim()]));
-    billing.dic = billing.dic.toUpperCase();
-    billing.country = "CZ";
     const amountHaler = Math.round(Number(amount) * 100);
-    const details = JSON.stringify({ amountHaler, billing });
+    const details = String(amountHaler);
     if (purchase.current?.details !== details) purchase.current = { id: crypto.randomUUID(), details };
     setPending(true);
     setError("");
     try {
       const response = await fetch(api, {
         method: "POST", headers: { "content-type": "application/json" },
-        body: JSON.stringify({ op: "credit", action: String(amountHaler), value: purchase.current.id, billing }),
+        body: JSON.stringify({ op: "credit", action: String(amountHaler), value: purchase.current.id }),
       });
       const reply = await response.json();
       if (!response.ok || !reply.data?.url) throw new Error(reply.message || "Platbu se nepodařilo otevřít.");
@@ -108,23 +104,9 @@ export function AiCreditCheckout() {
           <Input name="amount" type="number" min={100} max={10000} step="1" required value={amount} onChange={event => setAmount(event.target.value)} />
         </label>
       </fieldset>
-      <fieldset className="grid gap-3 sm:grid-cols-2" disabled={pending}>
-        <legend className="mb-2 font-semibold">České fakturační údaje</legend>
-        {[
-          ["name", "Jméno nebo název firmy", "", "organization"],
-          ["street", "Ulice a číslo popisné", "", "address-line1"],
-          ["city", "Město", "", "address-level2"],
-          ["postal", "PSČ", "[0-9]{3} ?[0-9]{2}", "postal-code"],
-          ["ico", "IČO (volitelné)", "[0-9]{8}", "off"],
-          ["dic", "DIČ (volitelné)", "[Cc][Zz][0-9]{8,10}", "off"],
-        ].map(([name, label, pattern, autoComplete]) => <label key={name} className="block space-y-1 text-sm">
-          <span>{label}</span>
-          <Input name={name} required={!["ico", "dic"].includes(name)} pattern={pattern || undefined} maxLength={140} autoComplete={autoComplete} />
-        </label>)}
-        <label className="flex items-start gap-2 text-sm sm:col-span-2"><input className="mt-1" type="checkbox" required /> Potvrzuji, že fakturační adresa je v Česku.</label>
-      </fieldset>
       <div className="space-y-2">
         <p className="text-sm text-muted-foreground">DPH 21 % · {money(Number(amount) * 0.21)}</p>
+        <p className="text-sm text-muted-foreground">Pro českou fakturační adresu. Případné chybějící údaje doplníš při platbě ve Stripe.</p>
         {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
         <Button type="submit" disabled={pending || !api}>{pending ? "Otevírám Stripe…" : `Pokračovat k platbě · ${money(Number(amount) * 1.21)}`}</Button>
       </div>
