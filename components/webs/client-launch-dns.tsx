@@ -92,17 +92,15 @@ export function ClientLaunchDns({ domain, records, instructions, registrar, exam
       {copyStatus && <p role="status" className="break-words text-sm text-muted-foreground">{copyStatus}</p>}
     </section>
     {records && <section className="cms-panel space-y-3 p-5">
-      <div className="flex flex-wrap items-end justify-between gap-3">
+      <div className={styles.dnsGuideHeading}>
         <h3 className="text-lg font-semibold">{guide ? t(`Postup u ${guide.name}`, `Instructions for ${guide.name}`)
           : t("Jak změnu provést", "How to apply the change")}</h3>
-        <label className="grid gap-1 text-sm">
-          <span>{cname ? t("Kde spravujete DNS?", "Where do you manage DNS?") : t("Registrátor pro tento návod", "Registrar for this guide")}</span>
-          <select className="min-h-9 rounded-md border bg-background px-2" value={provider}
+          <select className="min-h-9 rounded-md border bg-background px-2 text-sm" value={provider}
+            aria-label={cname ? t("Poskytovatel DNS", "DNS provider") : t("Registrátor", "Registrar")}
             onChange={event => setPickedProvider(event.target.value)}>
             <option value="">{t("Jiný / nevím", "Other / not sure")}</option>
             {Object.entries(dnsGuides).map(([id, option]) => <option key={id} value={id}>{option.name}</option>)}
           </select>
-        </label>
       </div>
       <ol className="list-decimal space-y-2 pl-5 text-sm">{steps.map(step => <li key={step}>{step}</li>)}</ol>
       {guide && <div className="flex flex-wrap gap-x-4 gap-y-2 text-sm underline underline-offset-2">
@@ -152,8 +150,8 @@ export function ClientLaunchDns({ domain, records, instructions, registrar, exam
     <section className="cms-panel space-y-3 p-5">
       <h3 className="text-lg font-semibold">{t("Ověření nastavení", "Verify setup")}</h3>
       <p className="text-sm text-muted-foreground">{t(
-        "DNS průběžně kontrolujeme. Až ověříme správné nastavení a dostupnost webu přes HTTPS, zobrazíme tady výsledek.",
-        "We check DNS regularly. The result will appear here once DNS and HTTPS have been verified.",
+        "DNS průběžně kontrolujeme. Až ověříme správné nastavení a dostupnost webu přes HTTPS, zobrazíme tady výsledek. Kontrolu můžete vyvolat i ručně tlačítkem níže.",
+        "We check DNS regularly. The result will appear here once DNS and HTTPS have been verified. You can also start a check manually using the button below.",
       )}</p>
       {children}
     </section>

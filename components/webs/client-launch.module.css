@@ -5,9 +5,12 @@
 .plan:has(input:focus-visible), .selected:has(input:focus-visible) { outline: 2px solid var(--ring); outline-offset: 3px; }
 .planAction { position: relative; z-index: 1; }
 .plan h2, .selected h2 { font-size: 15px; font-weight: 700; }
-.selected { border-color: #0b6b40; background: #e5f1e4; color: #14251b; }
-:global(.dark) .selected { background: #192b21; color: #f3fcf4; border-color: #55a675; }
-.selected button[data-variant="default"] { background: #c8f169; color: #172109; }
+.selected { border-color: #222322; background: #222322; color: #fafbf7; }
+:global(.dark) .selected { background: #1b1d1b; border-color: #9acd57; }
+.selected .features { border-color: #ffffff42; }
+.selected .planChoice input { accent-color: #c8f169; }
+.selected [role="alert"] { color: #ffc0bf; }
+.selected button[data-variant="default"] { min-height: 44px; background: #c8f169; color: #172109; font-size: 15px; font-weight: 750; }
 .selected button[data-variant="default"]:hover { background: #d7f78b; }
 .price { margin-block: 4px 10px; font-size: clamp(22px, 3.2vw, 32px); font-weight: 800; line-height: 1.15; letter-spacing: -.035em; }
 .price small { display: block; margin-top: 3px; font-size: 12px; font-weight: 500; letter-spacing: 0; }
@@ -41,6 +44,13 @@
 .dnsBadge[data-status="omitted"] { background: #fce8e7; color: #8a302c; }
 .dnsBadge[data-status="replaced"] { background: #feecd6; color: #824608; }
 .dnsBottom { display: grid; gap: 16px; }
+.dnsGuideHeading { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.dnsGuideHeading h3 { min-width: 0; overflow-wrap: anywhere; }
+.dnsGuideHeading select { width: min(46%, 190px); flex-shrink: 0; }
+.livePanel { display: flex; align-items: flex-start; gap: 16px; padding: 22px; background: #eff6e8; border-color: #c9dbbe; color: #172d1d; }
+.liveIcon { display: grid; place-items: center; width: 58px; height: 58px; flex: none; border-radius: 50%; background: #d7edcf; color: #236239; }
+:global(.dark) .livePanel { background: #1d2b22; border-color: #466950; color: #f0f8ee; }
+:global(.dark) .liveIcon { background: #30503a; color: #d6efcf; }
 @media (min-width: 700px) { .dnsBottom { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 640px) {
   .dnsComparison, .dnsComparison tbody { display: block; }

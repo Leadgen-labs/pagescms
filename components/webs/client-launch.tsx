@@ -3,18 +3,17 @@
 import { Check } from "lucide-react";
 import type { ReactNode } from "react";
 import { useLanguage } from "@/contexts/language-context";
-import { mobilutTermsUrl } from "@/lib/mobilut-terms";
+import { mobilutPrivacyUrl, mobilutTermsUrl } from "@/lib/mobilut-terms";
 import styles from "./client-launch.module.css";
 
 export type LaunchTier = "self" | "portfolio" | "managed";
 export type LaunchOffer = { tier: LaunchTier; amount: number; baseAmount: number };
 
-export function ClientLaunchOffers({ offers, available, tier, onTierChange, termsHref, termsConfirmed, onTermsChange, children }: {
+export function ClientLaunchOffers({ offers, available, tier, onTierChange, termsConfirmed, onTermsChange, children }: {
   offers: LaunchOffer[];
   available: boolean;
   tier: LaunchTier;
   onTierChange: (tier: LaunchTier) => void;
-  termsHref?: string;
   termsConfirmed: boolean;
   onTermsChange: (confirmed: boolean) => void;
   children: ReactNode;
@@ -63,12 +62,11 @@ export function ClientLaunchOffers({ offers, available, tier, onTierChange, term
         </section>;
       })}
     </fieldset>
-    <ClientLaunchSummary termsHref={termsHref} confirmed={termsConfirmed} onChange={onTermsChange} />
+    <ClientLaunchSummary confirmed={termsConfirmed} onChange={onTermsChange} />
   </>;
 }
 
-function ClientLaunchSummary({ termsHref, confirmed, onChange }: {
-  termsHref?: string;
+function ClientLaunchSummary({ confirmed, onChange }: {
   confirmed: boolean;
   onChange: (confirmed: boolean) => void;
 }) {
@@ -126,14 +124,11 @@ function ClientLaunchSummary({ termsHref, confirmed, onChange }: {
         <span>
           {t("Souhlasím s ", "I agree to the ")}
           <a href={mobilutTermsUrl(language)} target="_blank" rel="noreferrer">
-            {t("obchodními podmínkami", "Terms of Service")}
+            {t("podmínkami", "terms")}
           </a>
-          {termsHref && <>{" ("}<a href={termsHref} target="_blank" rel="noreferrer">
-            {t("znění pro tuto pozvánku", "version for this invitation")}
-          </a>{")"}</>}
-          {t(" a beru na vědomí ", " and acknowledge the ")}
-          <a href={language === "en" ? "https://mobilut.com/en/privacy-policy/" : "https://mobilut.com/ochrana-osobnich-udaju/"} target="_blank" rel="noreferrer">
-            {t("informace o zpracování údajů", "information on data processing")}
+          {t(" a ", " and ")}
+          <a href={mobilutPrivacyUrl(language)} target="_blank" rel="noreferrer">
+            {t("zpracováním údajů", "data processing")}
           </a>.
         </span>
       </label>

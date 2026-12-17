@@ -5,21 +5,15 @@ import { LockKeyhole } from "lucide-react";
 import { CmsChrome } from "@/components/cms-chrome";
 import { OtpVerificationForm } from "@/components/otp-verification-form";
 import { Button } from "@/components/ui/button";
-import type { LaunchTier } from "@/components/webs/client-launch";
 import { ClientLaunchDns, type DnsComparisonRow } from "@/components/webs/client-launch-dns";
 import { MobilutLaunch, type Launch } from "@/components/webs/mobilut-launch";
 import { OnboardingWebsitePreview } from "@/components/webs/onboarding-website-preview";
 import { SiteOverviewHeader } from "@/components/webs/site-overview-header";
 
 type Step = "prepare" | "invitation" | "verifyEmail" | "tariff"
-  | "verifyPayment" | "dns" | "live" | "renewal";
+  | "verifyPayment" | "dns" | "live" | "admin";
 
 const domain = "chata-roudny.example.cz";
-const planNames: Record<LaunchTier, string> = {
-  self: "Samostatné úpravy",
-  portfolio: "Portfolio",
-  managed: "Plná správa",
-};
 const offers = [
   { tier: "self", amount: 31920, baseAmount: 39900 },
   { tier: "portfolio", amount: 59900, baseAmount: 59900 },
@@ -37,27 +31,18 @@ const comparison: DnsComparisonRow[] = [
   { record: "MX @", before: "10 mx.example.net", after: "10 mx.example.net", reason: "Příjem pošty zůstává u současného poskytovatele." },
   { record: "TXT @", before: "v=spf1 include:_spf.example.net ~all", after: "v=spf1 include:_spf.example.net ~all", reason: "Stávající pravidla pro odesílání pošty." },
 ];
-const currency = new Intl.NumberFormat("cs-CZ", { style: "currency", currency: "CZK" });
 const ignoreCheckout = () => {};
 
-export function OnboardingDemo({ site, email, invitation, initialStep, termsHref }: {
+export function OnboardingDemo({ site, email, invitation, initialStep }: {
   site: string;
   email: string;
   invitation: string;
   initialStep: Step;
-  termsHref: string;
 }) {
   const [step, setStep] = useState(initialStep);
   const [otp, setOtp] = useState("");
-  const [tier, setTier] = useState<LaunchTier>("self");
-  const [renewed, setRenewed] = useState(false);
-  const offer = offers.find(value => value.tier === tier)!;
-  const isStatus = step === "dns" || step === "live" || step === "renewal";
-  const section = isStatus ? "Stav webu" : "Spuštění webu";
-  const simulation = { launch, onCheckout: (selected: LaunchTier) => {
-    setTier(selected);
-    setStep("verifyPayment");
-  } };
+  const section = step === "admin" ? "Přehled webu" : step === "dns" || step === "live" ? "Stav webu" : "Spuštění webu";
+  const simulation = { launch, onCheckout: () => setStep("verifyPayment") };
 
   useEffect(() => {
     if (step !== "verifyPayment") return;
@@ -67,8 +52,6 @@ export function OnboardingDemo({ site, email, invitation, initialStep, termsHref
 
   function restart() {
     setOtp("");
-    setRenewed(false);
-    setTier("self");
     setStep("prepare");
   }
 
@@ -114,29 +97,26 @@ export function OnboardingDemo({ site, email, invitation, initialStep, termsHref
           <p className="mb-4 flex items-center gap-2 text-sm text-muted-foreground">
             <LockKeyhole className="size-4 shrink-0" aria-hidden />Administrace se odemkne po potvrzení platby.
           </p>
-          <MobilutLaunch base="" invitationId="ukazka" termsAccepted termsHref={termsHref} simulation={simulation} />
+          <MobilutLaunch base="" invitationId="ukazka" termsAccepted simulation={simulation} />
         </>}
         {step === "verifyPayment" && <MobilutLaunch base="" invitationId="ukazka" termsAccepted initialPaymentReturn
           simulation={{ launch: { ...launch, state: "checkout" }, onCheckout: ignoreCheckout }} />}
         {step === "dns" && <ClientLaunchDns domain={domain}
           records={{ type: "NS", host: domain, values: ["ns1.example.net", "ns2.example.net"] }}
           instructions={null} registrar={{ name: "VEDOS / WEDOS", provider: "vedos" }} exampleComparison={comparison}>
-          <Button onClick={() => setStep("live")}>Nasimulovat ověření DNS a HTTPS</Button>
+          <div className="flex flex-wrap gap-2">
+            <Button onClick={() => setStep("live")}>Zkontrolovat DNS</Button>
+            <Button variant="outline" onClick={() => setStep("admin")}>Otevřít administraci</Button>
+          </div>
         </ClientLaunchDns>}
-        {(step === "live" || step === "renewal") && <>
-          <MobilutLaunch base="" statusOnly simulation={{
-            launch: { ...launch, canCheckout: false, state: "active" }, onCheckout: ignoreCheckout,
-          }} />
-          <section className="cms-panel mt-4 space-y-3 p-5">
-            {step === "live" && <Button onClick={() => setStep("renewal")}>Přejít na příští měsíc</Button>}
-            {step === "renewal" && <>
-              <h2 className="text-lg font-semibold">Měsíční obnovení</h2>
-              <p className="text-sm">{planNames[tier]} · {currency.format(offer.amount / 100)} měsíčně</p>
-              {renewed ? <p role="status" className="text-sm">Další faktura byla v simulaci automaticky uhrazena.</p>
-                : <Button onClick={() => setRenewed(true)}>Nasimulovat automatickou platbu</Button>}
-            </>}
-          </section>
-        </>}
+        {step === "live" && <MobilutLaunch base="" statusOnly simulation={{
+          launch: { ...launch, canCheckout: false, state: "active" }, onCheckout: ignoreCheckout,
+          onOpenAdmin: () => setStep("admin"),
+        }} />}
+        {step === "admin" && <section className="cms-panel space-y-3 p-5">
+          <h2 className="text-lg font-semibold">Administrace webu</h2>
+          <p className="text-sm text-muted-foreground">Přístup správce je v ukázce odemčený.</p>
+        </section>}
       </section>
     </main>
   </div>;

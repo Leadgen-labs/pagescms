@@ -42,7 +42,7 @@ export default async function Page({ params, searchParams }: {
   const paymentReturn = Boolean(invite.acceptedAt) && (await searchParams).payment === "return";
   const en = invite.language === "en";
   const version = invite.termsVersion ?? TERMS_VERSION;
-  const terms = "/terms/" + version + "-" + invite.language + ".html";
+  const terms = mobilutTermsUrl(invite.language);
   const overview = paymentReturn ? null : await callWebsBot("/cms/overview", {
     op: "site", repo: invite.owner + "/" + invite.repo, email: invite.email, admin: false, repositoryAccess: true,
   }).catch(() => null);
@@ -66,7 +66,7 @@ export default async function Page({ params, searchParams }: {
             </p>
             <div className="cms-overview-grid items-start">
               <div className={invite.acceptedAt ? "cms-overview-wide" : undefined}>
-                <MobilutLaunch base={base} invitationId={id} termsAccepted={Boolean(invite.acceptedAt)} termsHref={terms} />
+                <MobilutLaunch base={base} invitationId={id} termsAccepted={Boolean(invite.acceptedAt)} />
               </div>
               {!invite.acceptedAt && <div className="cms-well">
                 <form action={acceptClientInvitation.bind(null, id)} className="cms-panel cms-overview-panel grid gap-4">
@@ -82,12 +82,9 @@ export default async function Page({ params, searchParams }: {
                   <label className="flex items-start gap-3 border-t pt-4 text-sm">
                     <input type="checkbox" className="mt-0.5 size-4 shrink-0 accent-primary" name="terms" value={version} required />
                     <span>{en ? "I agree to the " : "Souhlasím s "}
-                      <a className="underline underline-offset-2" href={mobilutTermsUrl(invite.language)} target="_blank" rel="noreferrer">
-                        {en ? "Mobilut Terms of Service" : "obchodními podmínkami Mobilutu"}
-                      </a>{" ("}
                       <a className="underline underline-offset-2" href={terms} target="_blank" rel="noreferrer">
-                        {en ? "version for this invitation" : "znění pro tuto pozvánku"}
-                      </a>{")."}
+                        {en ? "Mobilut Terms of Service" : "obchodními podmínkami Mobilutu"}
+                      </a>.
                     </span>
                   </label>
                   <Button type="submit">{en ? "Accept invitation and continue" : "Přijmout pozvánku a pokračovat"}</Button>

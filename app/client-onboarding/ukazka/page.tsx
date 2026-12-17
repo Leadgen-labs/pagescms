@@ -7,7 +7,6 @@ import { hasAdminAccess } from "@/lib/admin";
 import { auth } from "@/lib/auth";
 import { getBaseUrl } from "@/lib/base-url";
 import { LanguageProvider } from "@/contexts/language-context";
-import { TERMS_VERSION } from "@/lib/client-onboarding";
 
 export const metadata = { title: "Ukázka spuštění webu", robots: { index: false, follow: false } };
 
@@ -32,7 +31,7 @@ export default async function Page({ searchParams }: {
     inviteUrl: new URL("/client-onboarding/ukazka?demo=1&krok=overeni", getBaseUrl()).href,
   }))).replaceAll('target="_blank"', 'target="_top"');
   return <LanguageProvider initialLanguage="cs">
-    <OnboardingDemo site={site} email={email} invitation={invitation} termsHref={`/terms/${TERMS_VERSION}-cs.html`}
+    <OnboardingDemo site={site} email={email} invitation={invitation}
       initialStep={krok === "tarif" ? "tariff" : krok === "overeni" ? "verifyEmail" : krok === "dns" ? "dns" : "prepare"} />
   </LanguageProvider>;
 }

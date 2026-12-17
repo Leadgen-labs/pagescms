@@ -6,6 +6,7 @@ import { hasAdminAccess } from "@/lib/admin";
 import { callWebsBot } from "@/lib/webs/bot";
 import { canReadSiteOverview } from "@/lib/webs/overview-access";
 import { getDnsRegistrar } from "@/lib/webs/dns-registrar";
+import { checkLaunchDns } from "@/lib/webs/launch-dns-check";
 
 export async function POST(request: Request, context: { params: Promise<{ owner: string; repo: string; branch: string }> }) {
   try {
@@ -22,11 +23,13 @@ export async function POST(request: Request, context: { params: Promise<{ owner:
     if (raw.length > 2000) throw createHttpError("Požadavek je příliš dlouhý.", 413);
     let input;
     try { input = JSON.parse(raw); } catch { throw createHttpError("Neplatný požadavek.", 400); }
-    if (!["status", "price", "domain", "checkout", "portal", "portfolio_members", "portfolio_assign", "portfolio_remove"].includes(input?.op)) {
+    if (!["status", "check_dns", "price", "domain", "checkout", "portal", "portfolio_members", "portfolio_assign", "portfolio_remove"].includes(input?.op)) {
       throw createHttpError("Neplatný požadavek.", 400);
     }
+    const manual = input.op === "check_dns";
+    const op = manual ? "status" : input.op;
     const { status, data } = await callWebsBot("/api/mobilut/orders/cms", {
-      op: input?.op,
+      op,
       domain: input?.domain,
       plan: input?.plan,
       member: input?.member,
@@ -36,9 +39,13 @@ export async function POST(request: Request, context: { params: Promise<{ owner:
       admin: hasAdminAccess(session.user),
     });
     const records = data.launch?.dnsSetup;
-    if (input.op === "status" && status === 200 && records?.type === "NS" &&
-      ["paid", "dns"].includes(data.launch?.state)) {
-      data.launch.dnsRegistrar = await getDnsRegistrar(records.host);
+    if (op === "status" && status === 200 && ["paid", "dns"].includes(data.launch?.state)) {
+      const [registrar, dnsCheck] = await Promise.all([
+        records?.type === "NS" ? getDnsRegistrar(records.host) : null,
+        manual ? checkLaunchDns(records) : null,
+      ]);
+      if (registrar) data.launch.dnsRegistrar = registrar;
+      if (dnsCheck) data.dnsCheck = dnsCheck;
     }
     return Response.json(data, { status, headers: { "cache-control": "no-store" } });
   } catch (error) {

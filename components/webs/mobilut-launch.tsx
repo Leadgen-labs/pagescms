@@ -1,13 +1,17 @@
 "use client";
 
 import { useEffect, useState, type FormEvent } from "react";
-import { LoaderCircle } from "lucide-react";
+import { Check, LoaderCircle } from "lucide-react";
+import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { ClientLaunchOffers, type LaunchOffer, type LaunchTier } from "@/components/webs/client-launch";
 import { ClientLaunchDns, type ClientDnsRecords, type DnsRegistrar } from "@/components/webs/client-launch-dns";
 import { PortfolioMembers } from "@/components/webs/portfolio-members";
 import { Input } from "@/components/ui/input";
 import { useLanguage } from "@/contexts/language-context";
+import { publicProjectPath } from "@/lib/project-url";
+import type { ManualDnsResult } from "@/lib/webs/launch-dns-check";
+import styles from "./client-launch.module.css";
 
 export type Launch = {
   offers?: LaunchOffer[];
@@ -42,18 +46,17 @@ async function request(endpoint: string, input: LaunchRequest, signal?: AbortSig
   if (res.status === 404 && input.op === "status") return null;
   const data = await res.json();
   if (!res.ok) throw new Error(data.error);
-  return data as { launch?: Launch; url?: string; adminUrl?: string; domain?: string; mode?: "zone" | "cname"; accessPending?: boolean };
+  return data as { launch?: Launch; url?: string; adminUrl?: string; domain?: string; mode?: "zone" | "cname"; accessPending?: boolean; dnsCheck?: ManualDnsResult };
 }
 
-export function MobilutLaunch({ base, invitationId, termsAccepted = false, termsHref, initialPaymentReturn = false, statusOnly = false, websiteLive = false, simulation }: {
+export function MobilutLaunch({ base, invitationId, termsAccepted = false, initialPaymentReturn = false, statusOnly = false, websiteLive = false, simulation }: {
   base: string;
   invitationId?: string;
   termsAccepted?: boolean;
-  termsHref?: string;
   initialPaymentReturn?: boolean;
   statusOnly?: boolean;
   websiteLive?: boolean;
-  simulation?: { launch: Launch; onCheckout: (tier: LaunchTier) => void };
+  simulation?: { launch: Launch; onCheckout: (tier: LaunchTier) => void; onOpenAdmin?: () => void };
 }) {
   const endpoint = invitationId ? `/api/client-onboarding/${invitationId}` : `/api${base}/mobilut-launch`;
   const checkoutEnabled = !invitationId || termsAccepted;
@@ -70,6 +73,7 @@ export function MobilutLaunch({ base, invitationId, termsAccepted = false, terms
   const [checked, setChecked] = useState<{ domain: string; mode: "zone" | "cname" }>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [dnsCheck, setDnsCheck] = useState<ManualDnsResult>();
   const [paymentReturn, setPaymentReturn] = useState(initialPaymentReturn);
   const [paymentWaitElapsed, setPaymentWaitElapsed] = useState(false);
   const launch = simulation?.launch ?? loadedLaunch;
@@ -85,6 +89,7 @@ export function MobilutLaunch({ base, invitationId, termsAccepted = false, terms
     setOpen(false);
     setChecked(undefined);
     setError("");
+    setDnsCheck(undefined);
     const returned = initialPaymentReturn || new URLSearchParams(window.location.search).get("payment") === "return";
     setPaymentReturn(returned);
     void request(endpoint, { op: "status", paymentReturn: returned }, controller.signal).then(result => {
@@ -162,6 +167,7 @@ export function MobilutLaunch({ base, invitationId, termsAccepted = false, terms
     setError("");
     try {
       const result = await request(endpoint, input);
+      if (input.op === "check_dns") setDnsCheck(result?.dnsCheck);
       if (result?.launch) setLaunch(result.launch);
       if (result?.domain && result.mode) setChecked({ domain: result.domain, mode: result.mode });
       if (result?.url) window.location.assign(result.url);
@@ -220,20 +226,38 @@ export function MobilutLaunch({ base, invitationId, termsAccepted = false, terms
   </section>;
   const launchInProgress = launch?.state === "paid" || launch?.state === "dns";
   if (statusOnly && (launch?.state === "active" || (websiteLive && !launch))) {
-    return <section className="cms-panel space-y-1 p-5 sm:p-6" aria-labelledby="website-live-title">
-      <h2 id="website-live-title" className="text-lg font-semibold">{t("Web běží", "Website is live")}</h2>
-      <p className="text-sm text-muted-foreground">{t(
-        "DNS je nastavené a web odpovídá přes HTTPS. Administrace je k dispozici.",
-        "DNS is configured and the website responds over HTTPS. The admin is available.",
-      )}</p>
-      {launch?.canManagePortfolio && <PortfolioMembers endpoint={endpoint} />}
+    return <section className={`cms-panel ${styles.livePanel}`} aria-labelledby="website-live-title">
+      <span className={styles.liveIcon}><Check className="size-8" strokeWidth={2.75} aria-hidden /></span>
+      <div className="min-w-0 flex-1 space-y-2">
+        <h2 id="website-live-title" className="text-2xl font-semibold">{t("Web běží", "Website is live")}</h2>
+        <p className="text-sm">{t(
+          "DNS je nastavené a web odpovídá přes HTTPS. Administrace je odemčená.",
+          "DNS is configured and the website responds over HTTPS. Your dashboard is unlocked.",
+        )}</p>
+        {simulation?.onOpenAdmin ? <Button type="button" className="mt-2" onClick={simulation.onOpenAdmin}>
+          {t("Otevřít administraci", "Open the dashboard")}
+        </Button> : base && <Button asChild className="mt-2">
+          <Link href={publicProjectPath(base)}>{t("Otevřít administraci", "Open the dashboard")}</Link>
+        </Button>}
+        {launch?.canManagePortfolio && <PortfolioMembers endpoint={endpoint} />}
+      </div>
     </section>;
   }
   if (statusOnly && launchInProgress) return <ClientLaunchDns key={launch.dnsSetup?.host ?? launch.domain}
     domain={launch.domain} records={launch.dnsSetup} instructions={launch.dns} registrar={launch.dnsRegistrar}>
-    <Button variant="outline" type="button" disabled={busy} onClick={() => void submit({ op: "status" })}>
-      {t("Obnovit stav", "Refresh status")}
-    </Button>
+    <div className="flex flex-wrap gap-2">
+      <Button type="button" disabled={busy} onClick={() => void submit({ op: "check_dns" })}>
+        {busy ? t("Kontrolujeme DNS…", "Checking DNS…") : t("Zkontrolovat DNS", "Check DNS")}
+      </Button>
+      {base && <Button asChild variant="outline">
+        <Link href={publicProjectPath(base)}>{t("Otevřít administraci", "Open the dashboard")}</Link>
+      </Button>}
+    </div>
+    {dnsCheck && <p role="status" className="text-sm text-muted-foreground">{dnsCheck === "matching"
+      ? t("DNS odpovídá zadaným hodnotám. Čekáme na potvrzení dostupnosti přes HTTPS.", "DNS matches the expected values. We’re waiting for HTTPS verification.")
+      : dnsCheck === "pending"
+        ? t("Ve veřejném DNS zatím nevidíme všechny očekávané hodnoty.", "Public DNS does not show all the expected values yet.")
+        : t("DNS se zatím nepodařilo ověřit. Zkuste to za chvíli.", "DNS could not be verified yet. Try again shortly.")}</p>}
     {error && <p role="alert" className="text-sm text-destructive">{errorMessage}</p>}
   </ClientLaunchDns>;
   if (statusOnly && (!launch || !["past_due", "paused", "suspending", "ended"].includes(launch.state))) return null;
@@ -250,7 +274,7 @@ export function MobilutLaunch({ base, invitationId, termsAccepted = false, terms
   const offer = launch.offers?.find(option => option.tier === tier) ?? launch.offers?.[0];
   if (!statusOnly && invitationId && termsAccepted && launch.canCheckout && launch.domain && offer) {
     return <ClientLaunchOffers offers={launch.offers!} available={!busy} tier={offer.tier} onTierChange={setTier}
-      termsHref={termsHref} termsConfirmed={termsConfirmed} onTermsChange={setTermsChoice}>
+      termsConfirmed={termsConfirmed} onTermsChange={setTermsChoice}>
       <Button className="w-full" disabled={busy || !termsConfirmed} onClick={() => void submit({
         op: "checkout", plan: launch.plan, tier: offer.tier, expectedAmount: offer.amount,
       })}>
