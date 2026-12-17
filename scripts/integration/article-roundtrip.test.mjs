@@ -953,7 +953,8 @@ test('superadmin can simulate client onboarding without contacting billing or wr
     assert.equal(await choices.getByText(/DPH/i).count(), 0);
     await choices.getByText('Automatické měření webů pro reklamy').waitFor();
     await choices.getByText('5 článků měsíčně na zvolená témata').waitFor();
-    const summaryText = page.getByText('Předplatné se automaticky obnovuje, dokud ho nezrušíte.');
+    const summaryText = page.getByText('Předplatné se automaticky obnovuje každý měsíc, dokud ho nezrušíte. Pokud platba neproběhne, připomeneme se.', { exact: true });
+    await page.getByText('Náš AI bot vám je k dispozici s jakoukoliv úpravou. Je v ceně do limitu tarifu a další využití si můžete přikoupit.', { exact: true }).waitFor();
     assert.equal(await summaryText.evaluate(node => getComputedStyle(node).fontSize), '15px');
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
     const portfolio = page.getByRole('radio', { name: 'Portfolio', exact: true });

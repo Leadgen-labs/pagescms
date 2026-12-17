@@ -96,15 +96,15 @@ function ClientLaunchSummary({ confirmed, onChange }: {
     [
       t("Úpravy přes AI", "AI updates"),
       t(
-        "Náš AI bot je v ceně do limitu tarifu a další využití si můžete přikoupit.",
-        "Our AI assistant is included up to your plan’s limit, and you can buy more usage.",
+        "Náš AI bot vám je k dispozici s jakoukoliv úpravou. Je v ceně do limitu tarifu a další využití si můžete přikoupit.",
+        "Our AI assistant can help with any website change. It’s included up to your plan’s limit, and you can buy more usage.",
       ),
     ],
     [
       t("Platba přes platební bránu Stripe", "Pay through Stripe"),
       t(
-        "Předplatné se automaticky obnovuje, dokud ho nezrušíte.",
-        "Your subscription renews automatically until you cancel it.",
+        "Předplatné se automaticky obnovuje každý měsíc, dokud ho nezrušíte. Pokud platba neproběhne, připomeneme se.",
+        "Your subscription renews automatically every month until you cancel it. If a payment doesn’t go through, we’ll send you a reminder.",
       ),
     ],
     [
