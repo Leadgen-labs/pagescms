@@ -275,7 +275,7 @@ export function MobilutLaunch({ base, invitationId, termsAccepted = false, initi
   if (!statusOnly && invitationId && termsAccepted && launch.canCheckout && launch.domain && offer) {
     return <ClientLaunchOffers offers={launch.offers!} available={!busy} tier={offer.tier} onTierChange={setTier}
       termsConfirmed={termsConfirmed} onTermsChange={setTermsChoice}>
-      <Button className="w-full" disabled={busy || !termsConfirmed} onClick={() => void submit({
+      <Button className="w-full enabled:cursor-pointer" disabled={busy || !termsConfirmed} onClick={() => void submit({
         op: "checkout", plan: launch.plan, tier: offer.tier, expectedAmount: offer.amount,
       })}>
         {busy ? t("Otevíráme Stripe…", "Opening Stripe…") : t("Pokračovat k platbě", "Continue to payment")}
