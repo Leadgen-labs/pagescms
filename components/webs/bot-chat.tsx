@@ -511,7 +511,8 @@ export function BotChat({ inline = false }: { inline?: boolean }) {
     setError(null);
   }
   const [buying,setBuying] = useState(false);
-  const [amount,setAmount] = useState(250);
+  const [usageOpen, setUsageOpen] = useState(false);
+  const [amount,setAmount] = useState(100);
   const [paying,setPaying] = useState(false);
   const [creditNote,setCreditNote] = useState("");
   const purchase = useRef("");
@@ -909,13 +910,14 @@ export function BotChat({ inline = false }: { inline?: boolean }) {
           {creditNote && <div role="status" className="mx-4 mb-2 flex items-center justify-between gap-2 rounded-xl bg-muted px-3 py-2 text-sm">{creditNote}
             <Button type="button" variant="ghost" size="sm" onClick={()=>setCreditNote("")}>{t("Zavřít","Close")}</Button>
           </div>}
-          {buying && month?.canBuy ? <section className="mx-auto mb-4 w-[calc(100%_-_2rem)] max-w-[48rem] shrink-0 space-y-3 overflow-y-auto rounded-2xl border bg-background p-4 max-h-[72dvh]">
+          {buying ? <section className="mx-auto mb-4 w-[calc(100%_-_2rem)] max-w-[48rem] shrink-0 space-y-3 overflow-y-auto rounded-2xl border bg-background p-4 max-h-[72dvh]">
             <div className="flex items-center justify-between"><h3 className="font-semibold">{t("Dobít kredit na AI úpravy","Add AI editing credit")}</h3>
               <Button type="button" variant="ghost" size="sm" disabled={paying} onClick={()=>{setBuying(false);setError(null);}}>{t("Zpět","Back")}</Button></div>
-            <p className="text-sm text-muted-foreground">{t("Jednorázová platba pro tento web. Kredit se čerpá až po vyčerpání tarifu a převádí se do dalšího měsíce.","One-time payment for this site. Credit is used after your plan allowance and carries over to the next month.")}</p>
-            <fieldset className="grid gap-2 sm:grid-cols-3">
+            {month?.canBuy ? <>
+            <p className="text-sm text-muted-foreground">{t("Jednorázová platba pro tento web. Dokoupený kredit se čerpá po vyčerpání tarifu a nepropadá na konci měsíce.","One-time payment for this site. Extra credit is used after your plan allowance and does not expire at the end of the month.")}</p>
+            <fieldset className="grid grid-cols-2 gap-2 sm:grid-cols-4">
               <legend className="sr-only">{t("Částka bez DPH","Amount before VAT")}</legend>
-              {[250,500,1000].map(value=><label key={value} className={cn("flex cursor-pointer items-center gap-2 rounded-xl border p-3 text-sm focus-within:ring-2",amount===value && "border-foreground bg-muted")}>
+              {[100,250,500,1000].map(value=><label key={value} className={cn("flex cursor-pointer items-center gap-2 rounded-xl border p-3 text-sm focus-within:ring-2",amount===value && "border-foreground bg-muted")}>
                 <input type="radio" name="credit" checked={amount===value} disabled={paying} onChange={()=>{setAmount(value);purchase.current="";}}/>
                 <span className="font-semibold tabular-nums">{money(value)}</span>
               </label>)}
@@ -923,6 +925,9 @@ export function BotChat({ inline = false }: { inline?: boolean }) {
             <p className="text-sm tabular-nums">{money(amount)} + {money(amount*0.21)} {t("DPH (21 %)","VAT (21%)")}</p>
             {error && <p role="alert" className="text-sm text-destructive"><ErrorText text={String(error)}/></p>}
             <Button type="button" className="w-full" disabled={paying} onClick={()=>void buyCredit()}>{paying ? t("Otevírám Stripe…","Opening Stripe…") : t("Pokračovat k platbě","Continue to payment")+" · "+money(amount*1.21)}</Button>
+            </> : <p className="text-sm text-muted-foreground">{month?.capped
+              ? t("Dobití u tohoto webu nepovoluje jeho nastavení limitů úprav.","This site's edit limits prevent top-ups.")
+              : t("Dobití od 100 Kč bez DPH může zaplatit plátce aktivního českého předplatného. Pokud platby spravuje někdo jiný, požádejte ho o dobití.", "The payer of an active Czech subscription can add credit from CZK 100 before VAT. If someone else manages billing, ask them to top up.")}</p>}
           </section> : <form
             className="mx-auto mb-4 max-h-[45dvh] w-[calc(100%_-_2rem)] max-w-[48rem] shrink-0 space-y-1 overflow-y-auto rounded-2xl border bg-background p-2 shadow-xs focus-within:border-muted-foreground/40 sm:mb-6"
             onSubmit={(e) => {
@@ -998,7 +1003,7 @@ export function BotChat({ inline = false }: { inline?: boolean }) {
                 </Popover>}
               </>}
               <div className="ml-auto min-w-0">
-                {(month || usageLabel) && <Popover>
+                {(month || usageLabel) && <Popover open={usageOpen} onOpenChange={setUsageOpen}>
                   <PopoverTrigger asChild>
                     <Button type="button" variant="ghost" size="sm" className="max-w-full gap-1.5 rounded-full text-xs font-medium tabular-nums sm:text-sm" aria-label={t("Odhad spotřeby","Estimated usage")} title={t("Odhad spotřeby","Estimated usage")}><BarChart3 aria-hidden /><span className="truncate">{usageLabel ?? t("Spotřeba","Usage")}</span></Button>
                   </PopoverTrigger>
@@ -1006,15 +1011,15 @@ export function BotChat({ inline = false }: { inline?: boolean }) {
                     <p className="font-medium">{t("Odhad spotřeby","Estimated usage")}</p>
                     {usageLabel && <p>{t("Tento chat","This chat")} · {usageLabel}</p>}
                     {month && <>
-                      <p>{t("Web tento měsíc","Site this month")} · {cost(month.spent)}</p>
+                      <p>{t("Vyčerpáno tento měsíc","Used this month")} · {cost(month.spent)}</p>
                       <p>{t("Zbývá v tarifu","Plan remaining")} · {cost(month.included)} / {cost(month.limit)}</p>
                       <p>{t("Dokoupený kredit","Extra credit")} · {cost(month.extra)}</p>
-                      <p>{t("Rezervováno","Reserved")} · {cost(month.reserved)}</p>
+                      <p>{t("Rezervováno na běžící úpravy","Reserved for edits in progress")} · {cost(month.reserved)}</p>
                       <p>{t("Limit jedné úpravy","Per-edit limit")} · {cost(month.runMax)}</p>
                       <p className="font-semibold">{t("K dispozici","Available")} · {cost(month.available)}</p>
-                      {month.canBuy && <Button className="w-full" type="button" onClick={()=>setBuying(true)}>{t("Dobít kredit","Add credit")}</Button>}
+                      <button type="button" className="font-medium underline underline-offset-4 hover:text-muted-foreground" onClick={() => {setUsageOpen(false); setBuying(true);}}>{t("Dobít kredit","Add credit")}</button>
                     </>}
-                    <p className="text-xs text-muted-foreground">{t("Částky bez DPH. Kredit se nedobíjí automaticky.","Amounts exclude VAT. No automatic top-ups.")}</p>
+                    <p className="text-xs text-muted-foreground">{t("Bez DPH. Nedobíjí se automaticky. Obnoví se další měsíc.","Excludes VAT. No automatic top-ups. The plan allowance resets next month.")}</p>
                   </PopoverContent>
                 </Popover>}
               </div>
