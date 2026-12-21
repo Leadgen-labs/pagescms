@@ -1,5 +1,7 @@
 # Bezpečnostní aktualizace Pages CMS z 21. 12. 2026
 
+Předchozí sestavení i nasazená verze měly stejnou chybu v kontrole jazykového pokrytí. Sdílený slovník nyní obsahuje také texty ruční kontroly, dobití kreditu, kontaktu pro DNS a ukázky předání webu. Test zůstal beze změny. Úprava se týká jen slovníku, zachovává původní částky i způsob platby.
+
 V konfiguraci Better Auth je `nextCookies()` poslední za `emailOTP()`, aby se do odpovědi Next.js propsaly i cookies nastavené tímto pluginem.
 
 Kandidát vychází z nasazené revize `318c4da` s úpravami Mobilutu. Aktualizuje Next.js a @next/env na 16.5.3 a sjednocuje Sharp na 0.35.6. Sestavení používá Node.js 24.24.0 ze serverového Dockerfile. Schéma PostgreSQL se zachovává.
