@@ -1,5 +1,7 @@
 # Bezpečnostní aktualizace Pages CMS z 21. 12. 2026
 
+V konfiguraci Better Auth je `nextCookies()` poslední za `emailOTP()`, aby se do odpovědi Next.js propsaly i cookies nastavené tímto pluginem.
+
 Kandidát vychází z nasazené revize `318c4da` s úpravami Mobilutu. Aktualizuje Next.js a @next/env na 16.5.3 a sjednocuje Sharp na 0.35.6. Sestavení používá Node.js 24.24.0 ze serverového Dockerfile. Schéma PostgreSQL se zachovává.
 
 Kontrola prvního sestavení zachytila i Better Auth 1.5.6. Druhé sestavení používá Better Auth 1.7.31 s Drizzle ORM 0.45.2 a obnovuje závislosti proxy-addr na 2.0.8 a cross-spawn na 7.1.2. Nálezy [Magic Link](https://github.com/advisories/GHSA-965c-763c-88jm) a [OIDC/MCP](https://github.com/advisories/GHSA-pw9m-5jxm-xr6h) vyžadují konkrétní pluginy. V konfiguraci přihlášení jsou GitHub a e-mailové kódy, dotčené pluginy zde nejsou zapnuté.
