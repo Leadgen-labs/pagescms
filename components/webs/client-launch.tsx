@@ -115,8 +115,8 @@ function ClientLaunchSummary({ interval, confirmed, onChange }: {
     [
       t("Platba přes platební bránu Stripe", "Pay through Stripe"),
       interval === "year" ? t(
-        "Celý rok zaplatíte předem. Předplatné se automaticky obnovuje jednou ročně, dokud ho nezrušíte. Pokud platba neproběhne, připomeneme se.",
-        "You pay for the full year upfront. Your subscription renews annually until you cancel it. If a payment doesn’t go through, we’ll send you a reminder.",
+        "Předplatné se automaticky obnovuje každý rok, dokud ho nezrušíte. Pokud platba neproběhne, připomeneme se.",
+        "Your subscription renews automatically every year until you cancel it. If a payment doesn’t go through, we’ll send you a reminder.",
       ) : t(
         "Předplatné se automaticky obnovuje každý měsíc, dokud ho nezrušíte. Pokud platba neproběhne, připomeneme se.",
         "Your subscription renews automatically every month until you cancel it. If a payment doesn’t go through, we’ll send you a reminder.",
