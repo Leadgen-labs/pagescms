@@ -7,10 +7,13 @@ import { mobilutPrivacyUrl, mobilutTermsUrl } from "@/lib/mobilut-terms";
 import styles from "./client-launch.module.css";
 
 export type LaunchTier = "self" | "portfolio" | "managed";
+export type BillingInterval = "month" | "year";
 export type LaunchOffer = { tier: LaunchTier; amount: number; baseAmount: number };
 
-export function ClientLaunchOffers({ offers, available, tier, onTierChange, termsConfirmed, onTermsChange, children }: {
+export function ClientLaunchOffers({ offers, available, interval, onIntervalChange, tier, onTierChange, termsConfirmed, onTermsChange, children }: {
   offers: LaunchOffer[];
+  interval: BillingInterval;
+  onIntervalChange?: (interval: BillingInterval) => void;
   available: boolean;
   tier: LaunchTier;
   onTierChange: (tier: LaunchTier) => void;
@@ -41,6 +44,14 @@ export function ClientLaunchOffers({ offers, available, tier, onTierChange, term
   ] as const;
 
   return <>
+    {onIntervalChange && <fieldset className={styles.period} disabled={!available}>
+      <legend className="sr-only">{t("Období platby", "Billing interval")}</legend>
+      {(["month", "year"] as const).map(value => <label key={value}>
+        <input type="radio" name="billing-interval" value={value} checked={interval === value}
+          onChange={() => onIntervalChange(value)} className="sr-only" />
+        {value === "year" ? t("Ročně", "Yearly") : t("Měsíčně", "Monthly")}
+      </label>)}
+    </fieldset>}
     <fieldset className={styles.plans}>
       <legend className="sr-only">{t("Výběr tarifu", "Choose a plan")}</legend>
       {cards.map(card => {
@@ -54,7 +65,7 @@ export function ClientLaunchOffers({ offers, available, tier, onTierChange, term
           </label>
           {offer && <p className={styles.price}>{money(offer.amount)}
             {offer.amount < offer.baseAmount && <del className="ml-2 text-sm font-normal">{money(offer.baseAmount)}</del>}
-            <small>{t("měsíčně", "per month")}</small>
+            <small>{interval === "year" ? t("ročně bez DPH", "per year excl. VAT") : t("měsíčně bez DPH", "per month excl. VAT")}</small>
           </p>}
           <PlanFeatures items={card.items} />
           {!offer && !selected && <p className={styles.availability}>{t("Není součástí této pozvánky", "Not included in this invitation")}</p>}
@@ -62,11 +73,12 @@ export function ClientLaunchOffers({ offers, available, tier, onTierChange, term
         </section>;
       })}
     </fieldset>
-    <ClientLaunchSummary confirmed={termsConfirmed} onChange={onTermsChange} />
+    <ClientLaunchSummary interval={interval} confirmed={termsConfirmed} onChange={onTermsChange} />
   </>;
 }
 
-function ClientLaunchSummary({ confirmed, onChange }: {
+function ClientLaunchSummary({ interval, confirmed, onChange }: {
+  interval: BillingInterval;
   confirmed: boolean;
   onChange: (confirmed: boolean) => void;
 }) {
@@ -102,7 +114,10 @@ function ClientLaunchSummary({ confirmed, onChange }: {
     ],
     [
       t("Platba přes platební bránu Stripe", "Pay through Stripe"),
-      t(
+      interval === "year" ? t(
+        "Celý rok zaplatíte předem. Předplatné se automaticky obnovuje jednou ročně, dokud ho nezrušíte. Pokud platba neproběhne, připomeneme se.",
+        "You pay for the full year upfront. Your subscription renews annually until you cancel it. If a payment doesn’t go through, we’ll send you a reminder.",
+      ) : t(
         "Předplatné se automaticky obnovuje každý měsíc, dokud ho nezrušíte. Pokud platba neproběhne, připomeneme se.",
         "Your subscription renews automatically every month until you cancel it. If a payment doesn’t go through, we’ll send you a reminder.",
       ),

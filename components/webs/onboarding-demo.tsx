@@ -15,12 +15,12 @@ type Step = "prepare" | "invitation" | "verifyEmail" | "tariff"
 
 const domain = "chata-roudny.example.cz";
 const offers = [
-  { tier: "self", amount: 31920, baseAmount: 39900 },
+  { tier: "self", amount: 29900, baseAmount: 29900 },
   { tier: "portfolio", amount: 59900, baseAmount: 59900 },
   { tier: "managed", amount: 99900, baseAmount: 99900 },
 ] satisfies NonNullable<Launch["offers"]>;
 const launch: Launch = {
-  state: "ready", offers, amount: 319.2, plan: "standard",
+  state: "ready", offers, interval: null, amount: 299, plan: "standard",
   canSetPrice: false, canCheckout: true, canManage: false, taxExclusive: true,
   test: false, adminPilot: false, domain, dns: null, deadline: null, trialUntil: null,
 };
@@ -70,7 +70,7 @@ export function OnboardingDemo({ site, email, invitation, initialStep }: {
             <div><dt className="text-muted-foreground">E-mail klienta</dt><dd>{email}</dd></div>
             <div><dt className="text-muted-foreground">Doména webu</dt><dd>{domain}</dd></div>
             <div><dt className="text-muted-foreground">Fakturační země</dt><dd>Česko</dd></div>
-            <div><dt className="text-muted-foreground">Cena za samostatné úpravy</dt><dd>Sleva 20 % · 319,20 Kč měsíčně</dd></div>
+            <div><dt className="text-muted-foreground">Cena za samostatné úpravy</dt><dd>299 Kč měsíčně</dd></div>
           </dl>
           <Button className="justify-self-start" onClick={() => setStep("invitation")}>Vytvořit ukázkovou pozvánku</Button>
         </section>}

@@ -1,3 +1,8 @@
+.period { display: flex; width: fit-content; margin: 0 auto 18px; padding: 4px; background: var(--muted); border-radius: 999px; border: 1px solid var(--border); }
+.period label { position: relative; padding: 8px 20px; font-size: 14px; font-weight: 600; border-radius: inherit; cursor: pointer; }
+.period label:has(:checked) { background: var(--foreground); color: var(--background); }
+.period label:has(:focus-visible) { outline: 2px solid var(--ring); outline-offset: 2px; }
+.period:disabled label { cursor: wait; }
 .plans { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
 .plan, .selected { position: relative; min-width: 0; padding: 15px; border: 1px solid var(--border); border-radius: 16px; background: var(--card); }
 .planChoice { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; font-weight: 600; }

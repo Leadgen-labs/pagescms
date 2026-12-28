@@ -26,7 +26,7 @@ const details = z.object({
   vat: z.string().trim().max(40),
   address: z.string().trim().min(1).max(300),
   billingCountry: z.string().trim().toUpperCase().refine(isBillingCountry),
-  monthlyPrice: z.enum(["", "29900", "31920"]).transform(value => value ? Number(value) : undefined).optional(),
+  monthlyPrice: z.enum(["", "29900"]).transform(value => value ? Number(value) : undefined).optional(),
   domain: z.string().trim().toLowerCase().max(253)
     .transform(value => value.replace(/\.$/, ""))
     .refine(value => /^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z][a-z0-9-]{1,62}$/.test(value)).optional(),

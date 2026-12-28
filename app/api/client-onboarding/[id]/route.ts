@@ -17,6 +17,7 @@ const requestSchema = z.object({
   plan: z.enum(["standard", "recovery"]).optional(),
   paymentReturn: z.boolean().optional(),
   tier: z.enum(["self", "portfolio", "managed"]).optional(),
+  interval: z.enum(["month", "year"]).optional(),
   expectedAmount: z.number().int().positive().optional(),
 });
 

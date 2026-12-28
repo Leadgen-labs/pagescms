@@ -4,7 +4,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import { Check, LoaderCircle } from "lucide-react";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
-import { ClientLaunchOffers, type LaunchOffer, type LaunchTier } from "@/components/webs/client-launch";
+import { ClientLaunchOffers, type BillingInterval, type LaunchOffer, type LaunchTier } from "@/components/webs/client-launch";
 import { ClientLaunchDns, type ClientDnsRecords, type DnsRegistrar } from "@/components/webs/client-launch-dns";
 import { PortfolioMembers } from "@/components/webs/portfolio-members";
 import { Input } from "@/components/ui/input";
@@ -15,6 +15,7 @@ import styles from "./client-launch.module.css";
 
 export type Launch = {
   offers?: LaunchOffer[];
+  interval?: BillingInterval | null;
   state: string;
   amount: number;
   plan: "standard" | "recovery";
@@ -34,7 +35,7 @@ export type Launch = {
   trialUntil: string | null;
 };
 
-type LaunchRequest = { op: string; domain?: string; plan?: string; paymentReturn?: boolean; tier?: LaunchTier; expectedAmount?: number };
+type LaunchRequest = { op: string; domain?: string; plan?: string; paymentReturn?: boolean; tier?: LaunchTier; interval?: BillingInterval; expectedAmount?: number };
 
 async function request(endpoint: string, input: LaunchRequest, signal?: AbortSignal) {
   const res = await fetch(endpoint, {
@@ -65,6 +66,7 @@ export function MobilutLaunch({ base, invitationId, termsAccepted = false, initi
   const { language, t } = useLanguage();
   const [unavailable, setUnavailable] = useState(false);
   const [loadedLaunch, setLaunch] = useState<Launch>();
+  const [period, setPeriod] = useState<BillingInterval>("month");
   const [tier, setTier] = useState<LaunchTier>("self");
   const [termsChoice, setTermsChoice] = useState<boolean>();
   const termsConfirmed = termsChoice ?? termsAccepted;
@@ -271,12 +273,18 @@ export function MobilutLaunch({ base, invitationId, termsAccepted = false, initi
   if (!launch) return error ? <p role="status" className="text-sm text-muted-foreground">{errorMessage}</p>
     : invitationId ? <p role="status" className="cms-panel p-5 text-sm text-muted-foreground">{t("Načítáme údaje ke spuštění webu…", "Loading website launch details…")}</p> : null;
 
-  const offer = launch.offers?.find(option => option.tier === tier) ?? launch.offers?.[0];
+  const interval = launch.interval ?? period;
+  const offers = (launch.offers ?? []).map(option => interval === "year" && !launch.interval
+    ? { ...option, amount: option.amount * 12, baseAmount: option.baseAmount * 12 }
+    : option);
+  const offer = offers.find(option => option.tier === tier) ?? offers[0];
   if (!statusOnly && invitationId && termsAccepted && launch.canCheckout && launch.domain && offer) {
-    return <ClientLaunchOffers offers={launch.offers!} available={!busy} tier={offer.tier} onTierChange={setTier}
+    return <ClientLaunchOffers offers={offers} interval={interval}
+      onIntervalChange={launch.interval === null ? setPeriod : undefined}
+      available={!busy} tier={offer.tier} onTierChange={setTier}
       termsConfirmed={termsConfirmed} onTermsChange={setTermsChoice}>
       <Button className="w-full enabled:cursor-pointer" disabled={busy || !termsConfirmed} onClick={() => void submit({
-        op: "checkout", plan: launch.plan, tier: offer.tier, expectedAmount: offer.amount,
+        op: "checkout", plan: launch.plan, tier: offer.tier, interval, expectedAmount: offer.amount,
       })}>
         {busy ? t("Otevíráme Stripe…", "Opening Stripe…") : t("Pokračovat k platbě", "Continue to payment")}
       </Button>
@@ -312,13 +320,13 @@ export function MobilutLaunch({ base, invitationId, termsAccepted = false, initi
         <p className="text-sm text-muted-foreground">
           {launch.canCheckout || launch.canSetPrice
             ? launch.taxExclusive && !invitationId
-              ? t(`${launch.amount} Kč měsíčně bez DPH · První platbu uhradíte při objednání.`, `CZK ${launch.amount} per month excluding VAT · First payment at checkout.`)
-              : t(`${launch.amount} Kč měsíčně · První platbu uhradíte při objednání.`, `CZK ${launch.amount} per month · First payment at checkout.`)
+              ? t(`${launch.amount} Kč ${interval === "year" ? "ročně" : "měsíčně"} bez DPH · První platbu uhradíte při objednání.`, `CZK ${launch.amount} per ${interval} excluding VAT · First payment at checkout.`)
+              : t(`${launch.amount} Kč ${interval === "year" ? "ročně" : "měsíčně"} · První platbu uhradíte při objednání.`, `CZK ${launch.amount} per ${interval} · First payment at checkout.`)
             : launch.domain}
         </p>
         {!invitationId && launch.canCheckout && launch.totalWithVat != null && <p className="text-sm">
           {new Intl.NumberFormat(language, { style: "currency", currency: "CZK" }).format(launch.totalWithVat)}{" "}
-          {t("měsíčně včetně DPH", "per month including VAT")}
+          {interval === "year" ? t("ročně včetně DPH", "per year including VAT") : t("měsíčně včetně DPH", "per month including VAT")}
         </p>}
         {launch.test && <p className="text-sm text-muted-foreground">{launch.adminPilot
           ? t("Pilot v administraci · Bez skutečné platby a změny domény", "Admin pilot · No real payment or domain changes")
